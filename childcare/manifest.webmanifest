@@ -1,0 +1,17 @@
+{
+  "name": "보육교사 업무 · 달님반",
+  "short_name": "보육교사업무",
+  "description": "보육일지·월간계획안·상담·관찰·투약·원아 명단을 작성하고 인쇄하는 보육교사 업무 앱",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f7f6",
+  "theme_color": "#2f8f7c",
+  "lang": "ko-KR",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

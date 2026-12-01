@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f8f7c">
+<meta name="description" content="달님반 보육일지·월간계획안·상담·관찰·투약·원아 명단을 한 곳에서 작성하고 인쇄하는 보육교사 업무 앱">
+<title>보육교사 업무 · 달님반</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============================ 로그인 ============================ -->
+<div id="login-screen" class="login-screen" hidden>
+  <div class="login-card">
+    <div class="login-logo" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="30" fill="#e7f4ef"/><circle cx="32" cy="26" r="13" fill="#f6c26b"/><path d="M8 54c3-11 12-16 24-16s21 5 24 16z" fill="#2f8f7c"/><circle cx="27" cy="24" r="1.8" fill="#3b3b3b"/><circle cx="37" cy="24" r="1.8" fill="#3b3b3b"/><path d="M28 30c2 2 6 2 8 0" stroke="#3b3b3b" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+    </div>
+    <h1 class="login-title">보육교사 업무</h1>
+    <p class="login-sub" id="login-sub">달님반 · 만1세</p>
+    <form id="login-form" autocomplete="on">
+      <label class="field">
+        <span>아이디</span>
+        <input id="login-id" name="username" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+      </label>
+      <label class="field">
+        <span>비밀번호</span>
+        <input id="login-pw" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <div class="login-row">
+        <label class="chk"><input id="login-keep" type="checkbox" checked> <span>이 기기에서 로그인 유지</span></label>
+      </div>
+      <div id="login-err" class="login-err" role="alert" hidden></div>
+      <button id="login-btn" class="btn primary block" type="submit">로그인</button>
+    </form>
+    <p class="login-foot">계정은 원장·관리자에게 받으세요. 문의: 덕신어린이집</p>
+  </div>
+</div>
+
+<!-- ============================ 비밀번호 변경 ============================ -->
+<div id="pw-screen" class="login-screen" hidden>
+  <div class="login-card">
+    <h1 class="login-title">비밀번호 변경</h1>
+    <p class="login-sub">처음 받은 비밀번호는 한 번 바꿔 주세요.</p>
+    <form id="pw-form">
+      <label class="field"><span>지금 비밀번호</span><input id="pw-old" type="password" autocomplete="current-password" required></label>
+      <label class="field"><span>새 비밀번호 (8자 이상)</span><input id="pw-new" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="field"><span>새 비밀번호 확인</span><input id="pw-new2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <div id="pw-err" class="login-err" role="alert" hidden></div>
+      <button class="btn primary block" type="submit">변경하고 시작</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============================ 앱 ============================ -->
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <button class="icon-btn only-mobile" id="menu-btn" aria-label="메뉴">☰</button>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🌷</span>
+      <div class="brand-txt">
+        <strong id="brand-title">보육교사 업무</strong>
+        <small id="brand-sub">달님반 · 만1세</small>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="sync-chip" id="sync-chip" title="동기화 상태"><i class="dot"></i><span id="sync-text">동기화 확인 중</span></span>
+      <span class="user-chip" id="user-chip"></span>
+      <button class="icon-btn" id="lock-btn" title="즉시 잠금" aria-label="즉시 잠금">🔒</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <nav class="sidenav" id="sidenav" aria-label="주 메뉴">
+      <a class="nav-item" href="#/home" data-nav="home"><span class="ico">🏠</span><span>홈</span></a>
+      <a class="nav-item" href="#/journal" data-nav="journal"><span class="ico">📋</span><span>보육일지</span></a>
+      <a class="nav-item" href="#/monthly" data-nav="monthly"><span class="ico">🗓️</span><span>월간계획안</span></a>
+      <a class="nav-item" href="#/consult" data-nav="consult"><span class="ico">💬</span><span>상담일지</span></a>
+      <a class="nav-item" href="#/observe" data-nav="observe"><span class="ico">🔍</span><span>관찰일지</span></a>
+      <a class="nav-item" href="#/health" data-nav="health"><span class="ico">💊</span><span>투약·건강</span></a>
+      <a class="nav-item" href="#/children" data-nav="children"><span class="ico">🧒</span><span>원아 명단</span></a>
+      <a class="nav-item" href="#/search" data-nav="search"><span class="ico">🔎</span><span>통합 검색</span></a>
+      <a class="nav-item admin-only" href="#/admin" data-nav="admin" hidden><span class="ico">⚙️</span><span>관리자</span></a>
+      <div class="nav-foot" id="nav-foot"></div>
+    </nav>
+
+    <main id="main" class="main" tabindex="-1"></main>
+  </div>
+
+  <nav class="tabbar only-mobile" id="tabbar" aria-label="빠른 메뉴">
+    <a href="#/home" data-nav="home"><span>🏠</span>홈</a>
+    <a href="#/journal" data-nav="journal"><span>📋</span>보육일지</a>
+    <a href="#/monthly" data-nav="monthly"><span>🗓️</span>월계획</a>
+    <a href="#/children" data-nav="children"><span>🧒</span>원아</a>
+    <button id="more-btn" type="button"><span>⋯</span>더보기</button>
+  </nav>
+</div>
+
+<!-- 잠금 -->
+<div id="lock-screen" class="lock-screen" hidden>
+  <div class="lock-card">
+    <div class="lock-ico">🔒</div>
+    <h2>잠겼습니다</h2>
+    <p id="lock-why">오랫동안 사용하지 않아 자동으로 잠갔습니다.</p>
+    <form id="unlock-form">
+      <label class="field"><span>비밀번호</span><input id="unlock-pw" type="password" autocomplete="current-password" required></label>
+      <div id="unlock-err" class="login-err" role="alert" hidden></div>
+      <button class="btn primary block" type="submit">풀기</button>
+      <button class="btn ghost block" type="button" id="logout-btn">다른 계정으로 로그인</button>
+    </form>
+  </div>
+</div>
+
+<div id="more-sheet" class="sheet" hidden>
+  <div class="sheet-panel">
+    <div class="sheet-head"><strong>전체 메뉴</strong><button class="icon-btn" id="sheet-close">✕</button></div>
+    <div class="sheet-grid">
+      <a href="#/consult">💬<span>상담일지</span></a>
+      <a href="#/observe">🔍<span>관찰일지</span></a>
+      <a href="#/health">💊<span>투약·건강</span></a>
+      <a href="#/search">🔎<span>통합 검색</span></a>
+      <a href="#/admin" class="admin-only" hidden>⚙️<span>관리자</span></a>
+      <button type="button" id="sheet-lock">🔒<span>잠금</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="undo-float" class="undo-float" role="group" aria-label="되돌리기" hidden>
+  <button type="button" class="uf-btn" data-act="undo" aria-label="되돌리기" title="되돌리기">↩️<span class="uf-t">되돌리기</span><span class="undo-n"></span></button>
+  <button type="button" class="uf-btn" data-act="redo" aria-label="다시 실행" title="다시 실행">↪️<span class="uf-t">다시 실행</span><span class="undo-n"></span></button>
+</div>
+<div id="modal-root"></div>
+<div id="toast" class="toast" hidden></div>
+<div id="print-root" class="print-root" aria-hidden="true"></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="seed.js"></script>
+<script src="sync.js"></script>
+<script src="hwpx.js"></script>
+<script src="docs.js"></script>
+<script src="undo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

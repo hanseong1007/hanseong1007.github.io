@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6fed">
+<title>AI 일정 스냅 — 사진·카톡에서 일정 뽑아 캘린더에</title>
+<meta name="description" content="사진·카톡 캡처·회의록 글자에서 일정(날짜·시간·장소)을 뽑아 구글 캘린더와 .ics 파일로 넣어 주는 무료 웹앱">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f6fed'/%3E%3Crect x='14' y='18' width='36' height='32' rx='5' fill='white'/%3E%3Crect x='14' y='18' width='36' height='10' rx='5' fill='%23dbe7ff'/%3E%3Crect x='22' y='11' width='4' height='11' rx='2' fill='white'/%3E%3Crect x='38' y='11' width='4' height='11' rx='2' fill='white'/%3E%3Ccircle cx='25' cy='38' r='3' fill='%232f6fed'/%3E%3Ccircle cx='33' cy='38' r='3' fill='%232f6fed'/%3E%3Ccircle cx='41' cy='38' r='3' fill='%232f6fed'/%3E%3Ccircle cx='25' cy='46' r='3' fill='%232f6fed'/%3E%3Ccircle cx='33' cy='46' r='3' fill='%232f6fed'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css?v=4">
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="badge">무료 · 설치 없이 바로</div>
+    <h1>📅 AI 일정 스냅</h1>
+    <p class="lead">사진·카톡 캡처·회의록에서 <b>날짜·시간·장소</b>를 뽑아<br>구글 캘린더에 바로 넣어 드려요.</p>
+  </header>
+
+  <!-- 1단계 -->
+  <section class="card" aria-labelledby="s1">
+    <h2 id="s1"><span class="step">1</span> 일정이 담긴 사진이나 글</h2>
+
+    <div class="tabs" role="tablist">
+      <button class="tab is-on" data-tab="image" role="tab" aria-selected="true">📷 사진·캡처</button>
+      <button class="tab" data-tab="text" role="tab" aria-selected="false">⌨️ 글자 붙여넣기</button>
+    </div>
+
+    <div class="pane" id="pane-image">
+      <div class="dropzone" id="drop">
+        <div class="dz-ico" aria-hidden="true">🖼️</div>
+        <p class="dz-main">사진을 여기에 끌어다 놓거나<br>아래 버튼을 눌러 주세요</p>
+        <div class="dz-btns">
+          <label class="btn primary" for="fileInput">사진 선택</label>
+          <input id="fileInput" type="file" accept="image/*" hidden>
+          <label class="btn" for="camInput">📷 카메라로 찍기</label>
+          <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+        </div>
+        <p class="hint">카톡 캡처는 복사해서 <b>Ctrl+V</b>(폰은 길게 눌러 붙여넣기)도 됩니다.</p>
+      </div>
+
+      <div id="previewWrap" hidden>
+        <img id="preview" alt="올린 사진 미리보기">
+        <div class="progress" id="ocrProgress" hidden><div class="bar" id="ocrBar"></div></div>
+        <p class="status" id="ocrStatus"></p>
+      </div>
+
+      <label class="field">
+        <span>읽어 낸 글자 <em>— 틀린 곳은 고쳐 주세요</em></span>
+        <textarea id="ocrText" rows="7" placeholder="사진을 올리면 여기에 글자가 나타납니다."></textarea>
+      </label>
+      <div class="row" id="ocrTools" hidden>
+        <button class="btn small" id="ocrAgain" type="button">다시 읽기</button>
+        <button class="btn small ghost" id="ocrClear" type="button">지우기</button>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-text" hidden>
+      <label class="field">
+        <span>일정이 적힌 글을 붙여넣으세요</span>
+        <textarea id="textInput" rows="9" placeholder="예) 12월 5일(금) 오후 3시 문화건강센터 3층 회의실 — 교육부서 정기회의"></textarea>
+      </label>
+      <button class="btn small ghost" id="sampleBtn" type="button">샘플로 해 보기</button>
+    </div>
+
+    <button class="btn primary big" id="parseBtn" type="button">🔍 일정 뽑기</button>
+    <p class="hint" id="inputNote"></p>
+  </section>
+
+  <!-- 2단계 -->
+  <section class="card" id="resultCard" hidden aria-labelledby="s2">
+    <h2 id="s2"><span class="step">2</span> 확인하고 고치기 <span class="chip" id="countChip">0개</span></h2>
+    <div class="warn" id="warn" hidden></div>
+    <div id="events"></div>
+    <div class="selectall" id="selectAllWrap" hidden>
+      <label><input type="checkbox" id="checkAll" checked> <span>전체 선택</span></label>
+      <button class="btn small ghost" id="addBtn" type="button">+ 일정 하나 더</button>
+    </div>
+  </section>
+
+  <!-- 3단계 -->
+  <section class="card" id="saveCard" hidden aria-labelledby="s3">
+    <h2 id="s3"><span class="step">3</span> 캘린더에 넣기</h2>
+    <button class="btn primary big" id="icsBtn" type="button">📥 선택한 일정 <b>.ics</b> 파일로 저장</button>
+    <button class="btn big" id="shareBtn" type="button">📤 공유하기 (삼성 캘린더 · 카톡)</button>
+    <p class="hint">.ics 파일은 삼성 캘린더·구글 캘린더·아이폰 캘린더에서 모두 열려요.<br>구글 캘린더는 일정마다 <b>구글 캘린더</b> 버튼을 누르면 저장 화면이 바로 열립니다.</p>
+  </section>
+
+  <!-- 기록 -->
+  <section class="card" id="historyCard" hidden aria-labelledby="sh">
+    <h2 id="sh">🕘 최근에 뽑은 일정</h2>
+    <div id="history"></div>
+  </section>
+
+  <footer class="foot">
+    <p>사진과 글은 <b>이 기기 안에서만</b> 처리됩니다(서버로 보내지 않아요).</p>
+    <p class="tiny">AI 일정 스냅 · 날짜는 한국 시간(Asia/Seoul) 기준</p>
+  </footer>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/tesseract.min.js?v=4" defer></script>
+<script src="parser.js?v=4" defer></script>
+<script src="app.js?v=4" defer></script>
+</body>
+</html>
