@@ -597,7 +597,8 @@
       '받아쓰기: 브라우저·기기의 음성인식(무료) · AI 정리: Google Gemini 무료 등급(선택)<br>' +
       '녹음·받아쓰기는 서버로 보내지 않습니다. AI 정리를 켤 때만 받아쓴 글이 구글에 전송됩니다.<br>' +
       '설교·회의·강의·일상 메모 어디에나 쓰세요.</div>' +
-      '<button class="btn ghost block mt8" id="sInstall">📲 홈 화면에 앱으로 추가</button></div>';
+      '<button class="btn ghost block mt8" id="sInstall">📲 홈 화면에 앱으로 추가</button>' +
+      '<a class="btn line block mt8" href="apk/voice-note-1.0.0.apk" download="AI-보이스노트-1.0.0.apk">📱 안드로이드 앱(APK) 내려받기</a></div>';
 
     $('#sKeySave').onclick = function () {
       var k = ($('#sKey').value || '').trim();
