@@ -1,5 +1,5 @@
 /* AI 보이스노트 서비스 워커 — 앱 껍데기를 저장해 두고, 녹음·글은 기기(IndexedDB)에 둔다 */
-var CACHE = 'voice-note-v2';
+var CACHE = 'voice-note-v3';
 var FILES = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/util.js', 'js/db.js', 'js/clova.js', 'js/rec.js', 'js/app.js',

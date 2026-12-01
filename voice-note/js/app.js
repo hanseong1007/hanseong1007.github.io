@@ -576,9 +576,10 @@
 
       '<div class="card"><h3>✨ AI 정리 (Gemini 무료 키)</h3>' +
       '<div class="small muted">키를 넣으면 ✨ AI 정리 한 번으로 회의록·강의·설교·일반 메모를 앱 안에서 만듭니다.<br>' +
+      'AI 스튜디오에서 새로 발급되는 <b>AQ.…</b> 키와 예전 <b>AIza…</b> 키 모두 됩니다.<br>' +
       '키는 <b>이 기기 브라우저에만</b> 저장되고, 서버·코드·공유 링크에는 들어가지 않습니다.</div>' +
       '<div class="field mt8"><label>Google Gemini API 키</label>' +
-      '<input class="input" id="sKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza… (aistudio 에서 복사)" value="' + U.esc(Clova.getKey()) + '"></div>' +
+      '<input class="input" id="sKey" type="password" autocomplete="off" spellcheck="false" placeholder="' + U.esc(Clova.KEY_HINT) + '" value="' + U.esc(Clova.getKey()) + '"></div>' +
       '<div class="row"><button class="btn sm grow" id="sKeySave">키 저장</button>' +
       '<button class="btn sm line" id="sKeyDel">지우기</button></div>' +
       '<div class="tiny mt8" id="sKeyMsg">' + (has ? '저장됨: ' + U.esc(Clova.maskKey()) : '아직 키가 없습니다 — 없이도 무료 웹 보내기는 됩니다') + '</div>' +
@@ -608,9 +609,9 @@
       '<a class="btn line block mt8" href="apk/voice-note-1.0.0.apk" download="AI-보이스노트-1.0.0.apk">📱 안드로이드 앱(APK) 내려받기</a></div>';
 
     $('#sKeySave').onclick = function () {
-      var k = ($('#sKey').value || '').trim();
+      var k = Clova.normKey($('#sKey').value || '');
       if (!k) { U.toast('키를 붙여넣어 주세요'); return; }
-      if (!/^[A-Za-z0-9_\-]{20,}$/.test(k)) { U.toast('키 모양이 아닙니다. AIza… 로 시작하는 값을 넣어 주세요'); return; }
+      if (!Clova.looksLikeKey(k)) { U.toast('키 모양이 아닙니다. AQ.… 또는 AIza… 로 시작하는 값을 넣어 주세요'); return; }
       Clova.setKey(k);
       $('#sKey').value = Clova.getKey();
       $('#sKeyMsg').textContent = '저장됨: ' + Clova.maskKey() + ' · 이 기기에만 저장됩니다';
