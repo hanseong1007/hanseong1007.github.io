@@ -1,0 +1,726 @@
+/* ============================================================================
+   rec.js — 녹음 · 받아쓰기 · 들으며 받아쓰기 (모두 무료)
+   ----------------------------------------------------------------------------
+   · 휴대폰은 마이크를 하나만 쓸 수 있습니다. 그래서 방식을 셋 중 하나로 고릅니다.
+       🎙 녹음만          MediaRecorder 로 소리를 녹음
+       📝 받아쓰기만      음성인식(웹: Web Speech / 앱: 안드로이드 음성인식)
+       🔁 들으며 받아쓰기  저장된 녹음을 스피커로 들려주며 받아쓰기
+   · 녹음 파일은 이 기기(IndexedDB)에만 둡니다. 서버로 보내지 않습니다.
+   · WebM 은 audio.duration 이 Infinity 로 오므로, 녹음할 때 잰 시간을 먼저 씁니다.
+   ========================================================================== */
+(function (g) {
+  'use strict';
+
+  var MODE_KEY = 'vn.recMode';
+
+  var st = {
+    bound: false, note: null, opts: null,
+    mode: 'stt', running: false,
+    mr: null, chunks: [], stream: null,
+    startedAt: 0, dur: 0, timer: null,
+    sr: null, sttStop: true, sttFatal: false, sttErrRun: 0, restarts: 0,
+    finals: '', level: 0, lastErr: '',
+    audio: null, blob: null, url: '', replaying: false, pendingBmT: 0, wake: null
+  };
+
+  /* 녹음 중에 화면이 꺼져 마이크가 멈추지 않도록 잠금(지원하는 브라우저만) */
+  function keepAwake(on) {
+    try {
+      if (on) {
+        if (navigator.wakeLock && navigator.wakeLock.request) {
+          navigator.wakeLock.request('screen').then(function (s) { st.wake = s; }, function () {});
+        }
+      } else if (st.wake) {
+        try { st.wake.release(); } catch (e) {}
+        st.wake = null;
+      }
+    } catch (e) {}
+  }
+
+  function $(s, r) { return U.$(s, r); }
+  function clock(sec) { return Clova.fmtClock(sec); }
+
+  /* ── 쓸 수 있는 기능 ─────────────────────────────────────────────────── */
+  function appBridge() { return g.VoiceNoteApp && g.VoiceNoteApp.startSpeech ? g.VoiceNoteApp : null; }
+  function webSpeech() { return !!(g.SpeechRecognition || g.webkitSpeechRecognition); }
+  function nativeSpeech() {
+    var b = appBridge();
+    if (!b) return false;
+    try { return !b.speechSupported || !!b.speechSupported(); } catch (e) { return false; }
+  }
+  function caps() {
+    var rec = !!(g.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    var stt = webSpeech() ? 'web' : (nativeSpeech() ? 'native' : null);
+    var audio = !!(st.note && st.note.audio);
+    return { rec: rec, stt: stt, listen: !!(stt && audio) };
+  }
+  function avail(mode, c, noteAudio) {
+    c = c || caps();
+    if (mode === 'rec') return c.rec;
+    if (mode === 'stt') return !!c.stt;
+    if (mode === 'listen') return !!(c.stt && (noteAudio != null ? noteAudio : !!(st.note && st.note.audio)));
+    return false;
+  }
+  function hintFor(mode, c) {
+    c = c || caps();
+    if (mode === 'rec') {
+      return c.rec ? '소리만 녹음합니다. 받아쓰기는 하지 않습니다.'
+        : '이 기기에서는 녹음을 쓸 수 없습니다.';
+    }
+    if (mode === 'stt') {
+      if (c.stt === 'web') return '말한 것을 글로 적습니다. 녹음은 하지 않습니다.';
+      if (c.stt === 'native') return '말한 것을 글로 적습니다(안드로이드 음성인식). 녹음은 하지 않습니다.';
+      return appBridge()
+        ? '이 기기에 음성인식이 없습니다. 플레이스토어에서 Google 앱을 설치해 주세요.'
+        : '이 브라우저에서는 받아쓰기를 쓸 수 없습니다. 크롬(안드로이드)이나 전용 앱에서 쓰실 수 있어요.';
+    }
+    if (!(st.note && st.note.audio)) return '먼저 [🎙 녹음만] 으로 한 번 녹음해 두면, 그 소리를 들려주며 받아쓸 수 있습니다.';
+    return '저장된 녹음을 스피커로 들려주며 받아씁니다. 소리를 크게 해 주세요.';
+  }
+  function savedMode() {
+    try { return localStorage.getItem(MODE_KEY) || ''; } catch (e) { return ''; }
+  }
+
+  /* ── 화면 연결 ───────────────────────────────────────────────────────── */
+  function bind(note, opts) {
+    opts = opts || {};
+    unbind(true);
+    st.note = note; st.opts = opts; st.bound = true;
+    var c = caps();
+    U.$$('.modebtn').forEach(function (b) {
+      var m = b.getAttribute('data-mode');
+      var ok = avail(m, c);
+      b.classList.toggle('on', m === st.mode);
+      b.disabled = !ok;
+      b.title = ok ? '' : hintFor(m, c);
+      b.onclick = function () {
+        if (b.disabled) { U.toast(hintFor(m, c)); return; }
+        setMode(m, c, true);
+      };
+    });
+    paintHint(c);
+    paintPlayer();
+    paintBookmarks();
+    paintStatus();
+    var start = $('#recPlay');
+    if (start) start.onclick = function () { st.running ? stop() : startRecFlow(); };
+    var bm = $('#recBm'); if (bm) bm.onclick = startBookmark;
+    var bms = $('#recBmSave'); if (bms) bms.onclick = saveBookmark;
+    var bmc = $('#recBmCancel'); if (bmc) bmc.onclick = hideBmEdit;
+    var mem = $('#recBmMemo');
+    if (mem) mem.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveBookmark(); } });
+    var pp = $('#pPlay'); if (pp) pp.onclick = togglePlay;
+    var pb = $('#pBack'); if (pb) pb.onclick = function () { seek(-10); };
+    var pf = $('#pFwd'); if (pf) pf.onclick = function () { seek(10); };
+    var ps = $('#pSeek');
+    if (ps) {
+      ps.oninput = function () {
+        if (!st.audio) return;
+        var d = durOf();
+        if (d) { st.audio.currentTime = (this.value / 1000) * d; paintPlayer(); }
+      };
+    }
+    U.$$('.rate').forEach(function (b) {
+      b.onclick = function () { setRate(+b.getAttribute('data-rate')); };
+    });
+    var pd = $('#pDown'); if (pd) pd.onclick = downloadAudio;
+    var pdict = $('#pDict'); if (pdict) pdict.onclick = startListenMode;
+    loadAudio();
+    selectMode(pickMode(c), c, true);
+  }
+
+  function unbind(silent) {
+    if (st.running) stop();
+    st.bound = false;
+    if (st.audio) { try { st.audio.pause(); } catch (e) {} st.audio = null; }
+    if (st.url) { try { URL.revokeObjectURL(st.url); } catch (e) {} st.url = ''; }
+    st.blob = null; st.note = null; st.opts = null;
+    st.finals = '';
+    if (!silent) paintStatus();
+  }
+
+  function pickMode(c) {
+    var m = savedMode();
+    if (avail(m, c)) return m;
+    if (c.stt) return 'stt';
+    if (c.rec) return 'rec';
+    return 'stt';
+  }
+
+  function selectMode(mode, c, quiet) {
+    c = c || caps();
+    st.mode = avail(mode, c) ? mode : pickMode(c);
+    var on = st.mode;
+    U.$$('.modebtn').forEach(function (b) {
+      var m = b.getAttribute('data-mode');
+      b.classList.toggle('on', m === on);
+      b.disabled = !avail(m, c);
+    });
+    try { localStorage.setItem(MODE_KEY, st.mode); } catch (e) {}
+    paintHint(c);
+    if (!quiet && st.running) {
+      stop();
+      setStatus('idle', '방식을 바꿨습니다. 다시 시작해 주세요.');
+    }
+    /* 녹음만 고르면 '글 자동 입력' 안내가 필요 없다 */
+    var live = $('#recLive');
+    if (live && !st.running && !st.finals) paintLive('');
+  }
+  function setMode(mode, c, quiet) { selectMode(mode, c, quiet); }
+
+  /* 녹음이 새로 생기면 「들으며 받아쓰기」가 열린다 — 단추 상태만 다시 칠한다 */
+  function refreshModes() {
+    var c = caps();
+    U.$$('.modebtn').forEach(function (b) {
+      var m = b.getAttribute('data-mode');
+      var ok = avail(m, c);
+      b.disabled = !ok;
+      b.classList.toggle('on', m === st.mode);
+      b.title = ok ? '' : hintFor(m, c);
+    });
+    paintHint(c);
+  }
+
+  function paintHint(c) {
+    var h = $('#recHint');
+    if (!h) return;
+    c = c || caps();
+    var t = hintFor(st.mode, c);
+    if (st.mode === 'listen' && !(st.note && st.note.audio)) t = hintFor('listen', c);
+    h.textContent = t;
+  }
+
+  /* ── 상태 · 시계 · 레벨 ─────────────────────────────────────────────── */
+  function setStatus(kind, text) {
+    var box = $('#recStatus'), t = $('#recStatusTxt');
+    if (!box || !t) return;
+    if (!text) { box.hidden = true; return; }
+    box.hidden = false;
+    box.classList.toggle('listening', kind === 'listening');
+    box.classList.toggle('error', kind === 'error');
+    t.textContent = text;
+  }
+  function paintStatus() { /* 화면이 새로 그려지면 상태줄은 시간이 지나 사라진다 */ }
+
+  function setLevel(v) {
+    var box = $('#recLvl'), i = box ? box.querySelector('i') : null;
+    if (!box || !i) return;
+    if (!isFinite(v) || v <= 0) { box.hidden = true; return; }
+    box.hidden = false;
+    i.style.width = Math.max(4, Math.min(100, v)) + '%';
+  }
+
+  function tick() {
+    st.dur = Math.max(0, (Date.now() - st.startedAt) / 1000);
+    var ck = $('#recClock'); if (ck) ck.textContent = clock(st.dur);
+    var at = $('#recBmAt'); if (at) at.textContent = clock(bmPos());
+  }
+
+  function paintLive(interim) {
+    var b = $('#recLive');
+    if (!b) return;
+    var f = st.finals ? U.esc(st.finals).replace(/\n/g, '<br>') : '';
+    var t = interim ? '<span class="itm">' + U.esc(interim) + '</span>' : '';
+    if (!f && !t) {
+      b.innerHTML = '<span class="ph">' + (st.mode === 'rec'
+        ? '녹음만 합니다. 소리는 이 기기에 저장됩니다.'
+        : '‘시작’을 누르고 말하면 여기에 받아쓰기가 됩니다.') + '</span>';
+      return;
+    }
+    b.innerHTML = f + (t ? (f ? ' ' : '') + t : '');
+    b.scrollTop = b.scrollHeight;
+  }
+
+  /* ── 시작 / 멈춤 ─────────────────────────────────────────────────────── */
+  function startRecFlow() {
+    if (!st.note) return;
+    if (st.running) return;
+    var c = caps();
+    if (!avail(st.mode, c)) {
+      var fb = c.stt ? 'stt' : (c.rec ? 'rec' : null);
+      if (!fb) { U.toast('이 기기에서는 녹음도 받아쓰기도 쓸 수 없습니다'); return; }
+      U.toast('이 방식은 지금 쓸 수 없어 ' + (fb === 'stt' ? '받아쓰기' : '녹음') + '로 시작합니다');
+      selectMode(fb, c, true);
+    }
+    var mode = st.mode;
+    var recWanted = (mode === 'rec');
+    var sttWanted = (mode === 'stt' || mode === 'listen');
+
+    st.finals = ''; st.restarts = 0; st.sttErrRun = 0; st.sttFatal = false;
+    st.sttStop = false; st.replaying = false; st.lastErr = '';
+    st.running = true; st.startedAt = Date.now(); st.dur = 0;
+    keepAwake(true);
+    paintLive('');
+    setLevel(0);
+    var btn = $('#recPlay');
+    if (btn) { btn.classList.add('stop'); btn.textContent = '■'; btn.setAttribute('aria-label', '멈춤'); }
+    if ($('#recClock')) $('#recClock').textContent = '0:00';
+    if (st.timer) clearInterval(st.timer);
+    st.timer = setInterval(tick, 500);
+    tick();
+
+    if (recWanted) {
+      startMedia().catch(function (err) {
+        var m = (err && (err.name || err.message)) || '';
+        if (st.mr) return;
+        setStatus('error', /NotAllowed|Permission/i.test(m)
+          ? '마이크 권한을 허용해 주세요. (설정 > 앱 > 권한 > 마이크)'
+          : '녹음을 시작하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+        stop();
+      });
+      setStatus('listening', '● 녹음 중… 소리를 이 기기에 저장합니다.');
+    } else {
+      startStt();
+      if (mode === 'listen') {
+        if (st.audio) {
+          try { st.audio.currentTime = 0; st.audio.playbackRate = rate(); st.audio.play(); } catch (e) {}
+          st.replaying = true;
+          paintPlay(true);
+        }
+        setStatus('listening', '🔁 녹음을 들려주며 받아쓰는 중… (소리를 크게)');
+      } else {
+        setStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
+      }
+    }
+    if (st.opts && st.opts.onState) st.opts.onState(true);
+  }
+
+  function stop() {
+    if (!st.running && !st.mr) return;
+    if (st.startedAt) st.dur = Math.max(st.dur, (Date.now() - st.startedAt) / 1000);
+    st.running = false;
+    st.sttStop = true;
+    keepAwake(false);
+    if (st.timer) { clearInterval(st.timer); st.timer = null; }
+    stopStt();
+    stopMedia();
+    setLevel(0);
+    var btn = $('#recPlay');
+    if (btn) { btn.classList.remove('stop'); btn.textContent = '●'; btn.setAttribute('aria-label', '시작'); }
+    if (st.audio && st.replaying) { try { st.audio.pause(); } catch (e) {} }
+    st.replaying = false;
+    paintPlay(false);
+    if (st.opts && st.opts.onState) st.opts.onState(false);
+    setStatus('idle', '멈췄습니다. ' + clock(st.dur) + ' 동안 ' +
+      (st.mode === 'rec' ? '녹음했습니다.' : '받아쓰기했습니다.'));
+  }
+
+  /* ── 녹음 ───────────────────────────────────────────────────────────── */
+  function pickMime() {
+    var list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    for (var i = 0; i < list.length; i++) {
+      try { if (!g.MediaRecorder.isTypeSupported || g.MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {}
+    }
+    return '';
+  }
+
+  function startMedia() {
+    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      st.stream = stream;
+      var mime = pickMime();
+      try { st.mr = new g.MediaRecorder(stream, mime ? { mimeType: mime } : {}); }
+      catch (e) { st.mr = new g.MediaRecorder(stream); }
+      st.chunks = [];
+      st.mr.ondataavailable = function (e) { if (e.data && e.data.size) st.chunks.push(e.data); };
+      st.mr.onstop = saveAudio;
+      st.mr.start(1000);
+    });
+  }
+
+  function stopMedia() {
+    if (!st.mr) { releaseStream(); return; }
+    try { st.mr.stop(); } catch (e) { st.mr = null; releaseStream(); }
+  }
+
+  function releaseStream() {
+    if (st.stream) {
+      try { st.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      st.stream = null;
+    }
+  }
+
+  function saveAudio() {
+    var mr = st.mr;
+    st.mr = null;
+    releaseStream();
+    if (!st.chunks.length || !st.note) return;
+    var mime = (mr && mr.mimeType) || 'audio/webm';
+    var blob = new g.Blob(st.chunks, { type: mime });
+    st.chunks = [];
+    var dur = isFinite(st.dur) ? st.dur : 0;
+    var id = st.note.id;
+    DB.put('media', 'audio:' + id, blob).then(function () {
+      if (!st.note || st.note.id !== id) return;
+      st.note.audio = { mime: mime, size: blob.size, dur: Math.round(dur * 10) / 10, at: new Date().toISOString() };
+      st.blob = blob;
+      if (st.opts && st.opts.onSave) st.opts.onSave();
+      loadAudio();
+      refreshModes();
+      U.toast('녹음 ' + clock(dur) + ' 저장 (이 기기)');
+    });
+  }
+
+  /* ── 재생기 ─────────────────────────────────────────────────────────── */
+  function durOf() {
+    var d = st.audio ? st.audio.duration : 0;
+    if (isFinite(d) && d > 0) return d;
+    var saved = st.note && st.note.audio ? +st.note.audio.dur : 0;
+    return (isFinite(saved) && saved > 0) ? saved : 0;
+  }
+  function curOf() {
+    if (st.audio && isFinite(st.audio.currentTime)) return st.audio.currentTime;
+    return 0;
+  }
+  function rate() {
+    var b = U.$('.rate.on');
+    return b ? +b.getAttribute('data-rate') : (st.audio ? st.audio.playbackRate : 1);
+  }
+  function setRate(r) {
+    U.$$('.rate').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-rate') === r); });
+    if (st.audio) st.audio.playbackRate = r;
+  }
+  function paintPlay(on) {
+    var b = $('#pPlay');
+    if (b) { b.textContent = on ? '❚❚' : '▶'; b.setAttribute('aria-label', on ? '일시정지' : '재생'); }
+  }
+
+  function paintPlayer() {
+    var box = $('#player');
+    if (!box) return;
+    var has = !!(st.note && st.note.audio);
+    box.hidden = !has;
+    if (!has) return;
+    paintTime();
+  }
+
+  function paintTime() {
+    var t = $('#pTime');
+    if (t) t.textContent = clock(curOf()) + ' / ' + clock(durOf());
+    var s = $('#pSeek');
+    if (s) {
+      var d = durOf();
+      s.value = d ? Math.round((curOf() / d) * 1000) : 0;
+    }
+    var at = $('#recBmAt'); if (at) at.textContent = clock(bmPos());
+  }
+
+  function loadAudio() {
+    if (!st.note) return;
+    var id = st.note.id;
+    if (!st.note.audio) {
+      st.audio = null; st.blob = null;
+      paintPlayer();
+      return;
+    }
+    DB.get('media', 'audio:' + id).then(function (blob) {
+      if (!st.note || st.note.id !== id) return;
+      if (!blob) {
+        /* 다른 기기에서 만든 기록이면 소리는 없다 */
+        var info = $('#pInfo');
+        if (info) info.textContent = '이 기기에 녹음 파일이 없습니다(소리는 기기 저장이라 다른 기기로 오지 않습니다).';
+        paintPlayer();
+        return;
+      }
+      st.blob = blob;
+      if (st.url) { try { URL.revokeObjectURL(st.url); } catch (e) {} }
+      st.url = URL.createObjectURL(blob);
+      var wasPlaying = st.audio && !st.audio.paused;
+      if (st.audio) { try { st.audio.pause(); } catch (e) {} }
+      st.audio = new Audio(st.url);
+      st.audio.preload = 'metadata';
+      st.audio.playbackRate = rate();
+      st.audio.addEventListener('loadedmetadata', paintTime);
+      st.audio.addEventListener('durationchange', paintTime);
+      st.audio.ontimeupdate = paintTime;
+      st.audio.onended = function () {
+        paintPlay(false);
+        if (st.replaying) { st.replaying = false; stop(); }
+      };
+      if (wasPlaying) st.audio.play().catch(function () {});
+      paintPlayer();
+      refreshModes();
+      var info = $('#pInfo');
+      if (info && st.note.audio) {
+        var sz = st.note.audio.size || blob.size || 0;
+        info.textContent = '녹음 ' + clock(st.note.audio.dur || durOf()) + ' · ' +
+          (sz > 1048576 ? (sz / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(sz / 1024)) + 'KB') +
+          ' · 이 기기에만';
+      }
+    });
+  }
+
+  function togglePlay() {
+    if (!st.audio) { U.toast('녹음 파일이 없습니다'); return; }
+    if (st.audio.paused) {
+      st.replaying = false;
+      st.audio.playbackRate = rate();
+      st.audio.play().then(function () { paintPlay(true); }, function () { U.toast('재생하지 못했습니다'); });
+    } else {
+      st.audio.pause();
+      paintPlay(false);
+    }
+  }
+
+  function seek(sec) {
+    if (!st.audio) return;
+    var d = durOf();
+    st.audio.currentTime = U.clamp(curOf() + sec, 0, d || curOf() + sec);
+    paintTime();
+  }
+
+  function downloadAudio() {
+    if (!st.blob) { U.toast('내려받을 녹음이 없습니다'); return; }
+    var ext = /mp4|m4a/.test(st.blob.type) ? 'm4a' : (/ogg/.test(st.blob.type) ? 'ogg' : 'webm');
+    var base = (st.note.title || '녹음') + (st.note.date ? '_' + st.note.date : '');
+    U.saveBlob(st.blob, U.fileNameSafe(base) + '.' + ext);
+    U.toast('녹음 파일을 저장했습니다');
+  }
+
+  function startListenMode() {
+    if (!st.note || !st.note.audio) { U.toast('먼저 녹음해 두어야 들으며 받아쓸 수 있습니다'); return; }
+    if (st.running) { U.toast('지금 녹음·받아쓰기 중입니다. 먼저 멈춰 주세요'); return; }
+    var c = caps();
+    if (!c.stt) { U.toast(hintFor('stt', c)); return; }
+    loadAudio();
+    selectMode('listen', c, true);
+    setTimeout(function () { if (!st.audio) { U.toast('녹음을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요'); return; } startRecFlow(); }, 350);
+  }
+
+  /* ── 받아쓰기 ───────────────────────────────────────────────────────── */
+  var WEB_ERR = {
+    'not-allowed': '마이크·음성인식 권한을 허용해 주세요.',
+    'service-not-allowed': '이 브라우저에서는 음성인식을 쓸 수 없습니다. 크롬 최신 버전으로 열어 주세요.',
+    'audio-capture': '마이크를 열지 못했습니다. 다른 앱이 마이크를 쓰고 있으면 끄고 다시 시작해 주세요.',
+    'network': '음성인식 서버에 연결하지 못했습니다. 잠시 뒤 다시 시도합니다.',
+    'language-not-supported': '한국어 음성인식을 쓸 수 없습니다.',
+    'bad-grammar': '음성인식을 시작하지 못했습니다. 다시 시도해 주세요.',
+    'aborted': ''
+  };
+  var NATIVE_ERR = {
+    1: '음성인식이 조용해서 잠시 멈췄습니다.', 2: '음성인식 서버에 연결하지 못했습니다.',
+    3: '마이크를 열지 못했습니다. 다른 앱이 마이크를 쓰고 있으면 끄고 다시 시작해 주세요.',
+    4: '음성인식 서버에서 오류가 났습니다.', 5: '음성인식을 시작하지 못했습니다.',
+    6: '음성인식이 조용해서 잠시 멈췄습니다.', 7: '말소리를 알아듣지 못했습니다.',
+    8: '음성인식이 사용 중입니다. 잠시 뒤 다시 시작합니다.',
+    9: '마이크 권한이 필요합니다. 설정 > 앱 > AI 보이스노트 > 권한에서 허용해 주세요.',
+    10: '잠시 뒤 다시 시작합니다.', 11: '음성인식 연결이 끊겼습니다.',
+    12: '이 기기에서 한국어 음성인식을 쓸 수 없습니다.',
+    13: '한국어 음성인식 언어가 설치되어 있지 않습니다.',
+    14: '말소리를 알아듣지 못했습니다.', 15: '너무 일찍 멈췄습니다.'
+  };
+
+  function sttFailed(text, fatal) {
+    if (fatal) { st.sttFatal = true; st.sttStop = true; }
+    if (text) { st.lastErr = text; setStatus('error', text); }
+    else if (!st.sttFatal && !st.lastErr) setStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)');
+  }
+
+  function startStt() {
+    var c = caps();
+    st.sttStop = false;
+    if (c.stt === 'native') return startNativeStt();
+    var SR = g.SpeechRecognition || g.webkitSpeechRecognition;
+    if (!SR) {
+      setStatus('error', '이 브라우저에서는 받아쓰기를 쓸 수 없습니다. 크롬(안드로이드)이나 전용 앱에서 쓰실 수 있어요.');
+      return;
+    }
+    var sr = new SR();
+    sr.lang = 'ko-KR';
+    sr.continuous = true;
+    sr.interimResults = true;
+    sr.maxAlternatives = 1;
+    sr.onstart = function () { if (!st.sttStop && !st.lastErr) setStatus('listening', '🎤 듣는 중…'); };
+    sr.onaudiostart = function () { if (!st.sttStop && !st.lastErr) setStatus('listening', '🎤 듣는 중…'); };
+    sr.onspeechstart = function () { setLevel(65); };
+    sr.onspeechend = function () { setLevel(0); };
+    sr.onresult = function (e) {
+      var inter = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) {
+        var r = e.results[i];
+        if (r.isFinal) addFinal(r[0].transcript);
+        else inter += r[0].transcript;
+      }
+      st.sttErrRun = 0; st.lastErr = '';
+      drawLive(inter);
+    };
+    sr.onerror = function (e) {
+      if (st.sttStop) return;
+      var err = (e && e.error) || '';
+      st.sttErrRun++;
+      if (err === 'no-speech') { if (!st.lastErr) setStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)'); return; }
+      if (err === 'aborted') return;
+      var msg = WEB_ERR[err];
+      if (msg === undefined) msg = '받아쓰기가 멈췄습니다(' + err + '). 잠시 뒤 다시 시도합니다.';
+      sttFailed(msg, err === 'not-allowed' || err === 'service-not-allowed' || err === 'language-not-supported');
+    };
+    sr.onend = function () {
+      if (st.sttStop || st.sttFatal || !st.running) return;
+      if (st.restarts >= 400) { setStatus('error', '받아쓰기가 자꾸 끊깁니다. 멈춘 뒤 다시 시작해 주세요.'); return; }
+      st.restarts++;
+      var wait = st.sttErrRun > 3 ? 1500 : 350;
+      setTimeout(function () {
+        if (!st.sttStop && !st.sttFatal && st.running) { try { sr.start(); } catch (e) {} }
+      }, wait);
+    };
+    st.sr = sr;
+    try { sr.start(); } catch (e) { setStatus('error', '받아쓰기를 시작하지 못했습니다. 다시 시도해 주세요.'); }
+  }
+
+  function stopStt() {
+    st.sttStop = true;
+    if (st.sr) {
+      try { st.sr.stop(); } catch (e) {}
+      try { st.sr.abort && st.sr.abort(); } catch (e) {}
+      st.sr = null;
+    }
+    var b = appBridge();
+    if (b && b.stopSpeech) { try { b.stopSpeech(); } catch (e) {} }
+    setLevel(0);
+  }
+
+  function startNativeStt() {
+    st.sttStop = false;
+    g.__voiceNoteSpeech = function (payload) {
+      var o = payload;
+      if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return; } }
+      if (!o || !o.type) return;
+      if (o.type === 'partial') {
+        st.sttErrRun = 0; st.lastErr = '';
+        setStatus('listening', '🎤 듣는 중…');
+        drawLive(o.text || '');
+      } else if (o.type === 'final') {
+        st.sttErrRun = 0; st.lastErr = '';
+        addFinal(o.text || '');
+        drawLive('');
+        setStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
+      } else if (o.type === 'level') {
+        var v = +o.text;
+        setLevel(isFinite(v) ? Math.round(Math.max(0, Math.min(1, (v + 2) / 12)) * 100) : 0);
+      } else if (o.type === 'error') {
+        if (st.sttStop) return;
+        var code = +o.code || 0;
+        st.sttErrRun++;
+        var msg = o.text || NATIVE_ERR[code] || '';
+        sttFailed(msg, code === 9 || code === 12 || code === 13);
+      } else if (o.type === 'end') {
+        if (st.sttStop || st.sttFatal || !st.running) return;
+        if (st.restarts >= 400) { setStatus('error', '받아쓰기가 자꾸 끊깁니다. 멈춘 뒤 다시 시작해 주세요.'); return; }
+        st.restarts++;
+        var wait = st.sttErrRun > 3 ? 1500 : 400;
+        setTimeout(function () {
+          if (!st.sttStop && !st.sttFatal && st.running) {
+            try { appBridge().startSpeech(); } catch (e) {}
+          }
+        }, wait);
+      }
+    };
+    try { appBridge().startSpeech(); } catch (e) {
+      setStatus('error', '음성인식을 시작하지 못했습니다. 앱을 다시 열어 보세요.');
+    }
+  }
+
+  function drawLive(interim) {
+    var b = $('#recLive');
+    if (!b) return;
+    var f = st.finals ? U.esc(st.finals).replace(/\n/g, '<br>') : '';
+    var t = interim ? '<span class="itm">' + U.esc(interim) + '</span>' : '';
+    if (!f && !t) { paintLive(''); return; }
+    b.innerHTML = f + (t ? (f ? ' ' : '') + t : '');
+    b.scrollTop = b.scrollHeight;
+  }
+
+  /* 확정된 문장 → 앱(노트)으로 넘긴다 */
+  function addFinal(txt) {
+    txt = String(txt || '').trim();
+    if (!txt) return;
+    st.finals = (st.finals ? st.finals + '\n' : '') + txt;
+    if (st.opts && st.opts.onText) st.opts.onText(txt);
+  }
+
+  /* ── 🔖 북마크 ───────────────────────────────────────────────────────── */
+  function bmPos() {
+    if (st.running) return st.dur || 0;
+    return curOf();
+  }
+  function startBookmark() {
+    if (!st.note) return;
+    st.pendingBmT = bmPos();
+    var box = $('#recBmEdit');
+    if (!box) return;
+    if (!box.hidden) { saveBookmark(); return; }
+    box.hidden = false;
+    var t = $('#recBmT'); if (t) t.textContent = clock(st.pendingBmT);
+    var m = $('#recBmMemo');
+    if (m) { m.value = ''; try { m.focus(); } catch (e) {} }
+  }
+  function hideBmEdit() {
+    var box = $('#recBmEdit');
+    if (box) box.hidden = true;
+  }
+  function saveBookmark() {
+    if (!st.note) return;
+    var m = $('#recBmMemo');
+    var memo = m ? m.value : '';
+    hideBmEdit();
+    st.note.bookmarks = Clova.addBookmark(st.note.bookmarks, st.pendingBmT, memo);
+    if (st.opts && st.opts.onSave) st.opts.onSave();
+    paintBookmarks();
+    U.toast('🔖 ' + clock(st.pendingBmT) + (memo ? ' · ' + memo : '') + ' 북마크');
+  }
+  function paintBookmarks() {
+    var box = $('#recBms');
+    if (!box) return;
+    var list = (st.note && Array.isArray(st.note.bookmarks)) ? st.note.bookmarks : [];
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="bm-head">🔖 북마크 ' + list.length + '개</div>' +
+      list.map(function (b, i) {
+        return '<div class="bm-row">' +
+          '<button class="go" data-i="' + i + '">' + clock(b.t) + '</button>' +
+          '<span class="memo" data-i="' + i + '">' + U.esc(b.memo || '(메모 없음)') + '</span>' +
+          '<button class="del" data-i="' + i + '" aria-label="북마크 지우기">✕</button></div>';
+      }).join('');
+    U.$$('.go,.memo', box).forEach(function (el) {
+      el.onclick = function () { jump(+el.getAttribute('data-i')); };
+    });
+    U.$$('.del', box).forEach(function (el) {
+      el.onclick = function (e) {
+        e.stopPropagation();
+        st.note.bookmarks = Clova.removeBookmark(st.note.bookmarks, +el.getAttribute('data-i'));
+        if (st.opts && st.opts.onSave) st.opts.onSave();
+        paintBookmarks();
+      };
+    });
+  }
+  function jump(i) {
+    var list = (st.note && st.note.bookmarks) || [];
+    var b = list[i];
+    if (!b) return;
+    if (!st.audio) {
+      if (!st.note.audio) { U.toast('이 녹음에 소리 파일이 없습니다'); return; }
+      loadAudio();
+      U.toast('녹음을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요');
+      return;
+    }
+    try {
+      st.audio.currentTime = Math.max(0, +b.t || 0);
+      st.audio.playbackRate = rate();
+      st.audio.play().catch(function () {});
+      paintPlay(true);
+      paintTime();
+      U.toast('🔖 ' + clock(b.t) + ' 로 이동');
+    } catch (e) { U.toast('그 위치로 이동하지 못했습니다'); }
+  }
+
+  function isRecording() { return st.running; }
+  function currentTime() { return bmPos(); }
+
+  g.Rec = {
+    bind: bind, unbind: unbind, caps: caps,
+    isRecording: isRecording, start: startRecFlow, stop: stop,
+    setMode: function (m) { selectMode(m, caps(), true); },
+    refreshModes: refreshModes,
+    mode: function () { return st.mode; },
+    paintBookmarks: paintBookmarks, paintPlayer: paintPlayer,
+    loadAudio: loadAudio, position: currentTime
+  };
+})(window);
