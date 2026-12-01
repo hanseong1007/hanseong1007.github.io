@@ -177,6 +177,13 @@
   }
 
   function openRec(id) {
+    var target = '#/rec/' + id;
+    setTab('rec');
+    if (location.hash === target) { loadRec(id); return; }
+    location.hash = target;
+  }
+
+  function loadRec(id) {
     setTab('rec');
     DB.get('notes', id).then(function (n) {
       if (!n) { U.toast('녹음을 찾을 수 없습니다'); location.hash = '#/list'; return; }
@@ -655,7 +662,7 @@
     var h = (location.hash || '#/list').replace(/^#/, '');
     if (h.indexOf('/rec/') === 0) {
       var id = h.slice(5);
-      if (!cur || cur.id !== id) openRec(id);
+      if (!cur || cur.id !== id) loadRec(id);
       else setTab('rec');
       return;
     }
