@@ -1887,6 +1887,10 @@ function srcAlpsBuild(list){
   var sorted=(list||[]).slice().sort(function(a,b){
     var x=(a.srcRow==null?1e9:a.srcRow), y=(b.srcRow==null?1e9:b.srcRow); return x-y;
   });
+  /* 원본 줄을 찾지 못한 주문이 있으면 기본 8열 양식으로 — 주문을 빠뜨리지 않는다 */
+  var missing=0;
+  sorted.forEach(function(o){ if(o.srcRow==null||!src.rows[o.srcRow]) missing++; });
+  if(missing) return null;
   var groups=groupByPerson(sorted), merged=0, mergedNames=[];
   groups.forEach(function(g){
     var first=g[0];
