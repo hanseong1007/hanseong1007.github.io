@@ -1,7 +1,7 @@
 /* 나의 가계부 서비스워커 — 앱 껍데기만 저장한다.
  * 거래·구독 자료는 localStorage 에 암호문으로 있고, 구글 시트·Gemini 요청은 건드리지 않는다.
  */
-const VERSION = 'mf-v1';
+const VERSION = 'mf-v2';   /* 앱을 고쳐 올릴 때 이 값을 올리면 기존 폰도 새 화면을 받는다 */
 const CACHE = 'my-finance-' + VERSION;
 const BASE = new URL('./', self.location.href);
 const SHELL = [
