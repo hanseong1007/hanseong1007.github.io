@@ -735,9 +735,9 @@
         root.addEventListener('click', function (e) {
           var b = e.target.closest('[data-exp]'); if (!b) return;
           var k = b.getAttribute('data-exp');
-          if (k === 'xlsx') { U.exportXLSX(MF.Store.state); self.toast('엑셀 파일을 만들었어요'); }
-          if (k === 'csv') { U.exportCSV(MF.Store.state); self.toast('CSV 파일을 만들었어요'); }
-          if (k === 'json') { U.exportJSON(MF.Store.state); self.toast('백업 파일을 만들었어요'); }
+          if (k === 'xlsx') { U.exportXLSX(MF.Store.state); self.closeSheet(); self.toast('엑셀 파일을 만들었어요'); }
+          if (k === 'csv') { U.exportCSV(MF.Store.state); self.closeSheet(); self.toast('CSV 파일을 만들었어요'); }
+          if (k === 'json') { U.exportJSON(MF.Store.state); self.closeSheet(); self.toast('백업 파일을 만들었어요'); }
           if (k === 'print') { self.closeSheet(); self.go('tx'); setTimeout(function () { window.print(); }, 250); }
         });
       });
