@@ -23,7 +23,7 @@ b{font-weight:700}
 .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0)}
 
 /* ---------- 뼈대 ---------- */
-.app{max-width:760px; margin:0 auto; min-height:100vh; padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom,0px) + 12px)}
+.app{max-width:760px; margin:0 auto; min-height:100vh; padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom,0px) + 76px)}
 .top{
   position:sticky; top:0; z-index:30;
   background:linear-gradient(135deg,#0b5f4d 0%,#0e7a63 55%,#14957a 100%);
