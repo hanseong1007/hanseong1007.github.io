@@ -2994,7 +2994,7 @@ function wire(){
     readTable(f).then(function(rows){
       try{
         var r=matchInvoiceRows(rows);
-        var msg='총 '+r.withInv+'건 중 '+r.filled+'건 운송장 자동 기입 완료';
+        var msg='주문 '+((r.added||0)+(r.updated||0)+(r.same||0))+'건에 운송장 기입 완료';
         log('ALPS 출력 엑셀 반영 · '+msg+(r.unmatched.length?' · 미매칭 '+r.unmatched.length+'건':''),'alps');
         toast(msg+(r.unmatched.length?' · 미매칭 '+r.unmatched.length+'건':''));
       }catch(e){
