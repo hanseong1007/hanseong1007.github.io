@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0e7a63">
+<meta name="format-detection" content="telephone=no">
+<title>나의 가계부 — AI 재무 비서</title>
+<meta name="description" content="개인용 AI 가계·구독 관리 — 거래내역 자동분류, 정기구독 감지, 장부 질의, 영수증 인식, 암호화 백업">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230e7a63'/%3E%3Crect x='12' y='20' width='40' height='26' rx='5' fill='white'/%3E%3Crect x='12' y='26' width='40' height='6' fill='%239ee9d3'/%3E%3Crect x='38' y='36' width='9' height='5' rx='2.5' fill='%230e7a63'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<!-- 잠금 화면 -->
+<div class="lock" id="lockScreen" hidden>
+  <div class="lock-box">
+    <div class="big">🔒</div>
+    <h1>나의 가계부</h1>
+    <p>이 기기에 정한 PIN 을 넣어 주세요</p>
+    <div class="pin-dots" id="pinDots"></div>
+    <div class="pin-pad" id="pinPad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="del" class="wide">지우기</button><button data-k="0">0</button><button data-k="ok" class="wide">열기</button>
+    </div>
+    <div class="lock-msg" id="lockMsg"></div>
+    <div class="lock-help">PIN 을 잊었다면 <button id="lockReset" type="button">잠긴 자료를 지우고 새로 시작</button></div>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <div class="logo">💳</div>
+      <div class="brand">
+        <h1>나의 가계부</h1>
+        <p>AI 재무 비서 · 내 폰 안에서만</p>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnSync" title="구글 시트 동기화">☁️</button>
+        <button class="icon-btn" id="btnLockNow" title="잠그기">🔒</button>
+      </div>
+    </div>
+    <div class="monthbar" id="monthbar">
+      <button id="mPrev" aria-label="지난달">‹</button>
+      <span id="monthLabel">2026년 12월</span>
+      <button id="mNext" aria-label="다음달">›</button>
+      <button class="today" id="mToday">이번 달</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 홈 -->
+    <section class="view" id="v-home">
+      <div id="welcomeSlot"></div>
+      <div class="hero">
+        <div class="label">이번 달 지출</div>
+        <div class="amount" id="hExpense">0<small>원</small></div>
+        <div class="hero-grid">
+          <div><div class="k">💰 수입</div><div class="v in" id="hIncome">0원</div></div>
+          <div><div class="k">🧾 순잔액</div><div class="v" id="hNet">0원</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>월 예산</h2><button class="more" id="budgetEdit">예산 설정 ›</button></div>
+        <div class="budget-line"><span id="bSpent">아직 쓴 내역이 없어요</span><span id="bTotal"></span></div>
+        <div class="gauge" id="bGaugeWrap"><i id="bGauge" style="width:0%"></i></div>
+        <div class="budget-line"><span id="bLeft"></span><span id="bPct"></span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>분류별 지출</h2><span class="more" id="catSum"></span></div>
+        <div class="donut-wrap">
+          <div class="donut" id="donut"></div>
+          <div class="legend" id="legend"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>다음 정기구독</h2><button class="more" data-go="subs">전체 보기 ›</button></div>
+        <div id="homeSubs"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>최근 내역</h2><button class="more" data-go="tx">전체 보기 ›</button></div>
+        <div id="homeRecent"></div>
+      </div>
+    </section>
+
+    <!-- 내역 -->
+    <section class="view" id="v-tx" hidden>
+      <div class="row no-print" style="margin-bottom:10px">
+        <button class="btn" id="btnImport">📥 엑셀·CSV 올리기</button>
+        <button class="btn" id="btnExport">📤 내보내기</button>
+      </div>
+      <div class="searchbar no-print">
+        <input id="qSearch" type="search" placeholder="가맹점·메모 검색" autocomplete="off">
+        <button class="btn sm" id="qClear">지우기</button>
+      </div>
+      <div class="filters no-print" id="fType">
+        <button class="chip on" data-type="all">전체</button>
+        <button class="chip" data-type="expense">지출</button>
+        <button class="chip" data-type="income">수입</button>
+      </div>
+      <div class="filters no-print" id="fCat"></div>
+      <div class="print-head" id="printHead"></div>
+      <div class="tiny no-print" id="txSummary" style="padding:0 4px 6px"></div>
+      <div id="txList"></div>
+    </section>
+
+    <!-- 구독 -->
+    <section class="view" id="v-subs" hidden>
+      <div class="card">
+        <div class="card-head"><h2>정기구독</h2><button class="btn sm primary" id="subAdd">+ 추가</button></div>
+        <div class="budget-line" style="margin-bottom:4px"><span>한 달 고정 구독비</span><b id="subTotal">0원</b></div>
+        <div id="subList"></div>
+      </div>
+      <div class="card" id="suggestCard">
+        <div class="card-head"><h2>자동 감지 제안</h2><button class="more" id="suggestAgain">다시 찾기</button></div>
+        <div class="tiny" style="margin-bottom:8px">거래내역에서 여러 달 같은 금액으로 빠져나간 결제(구독은 두 달, 그 밖은 세 달)를 찾았어요.</div>
+        <div id="suggestList"></div>
+      </div>
+    </section>
+
+    <!-- AI 비서 -->
+    <section class="view" id="v-ai" hidden>
+      <div class="card" style="padding-bottom:12px">
+        <div class="ai-state" id="aiState"><span class="dot"></span><span id="aiStateText">무료 모드</span><button class="more" id="aiSetup" style="margin-left:auto">키 설정 ›</button></div>
+        <div class="chat" id="chatLog"></div>
+        <div class="filters" id="chatChips">
+          <button class="chip" data-q="이번 달 식비 얼마나 썼어?">이번 달 식비</button>
+          <button class="chip" data-q="이번 달 구독료 다 합하면 얼마야?">구독료 합계</button>
+          <button class="chip" data-q="가장 많이 쓴 곳이 어디야?">많이 쓴 곳</button>
+          <button class="chip" data-q="예산 얼마나 남았어?">예산 남은 돈</button>
+          <button class="chip" data-q="지난달이랑 비교해 줘">지난달 비교</button>
+        </div>
+        <form class="chatbar" id="chatForm" autocomplete="off">
+          <input id="chatInput" placeholder="예) 오늘 점심 김밥천국 8500원 카드" aria-label="비서에게 묻기">
+          <button type="submit" aria-label="보내기">↑</button>
+        </form>
+        <div class="row" style="margin-top:8px">
+          <label class="btn sm" for="receiptInput">🧾 영수증 사진</label>
+          <input type="file" id="receiptInput" accept="image/*" hidden>
+          <label class="btn sm" for="cameraInput">📷 카메라로 찍기</label>
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+        </div>
+        <p class="tiny" style="margin-top:8px">사진은 Gemini 키가 있을 때만 구글로 보내 읽어요. 키가 없으면 직접 입력 창을 열어 드려요.</p>
+      </div>
+    </section>
+
+    <!-- 설정 -->
+    <section class="view" id="v-set" hidden>
+      <div id="setBody"></div>
+    </section>
+  </main>
+
+  <button class="fab" id="fab" aria-label="거래 추가">+</button>
+
+  <nav class="tabs" id="tabs">
+    <button data-go="home" class="on"><span class="ti">🏠</span>홈</button>
+    <button data-go="tx"><span class="ti">🧾</span>내역</button>
+    <button data-go="subs"><span class="ti">📺</span>구독</button>
+    <button data-go="ai"><span class="ti">💬</span>비서</button>
+    <button data-go="set"><span class="ti">⚙️</span>설정</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/xlsx.full.min.js?v=1" defer></script>
+<script src="js/core.js?v=1" defer></script>
+<script src="js/data.js?v=1" defer></script>
+<script src="js/import.js?v=1" defer></script>
+<script src="js/sync.js?v=1" defer></script>
+<script src="js/ai.js?v=1" defer></script>
+<script src="js/ui.js?v=1" defer></script>
+<script src="js/app.js?v=1" defer></script>
+</body>
+</html>

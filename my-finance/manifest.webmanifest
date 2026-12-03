@@ -1,0 +1,22 @@
+{
+  "id": "/my-finance/",
+  "name": "나의 가계부 — AI 재무 비서",
+  "short_name": "나의 가계부",
+  "description": "개인용 AI 가계·구독 관리 — 거래 자동분류, 정기구독 감지, 장부 질의, 암호화 백업",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#f4f6f8",
+  "theme_color": "#0e7a63",
+  "categories": ["finance", "productivity", "lifestyle"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
