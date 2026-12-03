@@ -822,6 +822,7 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
             </button>
             <button class="btn sm" id="btn-copy-one" type="button">선택한 건 정보 복사</button>
             <button class="btn sm" id="btn-copy-all" type="button">전체 정보 복사</button>
+            <button class="btn sm" id="btn-alps-8" type="button" title="ALPS 파일형식이 8열로 설정된 경우">8열 간단 양식</button>
           </div>
           <label class="xmall" for="opt-xmall">
             <input type="checkbox" id="opt-xmall" checked>
@@ -2183,6 +2184,18 @@ function unifiedAlpsRows(list){
   return { rows:out, groups:groups, col:12, sheet:'Delivery' };
 }
 
+function exportAlpsBasic(){
+  var list=pickedOrders();
+  if(!list.length){ toast('2단계에서 보낼 주문을 먼저 체크하세요','warn'); return; }
+  var rows=alpsRows(list);
+  var ok=saveTable(rows,'일괄주문접수','롯데택배_일괄주문접수_8열_'+stamp()+'.xlsx');
+  tagShipGroups(groupOrders(list,S.xmall)); saveOrders();
+  S.lastAlpsForm='basic';
+  log('ALPS 일괄주문접수 엑셀 · 8열 간단 양식 '+(rows.length-1)+'줄 ('+mallCounts(list)+')','alps');
+  toast((rows.length-1)+'줄 8열 접수용 '+(ok?'엑셀':'CSV')+'을 내려받았습니다');
+  window.__cp_lastAlps={rows:rows, basic:true};
+}
+
 function exportAlps(){
   var list=pickedOrders();
   if(!list.length){ toast('2단계에서 보낼 주문을 먼저 체크하세요','warn'); return; }
@@ -2957,6 +2970,7 @@ function wire(){
   $('#btn-to3').addEventListener('click',function(){ if(!S.picked.size){ toast('보낼 주문을 체크하세요','warn'); return; } setStep(3); });
 
   $('#btn-alps-xlsx').addEventListener('click',exportAlps);
+  $('#btn-alps-8').addEventListener('click',exportAlpsBasic);
   $('#btn-copy-all').addEventListener('click',function(){
     var list=pickedOrders();
     if(!list.length){ toast('보낼 주문이 없습니다','warn'); return; }
@@ -3118,7 +3132,7 @@ window.__cp={
   readTable:readTable, applyPaste:applyPaste, matchInvoiceRows:matchInvoiceRows,
   bucketOf:bucketOf, counts:counts, enter:enter, sampleRows:sampleRows,
   headerMap:headerMap, exportWingFull:exportWingFull, labelHTML:labelHTML,
-  exportAlps:exportAlps, srcAlpsBuild:srcAlpsBuild, groupByPerson:groupByPerson, qtyLabel:qtyLabel,
+  exportAlps:exportAlps, exportAlpsBasic:exportAlpsBasic, srcAlpsBuild:srcAlpsBuild, groupByPerson:groupByPerson, qtyLabel:qtyLabel,
   buildXlsxBytes:buildXlsxBytes,
   exportCoupangUpload:exportCoupangUpload, exportWingInvoices:exportWingInvoices,
   autoAckOrders:autoAckOrders, isAlpsTable:isAlpsTable, renderInvSummary:renderInvSummary,
