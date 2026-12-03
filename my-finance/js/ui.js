@@ -253,7 +253,9 @@
       var monthList = D.txOfMonth(s, this.month);
       var catsPresent = {};
       monthList.forEach(function (t) { catsPresent[t.cat || '기타'] = 1; });
-      var catList = (f.type === 'income' ? D.INCOME_CATS : D.EXPENSE_CATS).filter(function (c) { return catsPresent[c]; });
+      var pool = f.type === 'income' ? D.INCOME_CATS : f.type === 'expense' ? D.EXPENSE_CATS : D.EXPENSE_CATS.concat(D.INCOME_CATS);
+      var catList = pool.filter(function (c) { return catsPresent[c]; });
+      if (f.cat !== 'all' && catList.indexOf(f.cat) < 0) f.cat = 'all';
       var chips = ['<button class="chip' + (f.cat === 'all' ? ' on' : '') + '" data-cat="all">분류 전체</button>'];
       catList.forEach(function (c) {
         chips.push('<button class="chip' + (f.cat === c ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>');
