@@ -1285,7 +1285,10 @@
           var url = el('syUrl').value.trim();
           var pw = el('syKey').value.trim();
           if (!url) { toast('웹앱 주소를 넣어 주세요'); return; }
-          if (!pw && !inf.key) { toast('동기화 암호키를 정해 주세요'); return; }
+          if (!pw && (!inf.key || inf.url !== url.replace(/\/+$/, ''))) {
+            toast(inf.key ? '주소를 바꾸면 암호키도 함께 넣어 주세요' : '동기화 암호키를 정해 주세요');
+            return;
+          }
           b.disabled = true;
           try {
             if (pw) await CL.Sync.connect(url, pw);

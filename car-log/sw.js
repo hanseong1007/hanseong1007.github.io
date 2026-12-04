@@ -1,7 +1,7 @@
 /* 차량 운행일지 서비스워커 — 앱 껍데기만 저장한다.
  * 차량·운행·주유 자료는 localStorage 에 암호문으로 있고, 구글 시트 동기화 요청은 건드리지 않는다.
  */
-const VERSION = 'car-log-v1';
+const VERSION = 'car-log-v2';
 const CACHE = VERSION;
 const BASE = new URL('./', self.location.href);
 const SHELL = [
