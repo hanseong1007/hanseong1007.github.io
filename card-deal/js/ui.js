@@ -163,16 +163,21 @@
       setHTML('hProducts', st.products + '개');
 
       var empty = !s.cards.length && !s.products.length;
+      var hero = document.querySelector('#v-home > .hero');
+      if (hero) hero.hidden = empty;
       if (empty) {
         setHTML('homeWelcome',
           '<div class="card" style="border:1px solid #cdd9f6">' +
           '<div class="card-head"><h2>👋 처음 오셨네요</h2></div>' +
           '<p class="muted" style="font-size:13px;line-height:1.75">같은 상품이라도 <b>어느 몰에서 어떤 카드로 사느냐</b>에 따라 실제 결제금액이 달라요. ' +
           '카드·멤버십 한도까지 계산해 가장 싼 조합을 찾아 드립니다.</p>' +
-          '<div class="row" style="margin-top:12px">' +
-          '<button class="btn gold" type="button" data-act="sample">✨ 예시로 먼저 해 보기</button>' +
-          '<button class="btn primary" type="button" data-act="add-card">💳 내 카드 넣기</button>' +
-          '</div>' +
+          '<ol class="steps" style="margin-top:10px">' +
+          '<li><b>내 카드</b>를 넣어요 — 할인율·월 한도·전월실적</li>' +
+          '<li><b>상품</b>마다 판매처 몇 곳의 가격을 적어요</li>' +
+          '<li>가장 싼 <b>몰 + 카드 조합</b>으로 사고, 아낀 돈을 모아 봐요</li>' +
+          '</ol>' +
+          '<button class="btn gold big" type="button" data-act="sample" style="margin-top:12px">✨ 예시로 먼저 해 보기</button>' +
+          '<button class="btn primary big" type="button" data-act="add-card" style="margin-top:8px">💳 내 카드 넣기</button>' +
           '<p class="tiny" style="margin-top:10px">예시는 카드 3장(신한·삼성·국민)과 상품 2개예요. 언제든 지울 수 있습니다.</p>' +
           '</div>');
       } else {
