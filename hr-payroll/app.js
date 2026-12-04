@@ -719,6 +719,39 @@
     body += '<tr class="total"><td style="text-align:left">합계</td><td></td><td>' + won(sum.gross) + '</td><td>' + won(sum.taxable) +
       '</td><td>' + won(sum.incomeTax) + '</td><td>' + won(sum.localTax) + '</td><td>' + won(sum.workerIns) + '</td><td>' + won(sum.employer) + '</td></tr>';
     $('#tax-year-table').innerHTML = head + '<tbody>' + body + '</tbody>';
+    renderTaxEmp(year);
+  }
+  function yearEmpRows(year) {
+    var limitYm = thisMonth();
+    var out = [];
+    sortedEmps().filter(function (e) { return e.status !== '퇴직'; }).forEach(function (e) {
+      var t = { emp: e, gross: 0, exempt: 0, taxable: 0, incomeTax: 0, localTax: 0, ins: 0, net: 0 };
+      for (var m = 1; m <= 12; m++) {
+        var ym = year + '-' + pad2(m);
+        if (ym > limitYm) break;
+        var c = calcPay(e, ym);
+        t.gross += c.gross; t.exempt += c.exempt; t.taxable += c.taxable;
+        t.incomeTax += amtOf(c, 'D005'); t.localTax += amtOf(c, 'D006');
+        t.ins += insuranceTotal(c); t.net += c.net;
+      }
+      out.push(t);
+    });
+    return out;
+  }
+  function renderTaxEmp(year) {
+    var rows = yearEmpRows(year);
+    var head = '<thead><tr><th>성명</th><th>부서</th><th>지급총액</th><th>비과세</th><th>과세표준</th><th>소득세</th><th>지방소득세</th><th>4대보험(근로)</th><th>차감지급액</th></tr></thead>';
+    var sum = { gross: 0, exempt: 0, taxable: 0, incomeTax: 0, localTax: 0, ins: 0, net: 0 };
+    var body = rows.map(function (t) {
+      Object.keys(sum).forEach(function (k) { sum[k] += t[k]; });
+      return '<tr><td style="text-align:left">' + esc(t.emp.name) + '</td><td style="text-align:left">' + esc(t.emp.dept || '') + '</td>' +
+        '<td>' + won(t.gross) + '</td><td>' + won(t.exempt) + '</td><td>' + won(t.taxable) + '</td>' +
+        '<td>' + won(t.incomeTax) + '</td><td>' + won(t.localTax) + '</td><td>' + won(t.ins) + '</td><td class="net">' + won(t.net) + '</td></tr>';
+    }).join('');
+    if (!rows.length) body = '<tr><td colspan="9" style="padding:20px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
+    else body += '<tr class="total"><td>합계</td><td></td><td>' + won(sum.gross) + '</td><td>' + won(sum.exempt) + '</td><td>' + won(sum.taxable) +
+      '</td><td>' + won(sum.incomeTax) + '</td><td>' + won(sum.localTax) + '</td><td>' + won(sum.ins) + '</td><td class="net">' + won(sum.net) + '</td></tr>';
+    $('#tax-emp-table').innerHTML = head + '<tbody>' + body + '</tbody>';
   }
 
   function fillEmpSelects() {
@@ -1099,20 +1132,40 @@
     $('#modal-set').hidden = false;
   }
   function renderTplList() {
-    $('#set-tpl-list').innerHTML = setting.templates.map(function (t, i) {
+    $('#set-tpl-list').innerHTML = setting.templates.map(function (t) {
       var wd = [1, 2, 3, 4, 5, 6, 0].map(function (d) {
         var on = (t.weekdays || []).indexOf(d) >= 0;
         return '<label><input type="checkbox" data-tpl="' + esc(t.id) + '" data-wd="' + d + '"' + (on ? ' checked' : '') + '>' + WD[d] + '</label>';
       }).join('');
       return '<div class="tpl" data-tplrow="' + esc(t.id) + '">' +
-        '<input class="inp" data-tplf="name" value="' + esc(t.name) + '">' +
-        '<input class="inp" data-tplf="in" type="time" value="' + esc(t.in) + '">' +
-        '<input class="inp" data-tplf="out" type="time" value="' + esc(t.out) + '">' +
-        '<input class="inp" data-tplf="breakMin" type="number" min="0" step="10" value="' + (t.breakMin || 0) + '" title="휴게(분)">' +
+        '<div class="tp-hd"><input class="inp" data-tplf="name" value="' + esc(t.name) + '" aria-label="템플릿 이름">' +
+        '<button class="x" type="button" data-tpldel="' + esc(t.id) + '" aria-label="삭제">✕</button></div>' +
+        '<div class="tp-times">' +
+        '<label>출근<input class="inp" data-tplf="in" type="time" value="' + esc(t.in) + '"></label>' +
+        '<label>퇴근<input class="inp" data-tplf="out" type="time" value="' + esc(t.out) + '"></label>' +
+        '<label>휴게(분)<input class="inp" data-tplf="breakMin" type="number" min="0" step="10" value="' + (t.breakMin || 0) + '"></label>' +
+        '</div>' +
         '<div class="wd">' + wd + '</div>' +
-        '<button class="x" type="button" data-tpldel="' + esc(t.id) + '" aria-label="삭제">✕</button>' +
         '</div>';
     }).join('');
+  }
+  function itemCard(it) {
+    return '<div class="itemcard" data-itemrow="' + esc(it.id) + '">' +
+      '<div class="hd"><div class="ord"><button type="button" data-mv="up" data-id="' + esc(it.id) + '" aria-label="위로">▲</button>' +
+      '<button type="button" data-mv="down" data-id="' + esc(it.id) + '" aria-label="아래로">▼</button></div>' +
+      '<b>' + esc(it.name || '항목') + '</b><span class="sp"></span>' +
+      '<button class="x" type="button" data-itemdel="' + esc(it.id) + '" aria-label="삭제">✕</button></div>' +
+      '<div class="grid2">' +
+      '<label>항목명<input class="inp" type="text" data-itemf="name" value="' + esc(it.name) + '"></label>' +
+      '<label>코드<input class="inp" type="text" data-itemf="code" value="' + esc(it.code) + '"></label>' +
+      '<label>구분<select class="inp" data-itemf="type"><option value="pay"' + (it.type === 'pay' ? ' selected' : '') + '>지급</option><option value="deduct"' + (it.type === 'deduct' ? ' selected' : '') + '>공제</option></select></label>' +
+      (it.type === 'pay' && !it.taxable ? '<label>비과세 한도(월)<input class="inp" type="number" data-itemf="limit" value="' + (it.limit || 0) + '"></label>' : '<span></span>') +
+      '</div>' +
+      '<div style="margin-top:7px">' +
+      (it.type === 'pay' ? '<label class="chk"><input type="checkbox" data-itemf="taxable"' + (it.taxable ? ' checked' : '') + '>과세</label>' : '') +
+      '<label class="chk"><input type="checkbox" data-itemf="use"' + (it.use !== false ? ' checked' : '') + '>사용</label></div>' +
+      '<label style="display:block;margin-top:7px">계산식<input class="inp" type="text" data-itemf="expr" value="' + esc(it.expr) + '"></label>' +
+      '</div>';
   }
   function renderItemList() {
     var rows = setting.items.map(function (it, i) {
@@ -1129,6 +1182,7 @@
         '</tr>';
     }).join('');
     $('#set-items').innerHTML = '<thead><tr><th></th><th>구분</th><th>항목명</th><th>코드</th><th>과세</th><th>비과세 한도</th><th>사용</th><th>계산식</th><th></th></tr></thead><tbody>' + rows + '</tbody>';
+    $('#set-items-cards').innerHTML = setting.items.map(itemCard).join('');
   }
   function applyRatesToExpr() {
     var r = setting.pay.rates;
@@ -1277,6 +1331,14 @@
       rows.push([m + '월', t.n, t.gross, t.exempt, t.taxable, t.incomeTax, t.localTax, t.workerIns, t.employer]);
     }
     downloadFile('연간원천세_' + year + '.csv', csvText(rows));
+  }
+  function taxEmpCsv() {
+    var year = String(taxMonth).slice(0, 4);
+    var rows = [['귀속연도', '성명', '사번', '부서', '지급총액', '비과세액', '과세표준', '소득세', '지방소득세', '4대보험근로자', '차감지급액']];
+    yearEmpRows(year).forEach(function (t) {
+      rows.push([year, t.emp.name, t.emp.no || '', t.emp.dept || '', t.gross, t.exempt, t.taxable, t.incomeTax, t.localTax, t.ins, t.net]);
+    });
+    downloadFile('지급명세서요약_' + year + '.csv', csvText(rows));
   }
   function ledgerHtml(ym) {
     var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
@@ -1427,6 +1489,7 @@
   $('#tax-month').addEventListener('change', function () { taxMonth = this.value || thisMonth(); renderTax(); });
   $('#btn-tax-csv').onclick = taxCsv;
   $('#btn-tax-year-csv').onclick = taxYearCsv;
+  $('#btn-tax-emp-csv').onclick = taxEmpCsv;
   $('#btn-tax-print').onclick = function () { printHtml(taxPrintHtml(taxMonth), false); };
   $('#btn-year-print').onclick = function () { printHtml(yearPrintHtml(), true); };
 
@@ -1509,7 +1572,7 @@
     setting.items.push({ id: 'item-' + setting.itemSeq, code: 'X' + setting.itemSeq, name: '새 항목', type: 'pay', taxable: true, use: false, expr: '0', auto: '' });
     saveSetting(); renderItemList();
   };
-  $('#set-items').addEventListener('change', function (e) {
+  function onItemChange(e) {
     var row = e.target.closest('[data-itemrow]'); if (!row) return;
     var it = setting.items.filter(function (x) { return x.id === row.getAttribute('data-itemrow'); })[0];
     if (!it) return;
@@ -1520,8 +1583,8 @@
     else if (f === 'expr') { it.expr = e.target.value; it.auto = ''; }
     else it[f] = e.target.value;
     saveSetting(); renderItemList(); renderPay(); renderTax();
-  });
-  $('#set-items').addEventListener('click', function (e) {
+  }
+  function onItemClick(e) {
     var del = e.target.closest('[data-itemdel]');
     var mv = e.target.closest('[data-mv]');
     if (del) {
@@ -1538,7 +1601,11 @@
       var tmp = setting.items[i]; setting.items[i] = setting.items[j]; setting.items[j] = tmp;
       saveSetting(); renderItemList();
     }
-  });
+  }
+  $('#set-items').addEventListener('change', onItemChange);
+  $('#set-items-cards').addEventListener('change', onItemChange);
+  $('#set-items').addEventListener('click', onItemClick);
+  $('#set-items-cards').addEventListener('click', onItemClick);
   $('#set-sync').onclick = function () {
     if (!store) return;
     store.push().then(function (ok) { toast(ok ? '시트에 저장했습니다' : '저장하지 못했습니다', !ok); });

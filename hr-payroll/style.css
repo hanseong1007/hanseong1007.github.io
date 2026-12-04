@@ -194,17 +194,36 @@ table{border-collapse:collapse;width:100%}
 .mini-table .ord{width:44px;white-space:nowrap}
 .mini-table .ord button{border:1px solid var(--line);background:#fff;border-radius:6px;width:20px;height:22px;font-size:11px;line-height:1;color:var(--ink2)}
 
-/* 템플릿 */
-.tpl{display:grid;grid-template-columns:1.2fr .8fr .8fr .7fr 1.4fr 32px;gap:6px;align-items:center;margin-bottom:6px}
-.tpl .inp{height:38px;font-size:13px}
-.tpl .wd{display:flex;gap:3px;flex-wrap:wrap}
-.tpl .wd label{display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--ink2);background:#fff;border:1px solid var(--line);border-radius:7px;padding:2px 5px}
+/* 템플릿 — 카드 */
+.tpl{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px;margin-bottom:8px}
+.tpl .tp-hd{display:flex;gap:6px;align-items:center}
+.tpl .tp-hd .inp{flex:1;height:38px;font-size:13.5px;font-weight:700}
+.tpl .tp-hd .x{border:0;background:transparent;color:var(--muted);font-size:15px;width:28px}
+.tpl .tp-times{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:7px}
+.tpl .tp-times label{font-size:11px;font-weight:700;color:var(--muted);display:block}
+.tpl .tp-times .inp{height:38px;font-size:13px;margin-top:2px}
+.tpl .wd{display:flex;gap:3px;flex-wrap:wrap;margin-top:8px}
+.tpl .wd label{display:inline-flex;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--ink2);background:#fbfcfb;border:1px solid var(--line);border-radius:7px;padding:2px 6px}
 .tpl .wd input{width:13px;height:13px;margin:0}
-.tpl .x{border:0;background:transparent;color:var(--muted);font-size:15px}
-@media(max-width:700px){.tpl{grid-template-columns:1fr 1fr 1fr 1fr 32px}.tpl .wd{grid-column:1/5}}
 
-/* 히스토리 */
-.hist{display:grid;gap:6px}
+/* 지급·공제 항목 — 폰에서는 카드 */
+.itemcards{display:none;gap:8px}
+@media(max-width:760px){.itemcards{display:grid}#set-items-wrap{display:none}}
+.itemcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:9px}
+.itemcard .hd{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.itemcard .hd b{font-size:14px}
+.itemcard .hd .sp{flex:1}
+.itemcard .hd .x{border:0;background:transparent;color:var(--muted);font-size:15px}
+.itemcard .grid2{gap:6px}
+.itemcard label{display:block;font-size:11px;font-weight:700;color:var(--muted)}
+.itemcard .inp{height:38px;font-size:13px;margin-top:2px}
+.itemcard .chk{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;color:var(--ink2);margin-right:10px;background:#fbfcfb;border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+.itemcard .chk input{width:15px;height:15px}
+.itemcard .ord{display:flex;gap:5px;margin-right:4px}
+.itemcard .ord button{border:1px solid var(--line);background:#fff;border-radius:6px;width:24px;height:24px;font-size:10px;color:var(--ink2)}
+
+
+/* 히스토리 */.hist{display:grid;gap:6px}
 .hist .h{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px}
 .hist .h .d{font-size:11px;color:var(--muted);margin-bottom:2px}
 .hist .h b{color:var(--brand-dark)}
