@@ -836,7 +836,8 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
             <ul>
               <li><b>같은 수취인</b> 주문은 <b>1줄로 합쳐</b> <b>노출상품명(옵션명)</b> 칸에 상품을 줄바꿈으로 함께 넣습니다.</li>
               <li>수량이 <b>2개 이상</b>이면 상품명 안의 <b>1개</b> 표기를 실제 수량으로 고칩니다. (예: <b>2개</b>)</li>
-              <li>합친 줄의 다른 칸(결제액·구매수·주소 등)은 <b>첫 번째 주문 값 그대로</b> 둡니다.</li>
+              <li>그 뒤 <b>구매수(수량)</b> 칸이 <b>2 이상</b>인 줄은 <b>1</b>로 바꿔 내려보냅니다. (수량은 상품명에 적혀 있으니 접수는 1건으로)</li>
+              <li>합친 줄의 다른 칸(결제액·주소 등)은 <b>첫 번째 주문 값 그대로</b> 둡니다.</li>
               <li>ALPS <b>접수 → 일괄주문접수 → 엑셀 업로드</b>에 이 파일을 올리면 됩니다. (<b>합포장처리</b>를 켜면 같은 사람 주문이 송장 1장으로 나옵니다)</li>
               <li>접수가 끝나면 ALPS에서 <b>운송장번호가 들어 있는 결과 엑셀</b>을 받아 4단계에 올리세요.</li>
               <li>1단계 주문서가 없으면 기존 <b>8열</b>(수하인명·전화번호…) 양식으로 같은 규칙을 적용해 받습니다.</li>
@@ -2048,7 +2049,7 @@ function alpsRows(list){
     var names=g.map(function(x){ return qtyLabel(itemText(x),x.qty); })
                .filter(function(v){ return !!v; });
     out.push([o.name||'',tel,mob,zipStr(o.zip),((o.addr||'')+(o.addr2?' '+o.addr2:'')).trim(),
-      names.join('\n'), o.qty||'1', o.msg||'']);
+      names.join('\n'), alpsQty(o.qty)||'1', o.msg||'']);
   });
   return out;
 }
@@ -2104,6 +2105,13 @@ function qtyLabel(name,qty){
   return s+' ('+q+'개)';
 }
 
+/* ALPS 접수용 구매수 — 상품명에 수량을 적어 넣었으므로 2 이상은 1건으로 접수한다 */
+function alpsQty(q){
+  var s=String(q==null?'':q).trim();
+  var n=parseInt(s.replace(/[^0-9]/g,''),10);
+  return (n>=2)?'1':s;
+}
+
 /* 1단계에서 올린 쿠팡윙 주문서(DeliveryList 41열) 양식 그대로 — 시트명·머리글·열 순서를 그대로 두고
    체크한 주문만, 같은 이름은 한 줄로 합쳐 내려받는다. */
 function srcAlpsBuild(list, srcOverride){
@@ -2122,6 +2130,8 @@ function srcAlpsBuild(list, srcOverride){
   sorted.forEach(function(o){ if(o.srcRow==null||!src.rows[o.srcRow]) missing++; });
   if(missing) return null;
   var groups=groupOrders(sorted,false), merged=0, mergedNames=[];
+  /* 구매수(수량) 열 — 상품명에 수량을 적어 넣었으므로 2 이상은 1로 내려보낸다(원본 src.rows 는 그대로) */
+  var qcol=(map.qty!=null)?map.qty:null, qtyFixed=0;
   groups.forEach(function(g){
     var first=g[0];
     var r=(first.srcRow!=null && src.rows[first.srcRow])?src.rows[first.srcRow].slice():null;
@@ -2133,11 +2143,16 @@ function srcAlpsBuild(list, srcOverride){
       if(v) names.push(v);
     });
     if(names.length) r[pcol]=names.join('\n');
+    if(qcol!=null){
+      var qv=String(r[qcol]==null?'':r[qcol]).trim();
+      var qn=parseInt(qv.replace(/[^0-9]/g,''),10);
+      if(qn>=2){ r[qcol]='1'; qtyFixed++; }
+    }
     if(names.length>1){ merged+=names.length-1; mergedNames.push((first.name||'이름 없음')+' '+names.length+'건'); }
     out.push(r);
   });
   return { rows:out, sheet:(src.sheetName||'Delivery'), pcol:pcol, groups:groups,
-           merged:merged, mergedNames:mergedNames, dataRows:out.length-headIdx-1 };
+           merged:merged, mergedNames:mergedNames, qtyFixed:qtyFixed, dataRows:out.length-headIdx-1 };
 }
 
 /* 쿠팡윙 DeliveryList와 같은 41열 순서 — ALPS에 설정된 접수 양식 순서를 그대로 지킨다 */
@@ -2175,13 +2190,16 @@ function cp41Row(o, names, seq){
 /* 여러 몰 주문을 쿠팡윙과 같은 41열 순서에 담는다 — ALPS에 설정된 순서가 같아 그대로 올릴 수 있다 */
 function unifiedAlpsRows(list){
   var groups=groupOrders(list,S.xmall);
-  var out=[CP41_HEAD.slice()];
+  var out=[CP41_HEAD.slice()], qtyFixed=0;
   groups.forEach(function(g,gi){
     var first=g[0];
     var names=g.map(function(x){ return qtyLabel(itemText(x),x.qty); }).filter(function(v){ return !!v; }).join('\n');
-    out.push(cp41Row(first,names,gi+1));
+    var r=cp41Row(first,names,gi+1);
+    var qv=String(r[22]==null?'':r[22]).trim();
+    if(parseInt(qv.replace(/[^0-9]/g,''),10)>=2){ r[22]='1'; qtyFixed++; }   /* 구매수(수량) 2 이상 → 1 */
+    out.push(r);
   });
-  return { rows:out, groups:groups, col:12, sheet:'Delivery' };
+  return { rows:out, groups:groups, col:12, sheet:'Delivery', qtyFixed:qtyFixed };
 }
 
 function exportAlpsBasic(){
@@ -2210,8 +2228,9 @@ function exportAlps(){
     tagShipGroups(built.groups); saveOrders();
     S.lastAlpsForm='original';
     log('ALPS 일괄주문접수 엑셀 · 원본 양식 '+built.dataRows+'줄'+
-      (built.merged?' · 같은 이름 '+built.merged+'건 합침 ('+built.mergedNames.join(', ')+')':''),'alps');
-    toast(built.dataRows+'줄 접수용 엑셀을 내려받았습니다'+(built.merged?' · 같은 이름 '+built.merged+'건 합침':''),'ok');
+      (built.merged?' · 같은 이름 '+built.merged+'건 합침 ('+built.mergedNames.join(', ')+')':'')+
+      (built.qtyFixed?' · 구매수 2 이상 '+built.qtyFixed+'줄을 1로':''),'alps');
+    toast(built.dataRows+'줄 접수용 엑셀을 내려받았습니다'+(built.merged?' · 같은 이름 '+built.merged+'건 합침':'')+(built.qtyFixed?' · 구매수 2 이상 '+built.qtyFixed+'줄은 1로':''),'ok');
     window.__cp_lastAlps={rows:built.rows, source:true, merged:built.merged, sheet:built.sheet, pcol:built.pcol, groups:built.groups};
     return;
   }
@@ -2223,8 +2242,8 @@ function exportAlps(){
     S.lastAlpsForm='unified';
     var merged=list.length-u.groups.length;
     log('ALPS 일괄주문접수 엑셀 · 통합 41열 '+(u.rows.length-1)+'줄 ('+mallCounts(list)+')'+
-      (merged?' · 같은 수취인 '+merged+'건 합침':''),'alps');
-    toast((u.rows.length-1)+'줄 통합 접수용 엑셀을 내려받았습니다'+(merged?' · 같은 수취인 '+merged+'건 합침':''),'ok');
+      (merged?' · 같은 수취인 '+merged+'건 합침':'')+(u.qtyFixed?' · 구매수 2 이상 '+u.qtyFixed+'줄을 1로':''),'alps');
+    toast((u.rows.length-1)+'줄 통합 접수용 엑셀을 내려받았습니다'+(merged?' · 같은 수취인 '+merged+'건 합침':'')+(u.qtyFixed?' · 구매수 2 이상 '+u.qtyFixed+'줄은 1로':''),'ok');
     window.__cp_lastAlps={rows:u.rows, source:false, unified:true, merged:merged, sheet:u.sheet, pcol:u.col, groups:u.groups};
     return;
   }
