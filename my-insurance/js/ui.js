@@ -495,10 +495,20 @@
           pol.covers = cv;
           if (!pol.insurer && !pol.product && !Object.keys(cv).length) { toast('보험사나 담보를 하나는 넣어 주세요', true); return; }
           var m = me();
-          m.policies.push(pol);
-          m.upd = Date.now();
-          closeSheet(); commit();
-          toast('증권을 저장했어요 · 담보 ' + Object.keys(cv).length + '개');
+          var dup = m.policies.filter(function (p) {
+            return pol.insurer && p.insurer === pol.insurer && pol.startDate && p.startDate === pol.startDate;
+          })[0];
+          function push() {
+            m.policies.push(pol);
+            m.upd = Date.now();
+            closeSheet(); commit();
+            toast('증권을 저장했어요 · 담보 ' + Object.keys(cv).length + '개');
+          }
+          if (dup) {
+            confirmSheet('같은 증권이 이미 있어요', esc(pol.insurer) + ' ' + esc(pol.startDate) + ' 증권이 이미 있어요. 그대로 더하면 담보 금액이 두 배로 계산돼요.', '그래도 추가', push, true);
+            return;
+          }
+          push();
         };
       }
     );
