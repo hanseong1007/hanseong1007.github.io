@@ -1,7 +1,7 @@
 /* 카드할인 최저가 서비스워커 — 앱 껍데기만 저장한다.
  * 카드·상품 자료는 localStorage 에 암호문으로 있고, 구글 시트·Gemini 요청은 건드리지 않는다.
  */
-const VERSION = 'cd-v1';   /* 앱을 고쳐 올릴 때 이 값을 올리면 기존 폰도 새 화면을 받는다 */
+const VERSION = 'cd-v2';   /* 앱을 고쳐 올릴 때 이 값을 올리면 기존 폰도 새 화면을 받는다 */
 const CACHE = 'card-deal-' + VERSION;
 const BASE = new URL('./', self.location.href);
 const SHELL = [

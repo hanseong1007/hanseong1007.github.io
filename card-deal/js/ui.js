@@ -264,7 +264,7 @@
         var opts = '<option value="">카드 없이</option>' + cards.map(function (c) {
           return '<option value="' + esc(c.id) + '"' + (r.cardId === c.id ? ' selected' : '') + '>' + esc(D.cardTitle(c)) + '</option>';
         }).join('');
-        return '<div class="crow' + (i === 0 ? ' top' : '') + '">' +
+        return '<div class="crow' + (i === 0 ? ' first' : '') + '">' +
           '<div class="crhead"><span class="lbl">' + esc(r.label) + '</span>' +
           (self.calcRows.length > 1 ? '<button class="rm" type="button" data-act="calc-del" data-id="' + i + '">빼기 ✕</button>' : '') + '</div>' +
           '<div class="grid">' +
