@@ -1850,8 +1850,8 @@ function renderCxn(g, cxn, ctx){
       g.setLineDash({ dash:[lw*4,lw*3], dot:[lw,lw*2], sysDash:[lw*3,lw] }[line.dash] || [lw*3,lw*2]);
     }
     g.beginPath();
-    g.moveTo(box.flipH ? box.w : 0, box.flipV ? box.h : 0);
-    g.lineTo(box.flipH ? 0 : box.w, box.flipV ? 0 : box.h);
+    g.moveTo(0, 0);
+    g.lineTo(box.w, box.h);
     g.stroke();
     g.restore();
   });
@@ -2182,12 +2182,14 @@ document.addEventListener('drop', e => { e.preventDefault(); if(!e.target.closes
 $('#reset').addEventListener('click', resetFile);
 
 $('#quality').addEventListener('click', e => {
+  if(S.busy) return;
   const b = e.target.closest('button'); if(!b) return;
   for(const x of $('#quality').children) x.classList.toggle('on', x === b);
   S.opts.width = +b.dataset.w;
   if(S.slides.length) markStale();
 });
 $('#format').addEventListener('click', e => {
+  if(S.busy) return;
   const b = e.target.closest('button'); if(!b) return;
   for(const x of $('#format').children) x.classList.toggle('on', x === b);
   S.opts.mime = b.dataset.m;
@@ -2218,6 +2220,9 @@ async function runConversion(){
   setProgress(0, 1, '파일을 열고 있어요…');
   const started = performance.now();
   try{
+    // 다른 파일을 다시 열 때 이전 파일의 그림·테마 캐시를 비운다
+    for(const v of bitmapCache.values()){ try{ if(v && v.close) v.close(); }catch(e){} }
+    bitmapCache.clear(); themeCache.clear(); masterCache.clear();
     const pkg = await openPackage(S.file);
     S.pkg = pkg;
     const total = pkg.order.length;
