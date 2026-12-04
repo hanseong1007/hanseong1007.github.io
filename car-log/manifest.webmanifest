@@ -1,0 +1,22 @@
+{
+  "id": "/car-log/",
+  "name": "차량 운행일지 — 업무사용비율 자동",
+  "short_name": "차량 운행일지",
+  "description": "운행 한 번 누르고 GPS로 거리 기록, 계기판 자동 연결, 업무사용비율 자동 계산, 국세청 운행기록부 인쇄·CSV",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#f1f4f8",
+  "theme_color": "#17395c",
+  "categories": ["productivity", "business", "navigation"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
