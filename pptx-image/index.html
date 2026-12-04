@@ -1,0 +1,2413 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6f5c">
+<title>PPTX 이미지 변환 — 슬라이드를 그림으로, 다시 PPT로</title>
+<meta name="description" content="파워포인트(.pptx) 파일의 각 슬라이드를 이미지로 바꾸고, 슬라이드마다 그림 한 장으로 채운 새 PPTX로 저장하는 무료 웹앱. 글꼴 깨짐 없이 어느 기기에서나 그대로 보입니다.">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f6f5c'/%3E%3Crect x='13' y='16' width='38' height='26' rx='3' fill='white'/%3E%3Crect x='17' y='20' width='16' height='11' rx='2' fill='%23bfe3d6'/%3E%3Ccircle cx='38' cy='25' r='3' fill='%23f2a65a'/%3E%3Cpath d='M15 45l10-8 7 6 6-5 11 8z' fill='%23bfe3d6'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#f1f5f3;
+    --card:#ffffff;
+    --ink:#12261f;
+    --ink2:#33473e;
+    --muted:#77897f;
+    --line:#e2e9e5;
+    --brand:#1f6f5c;
+    --brand-dark:#155546;
+    --brand-soft:#e4f2ec;
+    --brand-line:#bfe0d4;
+    --warn:#a8601a;
+    --warn-soft:#fdf3e5;
+    --danger:#b4433b;
+    --radius:18px;
+    --shadow:0 1px 2px rgba(16,32,22,.05),0 10px 28px rgba(16,32,22,.05);
+    --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:"Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",system-ui,sans-serif;
+    line-height:1.55;-webkit-text-size-adjust:100%;
+    padding-bottom:calc(96px + var(--safe-b));
+  }
+  .wrap{max-width:1020px;margin:0 auto;padding:22px 16px 8px}
+  header.hero{text-align:center;padding:10px 0 18px}
+  .badge{display:inline-block;background:var(--brand-soft);color:var(--brand-dark);border:1px solid var(--brand-line);font-weight:700;font-size:12.5px;border-radius:999px;padding:5px 12px;margin-bottom:12px}
+  h1{font-size:clamp(22px,5.4vw,30px);margin:0 0 8px;letter-spacing:-.02em}
+  h1 .emoji{font-size:1.05em}
+  .lead{margin:0;color:var(--ink2);font-size:clamp(13.5px,3.6vw,15.5px)}
+  .lead b{color:var(--brand-dark)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin:0 0 16px}
+  .card h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+  .step{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;background:var(--brand);color:#fff;font-size:13px;font-weight:800;flex:none}
+  /* drop zone */
+  .drop{
+    border:2px dashed var(--brand-line);background:linear-gradient(180deg,#f7fcfa,#f0f8f4);
+    border-radius:16px;padding:26px 16px;text-align:center;transition:.18s;cursor:pointer;
+  }
+  .drop.over{border-color:var(--brand);background:var(--brand-soft);transform:translateY(-1px)}
+  .drop .big{font-size:38px;line-height:1;margin-bottom:10px}
+  .drop .t{font-weight:800;font-size:16px;margin-bottom:4px}
+  .drop .s{color:var(--muted);font-size:13px}
+  .drop .pick{display:inline-flex;align-items:center;gap:8px;margin-top:14px;background:var(--brand);color:#fff;border:0;border-radius:12px;padding:13px 22px;font-size:15.5px;font-weight:800;cursor:pointer;box-shadow:0 6px 16px rgba(31,111,92,.22)}
+  .drop .pick:active{transform:translateY(1px)}
+  .fileinfo{display:none;align-items:center;gap:12px;margin-top:6px;background:#f7fbf9;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .fileinfo.on{display:flex}
+  .fileinfo .ic{width:40px;height:40px;border-radius:10px;background:#fde9e1;color:#c0502e;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex:none}
+  .fileinfo .nm{font-weight:800;font-size:14px;word-break:break-all}
+  .fileinfo .mt{color:var(--muted);font-size:12.5px}
+  .fileinfo .x{margin-left:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:700;color:var(--ink2);cursor:pointer;flex:none}
+  /* options */
+  .opt{margin-top:16px}
+  .opt .lab{font-size:13px;font-weight:800;color:var(--ink2);margin:0 0 8px}
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{
+    flex:1 1 0;min-width:104px;background:#f7faf8;border:1.5px solid var(--line);border-radius:12px;
+    padding:11px 10px;font:inherit;font-size:13.5px;font-weight:700;color:var(--ink2);cursor:pointer;text-align:center;line-height:1.3
+  }
+  .seg button small{display:block;font-weight:600;color:var(--muted);font-size:11.5px;margin-top:2px}
+  .seg button.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-dark)}
+  .seg button.on small{color:var(--brand)}
+  /* buttons */
+  .btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;border:0;border-radius:14px;padding:16px;font:inherit;font-size:16.5px;font-weight:800;cursor:pointer;transition:.15s}
+  .btn.primary{background:var(--brand);color:#fff;box-shadow:0 8px 20px rgba(31,111,92,.22)}
+  .btn.primary:disabled{background:#b9cec6;box-shadow:none;cursor:default}
+  .btn.ghost{background:#fff;color:var(--ink2);border:1.5px solid var(--line)}
+  .btn:active{transform:translateY(1px)}
+  .hint{color:var(--muted);font-size:12.5px;text-align:center;margin:10px 0 0}
+  /* progress */
+  #progress{display:none}
+  #progress.on{display:block}
+  .pbar{height:12px;background:#e9f0ec;border-radius:999px;overflow:hidden;margin:4px 0 10px}
+  .pbar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a8a72,#1f6f5c);border-radius:999px;transition:width .2s}
+  .ptxt{display:flex;justify-content:space-between;font-size:13px;color:var(--ink2);font-weight:700}
+  .ptxt span:last-child{color:var(--brand)}
+  /* results */
+  #results{display:none}
+  #results.on{display:block}
+  .reshead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+  .reshead h2{margin:0}
+  .reshead .count{color:var(--muted);font-size:13px;font-weight:700}
+  .reshead .tools{margin-left:auto;display:flex;gap:8px}
+  .reshead .tools button{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font:inherit;font-size:12.5px;font-weight:700;color:var(--ink2);cursor:pointer}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .sl{position:relative;background:#f4f7f5;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;touch-action:manipulation}
+  .sl img{display:block;width:100%;height:auto;background:#fff}
+  .sl .no{position:absolute;left:6px;top:6px;background:rgba(18,38,31,.75);color:#fff;font-size:11px;font-weight:800;border-radius:7px;padding:2px 7px}
+  .sl .chk{position:absolute;right:6px;top:6px;width:26px;height:26px;border-radius:8px;background:#fff;border:1.5px solid var(--brand-line);display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff}
+  .sl .chk.on{background:var(--brand);border-color:var(--brand)}
+  .sl.off img{opacity:.32;filter:grayscale(1)}
+  .sl .zoom{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(18,38,31,.55));color:#fff;font-size:11.5px;font-weight:700;padding:14px 8px 6px;text-align:center;opacity:0;transition:.15s}
+  .sl:hover .zoom{opacity:1}
+  /* save bar */
+  #savebar{
+    position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.97);backdrop-filter:blur(8px);
+    border-top:1px solid var(--line);padding:12px 16px calc(12px + var(--safe-b));display:none;z-index:40;
+    box-shadow:0 -6px 24px rgba(16,32,22,.07)
+  }
+  #savebar.on{display:block}
+  #savebar .in{max-width:1020px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  #savebar .meta{font-size:12.5px;color:var(--muted);line-height:1.35;flex:none}
+  #savebar .meta b{display:block;color:var(--ink);font-size:13px}
+  #savebar .btn{flex:1}
+  /* modal */
+  #modal{position:fixed;inset:0;background:rgba(10,22,17,.72);display:none;z-index:60;padding:14px;overflow:auto}
+  #modal.on{display:flex;align-items:center;justify-content:center}
+  .mbox{background:#fff;border-radius:18px;width:min(980px,100%);max-height:calc(100vh - 28px);display:flex;flex-direction:column;overflow:hidden}
+  .mhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);flex:none}
+  .mhead .t{font-weight:800;font-size:15px}
+  .mhead .x{margin-left:auto;background:#f4f7f5;border:0;width:34px;height:34px;border-radius:10px;font-size:18px;cursor:pointer;color:var(--ink2)}
+  .mbody{background:#eef2f0;padding:10px;overflow:auto;display:flex;align-items:center;justify-content:center;min-height:120px}
+  .mbody img{max-width:100%;max-height:calc(100vh - 250px);display:block;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.12)}
+  .mfoot{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line);flex:none;flex-wrap:wrap}
+  .mfoot .btn{padding:12px;font-size:14px}
+  .mfoot .nav{background:#f4f7f5;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-weight:800;color:var(--ink2);cursor:pointer}
+  .mfoot .btn.primary{flex:1;min-width:150px}
+  /* notice */
+  .note{background:var(--warn-soft);border:1px solid #f0dcc0;color:#6d4715;border-radius:14px;padding:13px 15px;font-size:13px;line-height:1.6}
+  .note b{color:#5a3a10}
+  .guide{font-size:13px;color:var(--ink2);line-height:1.75;margin:0;padding-left:18px}
+  .guide li{margin:2px 0}
+  .guide b{color:var(--brand-dark)}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:6px 0 26px}
+  .err{background:#fdecea;border:1px solid #f2c6c1;color:#8f2f28;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none}
+  .err.on{display:block}
+  @media (max-width:520px){
+    .wrap{padding:16px 12px 6px}
+    .card{padding:15px}
+    .seg button{min-width:0;font-size:13px;padding:10px 6px}
+    .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px}
+    .sl .zoom{display:none}
+    #savebar .meta{display:none}
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="badge">무료 · 설치 없이 · 파일은 내 기기 안에서만</div>
+    <h1><span class="emoji">🖼️</span> PPTX 이미지 변환</h1>
+    <p class="lead">파워포인트 슬라이드를 <b>그림(이미지)</b>으로 바꾸고,<br>슬라이드마다 그림 한 장으로 채운 <b>새 PPTX</b>로 저장해 드려요.</p>
+  </header>
+
+  <section class="card">
+    <h2><span class="step">1</span> 파워포인트 파일 올리기</h2>
+
+    <div class="drop" id="drop">
+      <div class="big">📄</div>
+      <div class="t">.pptx 파일을 여기로 끌어다 놓으세요</div>
+      <div class="s">또는 아래 버튼을 눌러 고르세요 · .pptx / .pptm</div>
+      <button class="pick" id="pick" type="button">📂 파일 고르기</button>
+      <input type="file" id="file" accept=".pptx,.pptm,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint.presentation.macroEnabled.12" hidden>
+    </div>
+
+    <div class="fileinfo" id="fileinfo">
+      <div class="ic">PPTX</div>
+      <div>
+        <div class="nm" id="fname">—</div>
+        <div class="mt" id="fmeta">—</div>
+      </div>
+      <button class="x" id="reset" type="button">다른 파일</button>
+    </div>
+
+    <div class="opt">
+      <p class="lab">화질 (가로 픽셀)</p>
+      <div class="seg" id="quality">
+        <button type="button" data-w="1920">표준<small>1920px · 가벼움</small></button>
+        <button type="button" data-w="2560" class="on">고화질<small>2560px · 추천</small></button>
+        <button type="button" data-w="3840">초고화질<small>3840px · 인쇄용</small></button>
+      </div>
+    </div>
+
+    <div class="opt">
+      <p class="lab">이미지 형식</p>
+      <div class="seg" id="format">
+        <button type="button" data-m="image/jpeg" class="on">JPEG<small>용량 절약 · 추천</small></button>
+        <button type="button" data-m="image/png">PNG<small>선명함 · 무손실</small></button>
+      </div>
+    </div>
+
+    <div class="opt">
+      <button class="btn primary" id="convert" type="button" disabled>🖼️ 이미지로 변환 시작</button>
+      <p class="hint" id="convertHint">파일을 고르면 변환할 수 있어요.</p>
+    </div>
+
+    <div class="err" id="err"></div>
+
+    <div id="progress">
+      <div class="pbar"><i id="pfill"></i></div>
+      <div class="ptxt"><span id="ptext">변환 준비 중…</span><span id="ppct">0%</span></div>
+    </div>
+  </section>
+
+  <section class="card" id="results">
+    <div class="reshead">
+      <h2><span class="step">2</span> 슬라이드 미리보기</h2>
+      <span class="count" id="count">—</span>
+      <div class="tools">
+        <button type="button" id="allOn">전체 선택</button>
+        <button type="button" id="allOff">전체 해제</button>
+      </div>
+    </div>
+    <p class="hint" style="text-align:left;margin:-4px 0 12px">그림을 누르면 크게 보고, 한 장만 따로 내려받을 수 있어요. 넣고 싶지 않은 슬라이드는 오른쪽 위 체크를 풀어 주세요.</p>
+    <div class="grid" id="grid"></div>
+    <button class="btn primary" id="save2" type="button" style="margin-top:14px">💾 이미지로 된 PPTX 저장</button>
+    <p class="hint" id="saveHint">체크한 슬라이드만 새 PPTX에 들어갑니다.</p>
+  </section>
+
+  <section class="card">
+    <h2>💡 이렇게 만들어져요</h2>
+    <ul class="guide">
+      <li>원본과 <b>같은 슬라이드 크기·비율</b> 그대로, 슬라이드마다 <b>그림 1장</b>만 들어간 PPTX를 만듭니다.</li>
+      <li>글꼴이 없는 컴퓨터·프로젝터·휴대폰에서도 <b>화면이 똑같이</b> 보입니다. (글꼴 깨짐·줄 밀림 없음)</li>
+      <li>그림이라 <b>글자 수정은 안 됩니다.</b> 원본 파일은 그대로 두고 새 파일로 저장하니 안심하세요.</li>
+      <li>파일은 <b>서버로 보내지 않고</b> 이 브라우저 안에서만 처리합니다.</li>
+    </ul>
+    <div class="note" style="margin-top:14px">
+      <b>잘 안 되는 경우:</b> 차트·스마트아트·동영상은 그림으로 그려지지 않을 수 있어요. 그런 슬라이드는 빈 곳으로 나오니, 필요하면 파워포인트에서 먼저 그림으로 바꿔 주세요.
+    </div>
+  </section>
+
+  <footer>PPTX 이미지 변환 · 모든 처리는 내 기기에서</footer>
+</div>
+
+<div id="savebar">
+  <div class="in">
+    <div class="meta"><b id="sbCount">19장</b>이미지로 된 PPTX</div>
+    <button class="btn primary" id="save" type="button">💾 이미지로 된 PPTX 저장</button>
+  </div>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true" aria-label="슬라이드 크게 보기">
+  <div class="mbox">
+    <div class="mhead">
+      <span class="t" id="mTitle">슬라이드 1</span>
+      <button class="x" id="mClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="mbody"><img id="mImg" alt="슬라이드 미리보기"></div>
+    <div class="mfoot">
+      <button class="nav" id="mPrev" type="button">◀ 이전</button>
+      <button class="nav" id="mNext" type="button">다음 ▶</button>
+      <button class="btn primary" id="mDown" type="button">⬇ 이 슬라이드만 저장</button>
+      <button class="btn ghost" id="mToggle" type="button" style="width:auto;flex:none;padding:12px 16px">빼기</button>
+    </div>
+  </div>
+</div>
+
+<script src="jszip.min.js"></script>
+<script src="base-pptx.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   0. 작은 도구들
+   ============================================================ */
+const EMU = 914400;
+const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const NS_MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+const FONT_STACK = '"Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","NanumGothic","Segoe UI",sans-serif';
+const PRESET_COLORS = {
+  black:'#000000',white:'#FFFFFF',red:'#FF0000',green:'#008000',blue:'#0000FF',yellow:'#FFFF00',
+  gray:'#808080',grey:'#808080',darkGray:'#A9A9A9',lightGray:'#D3D3D3',silver:'#C0C0C0',
+  orange:'#FFA500',purple:'#800080',navy:'#000080',teal:'#008080',maroon:'#800000',
+  olive:'#808000',lime:'#00FF00',aqua:'#00FFFF',fuchsia:'#FF00FF',pink:'#FFC0CB',brown:'#A52A2A'
+};
+const $ = s => document.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if(cls) e.className = cls; if(html != null) e.innerHTML = html; return e; };
+
+function kids(node, name){
+  if(!node) return [];
+  const out = [];
+  for(const c of node.children) if(!name || c.localName === name) out.push(c);
+  return out;
+}
+function kid(node, name){
+  if(!node) return null;
+  for(const c of node.children) if(c.localName === name) return c;
+  return null;
+}
+function desc(node, name){
+  if(!node) return [];
+  return Array.prototype.slice.call(node.getElementsByTagNameNS('*', name));
+}
+function first(node, name){
+  if(!node) return null;
+  const list = node.getElementsByTagNameNS('*', name);
+  return list.length ? list[0] : null;
+}
+function num(node, name, def){
+  if(!node) return def;
+  const v = node.getAttribute(name);
+  if(v == null || v === '') return def;
+  const n = parseFloat(v);
+  return isFinite(n) ? n : def;
+}
+function boolAttr(node, name, def){
+  if(!node) return def;
+  const v = node.getAttribute(name);
+  if(v == null) return def;
+  return v === '1' || v === 'true';
+}
+function sane(v){ return isFinite(v) && Math.abs(v) < 1e9; }
+
+/* ============================================================
+   1. ZIP / 관계(rels) / XML
+   ============================================================ */
+function dirOf(path){ const i = path.lastIndexOf('/'); return i < 0 ? '' : path.slice(0, i + 1); }
+function normPath(p){
+  const out = [];
+  for(const seg of String(p).split('/')){
+    if(!seg || seg === '.') continue;
+    if(seg === '..') { out.pop(); continue; }
+    out.push(seg);
+  }
+  return out.join('/');
+}
+function relsPathOf(part){
+  const d = dirOf(part), f = part.slice(part.lastIndexOf('/') + 1);
+  return d + '_rels/' + f + '.rels';
+}
+function parseXmlText(text){
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if(doc.getElementsByTagName('parsererror').length) throw new Error('XML을 읽지 못했어요.');
+  return doc;
+}
+async function xmlPart(zip, path){
+  const f = zip.file(path);
+  if(!f) return null;
+  return parseXmlText(await f.async('string'));
+}
+async function readRels(zip, partPath){
+  const doc = await xmlPart(zip, relsPathOf(partPath));
+  const base = dirOf(partPath), out = {};
+  if(!doc) return out;
+  for(const r of desc(doc, 'Relationship')){
+    const target = r.getAttribute('Target') || '';
+    const path = target.charAt(0) === '/' ? target.slice(1) : normPath(base + target);
+    out[r.getAttribute('Id')] = { path, type: r.getAttribute('Type') || '', external: r.getAttribute('TargetMode') === 'External' };
+  }
+  return out;
+}
+const isType = (r, suffix) => !!(r && r.type && r.type.indexOf(suffix) >= 0);
+
+/* ============================================================
+   2. 테마(색·글꼴·채우기) 해석
+   ============================================================ */
+function themeColorHex(node, theme, clrMap, phClr){
+  // node: a:srgbClr | a:schemeClr | a:sysClr | a:prstClr | a:scrgbClr
+  if(!node) return '#000000';
+  let hex = '#000000';
+  switch(node.localName){
+    case 'srgbClr': hex = '#' + (node.getAttribute('val') || '000000'); break;
+    case 'sysClr': hex = '#' + (node.getAttribute('lastClr') || '000000'); break;
+    case 'prstClr': hex = PRESET_COLORS[node.getAttribute('val')] || '#000000'; break;
+    case 'schemeClr': {
+      const val = node.getAttribute('val');
+      if(val === 'phClr') hex = phClr || '#000000';
+      else {
+        const mapped = (clrMap && clrMap[val]) ? clrMap[val] : val;
+        hex = (theme && theme.colors[mapped]) || '#000000';
+      }
+      break;
+    }
+    case 'scrgbClr': {
+      const r = num(node,'r',0)/100000*255, g = num(node,'g',0)/100000*255, b = num(node,'b',0)/100000*255;
+      hex = rgbToHex(r,g,b); break;
+    }
+    case 'hslClr': {
+      const c = hslToRgb(num(node,'hue',0)/60000, num(node,'sat',0)/100000, num(node,'lum',0)/100000);
+      hex = rgbToHex(c[0], c[1], c[2]); break;
+    }
+    default: return '#000000';
+  }
+  return hex;
+}
+function rgbToHex(r,g,b){
+  const f = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2,'0');
+  return '#' + f(r) + f(g) + f(b);
+}
+function hexToRgb(hex){
+  hex = String(hex).replace('#','');
+  if(hex.length === 3) hex = hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2];
+  const n = parseInt(hex, 16);
+  if(!isFinite(n)) return [0,0,0];
+  return [(n>>16)&255, (n>>8)&255, n&255];
+}
+function rgbToHsl(r,g,b){
+  r/=255; g/=255; b/=255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  let h = 0, s = 0, l = (max+min)/2;
+  if(max !== min){
+    const d = max-min;
+    s = l > .5 ? d/(2-max-min) : d/(max+min);
+    switch(max){
+      case r: h = (g-b)/d + (g < b ? 6 : 0); break;
+      case g: h = (b-r)/d + 2; break;
+      case b: h = (r-g)/d + 4; break;
+    }
+    h /= 6;
+  }
+  return [h, s, l];
+}
+function hslToRgb(h,s,l){
+  h = ((h % 360) + 360) % 360 / 360;
+  if(s === 0) return [l*255,l*255,l*255];
+  const hue2rgb = (p,q,t) => {
+    if(t < 0) t += 1; if(t > 1) t -= 1;
+    if(t < 1/6) return p + (q-p)*6*t;
+    if(t < 1/2) return q;
+    if(t < 2/3) return p + (q-p)*(2/3-t)*6;
+    return p;
+  };
+  const q = l < .5 ? l*(1+s) : l+s-l*s;
+  const p = 2*l-q;
+  return [hue2rgb(p,q,h+1/3)*255, hue2rgb(p,q,h)*255, hue2rgb(p,q,h-1/3)*255];
+}
+
+// 색 노드 + 변형(tint/shade/lumMod...) → {hex, a}
+function colorFromNode(node, theme, clrMap, phClr){
+  if(!node) return { hex:'#000000', a:1 };
+  let hex = themeColorHex(node, theme, clrMap, phClr);
+  let a = 1;
+  let rgb = hexToRgb(hex);
+  for(const m of node.children){
+    const val = num(m, 'val', 0);
+    switch(m.localName){
+      case 'alpha': a *= val/100000; break;
+      case 'alphaMod': {
+        const [h,s,l] = rgbToHsl(rgb[0],rgb[1],rgb[2]);
+        // 근사: 투명도는 알파에 곱함
+        a *= val/100000; break;
+      }
+      case 'tint': {
+        const t = val/100000;
+        rgb = rgb.map(c => c + (255-c)*(1-t));
+        break;
+      }
+      case 'shade': {
+        const t = val/100000;
+        rgb = rgb.map(c => c*t);
+        break;
+      }
+      case 'lumMod': case 'lumOff': {
+        let [h,s,l] = rgbToHsl(rgb[0],rgb[1],rgb[2]);
+        if(m.localName === 'lumMod') l = l * val/100000;
+        else l = l + val/100000;
+        const c = hslToRgb(h,s,Math.max(0,Math.min(1,l)));
+        rgb = c;
+        break;
+      }
+      case 'satMod': {
+        let [h,s,l] = rgbToHsl(rgb[0],rgb[1],rgb[2]);
+        s = Math.max(0,Math.min(1, s * val/100000));
+        const c = hslToRgb(h,s,l);
+        rgb = c;
+        break;
+      }
+      default: break;
+    }
+  }
+  return { hex: rgbToHex(rgb[0],rgb[1],rgb[2]), a: Math.max(0, Math.min(1, a)) };
+}
+function colorOfFillNode(fillNode, theme, clrMap, phClr){
+  // fillNode: a:solidFill 등. 내부 색 자식 찾기
+  for(const c of fillNode.children){
+    if(['srgbClr','schemeClr','sysClr','prstClr','scrgbClr','hslClr'].indexOf(c.localName) >= 0)
+      return colorFromNode(c, theme, clrMap, phClr);
+  }
+  return null;
+}
+
+function parseFillEl(node, ctx, phClr){
+  if(!node) return null;
+  const theme = ctx.theme, clrMap = ctx.clrMap;
+  switch(node.localName){
+    case 'solidFill': {
+      const c = colorOfFillNode(node, theme, clrMap, phClr);
+      return c ? { type:'solid', hex:c.hex, alpha:c.a } : null;
+    }
+    case 'gradFill': {
+      const gsLst = kid(node, 'gsLst');
+      const stops = [];
+      for(const gs of kids(gsLst, 'gs')){
+        const c = colorOfFillNode(gs, theme, clrMap, phClr);
+        if(c) stops.push({ pos: Math.max(0, Math.min(1, num(gs,'pos',0)/100000)), hex:c.hex, alpha:c.a });
+      }
+      if(!stops.length) return null;
+      stops.sort((a,b)=>a.pos-b.pos);
+      const lin = kid(node, 'lin');
+      const path = kid(node, 'path');
+      const ang = lin ? num(lin,'ang',0)/60000 : 0;
+      const scaled = lin ? boolAttr(lin,'scaled',false) : false;
+      return { type:'grad', stops, ang: path ? null : ang, radial: !!path, scaled };
+    }
+    case 'blipFill': {
+      const blip = kid(node, 'blip');
+      return { type:'image', blip, srcRect: kid(node,'srcRect'), tile: kid(node,'tile'), stretch: kid(node,'stretch') };
+    }
+    case 'noFill': return { type:'none' };
+    case 'pattFill': {
+      const c = colorOfFillNode(kid(node,'fgClr') || node, theme, clrMap, phClr);
+      return c ? { type:'solid', hex:c.hex, alpha:c.a } : null;
+    }
+    case 'grpFill': return null;
+    default: return null;
+  }
+}
+function fillFromPr(pr, ctx, styleNode, phClr){
+  if(pr){
+    for(const c of pr.children){
+      if(['solidFill','gradFill','blipFill','noFill','pattFill','grpFill'].indexOf(c.localName) >= 0){
+        const f = parseFillEl(c, ctx, phClr);
+        if(f) return f;
+        if(c.localName === 'noFill') return { type:'none' };
+      }
+    }
+  }
+  if(styleNode){
+    const ref = kid(styleNode, 'fillRef');
+    if(ref){
+      const idx = num(ref, 'idx', 0);
+      const ph = colorOfFillNode(ref, ctx.theme, ctx.clrMap, phClr);
+      const phHex = ph ? ph.hex : null;
+      if(idx >= 1001){
+        const list = ctx.theme.bgFills;
+        if(list && list.length){
+          const f = parseFillEl(list[(idx-1001) % list.length], ctx, phHex);
+          if(f) return f;
+        }
+      } else if(idx > 0){
+        const list = ctx.theme.fills;
+        if(list && list.length){
+          const f = parseFillEl(list[(idx-1) % list.length], ctx, phHex);
+          if(f) return f;
+        }
+      }
+    }
+  }
+  return null;
+}
+function lineFromPr(pr, ctx, styleNode, phClr){
+  let ln = pr ? kid(pr, 'ln') : null;
+  let widthEmu = null, fill = null, dash = null, cap = null, head = null, tail = null;
+  if(ln){
+    widthEmu = num(ln, 'w', null);
+    dash = kid(ln, 'prstDash') ? kid(ln, 'prstDash').getAttribute('val') : null;
+    cap = ln.getAttribute('cap');
+    head = kid(ln, 'headEnd'); tail = kid(ln, 'tailEnd');
+    for(const c of ln.children){
+      if(['solidFill','gradFill','pattFill','noFill'].indexOf(c.localName) >= 0){
+        fill = parseFillEl(c, ctx, phClr);
+        break;
+      }
+    }
+  } else if(styleNode){
+    const ref = kid(styleNode, 'lnRef');
+    if(ref){
+      const idx = num(ref, 'idx', 0);
+      const ph = colorOfFillNode(ref, ctx.theme, ctx.clrMap, phClr);
+      const list = ctx.theme.lines;
+      if(list && list.length && idx > 0){
+        const lnEl = list[(idx-1) % list.length];
+        widthEmu = num(lnEl, 'w', widthEmu);
+        dash = kid(lnEl,'prstDash') ? kid(lnEl,'prstDash').getAttribute('val') : dash;
+        for(const c of lnEl.children){
+          if(['solidFill','gradFill','pattFill','noFill'].indexOf(c.localName) >= 0){
+            fill = parseFillEl(c, ctx, ph ? ph.hex : null);
+            break;
+          }
+        }
+      }
+      if(!fill && ph) fill = { type:'solid', hex:ph.hex, alpha:ph.a };
+    }
+  }
+  if(!fill || fill.type === 'none') return null;
+  return { width: widthEmu == null ? 12700 : widthEmu, fill, dash, cap, head, tail };
+}
+
+/* ============================================================
+   3. 패키지 읽기
+   ============================================================ */
+async function openPackage(file){
+  const zip = await JSZip.loadAsync(file);
+  const presPath = 'ppt/presentation.xml';
+  if(!zip.file(presPath)){
+    if(zip.file('content.xml')) throw new Error('ODP 파일은 아직 지원하지 않아요. 파워포인트에서 .pptx로 저장한 뒤 올려 주세요.');
+    throw new Error('파워포인트(.pptx) 파일이 아니에요. 파일을 다시 확인해 주세요.');
+  }
+  const presXml = await xmlPart(zip, presPath);
+  if(!presXml) throw new Error('PPTX 안의 발표 자료를 읽지 못했어요.');
+
+  const presRels = await readRels(zip, presPath);
+  const sldSz = first(presXml, 'sldSz');
+  let cx = sldSz ? num(sldSz,'cx',12192000) : 12192000;
+  let cy = sldSz ? num(sldSz,'cy',6858000) : 6858000;
+  if(!(cx > 0) || !(cy > 0)) { cx = 12192000; cy = 6858000; }
+
+  const sldIdLst = first(presXml, 'sldIdLst');
+  const order = [];
+  for(const s of desc(sldIdLst, 'sldId')){
+    const rid = s.getAttributeNS(NS_R, 'id') || s.getAttribute('r:id');
+    const rel = presRels[rid];
+    if(rel && !rel.external && zip.file(rel.path)) order.push({ path: rel.path, hidden: s.getAttribute('show') === '0' });
+  }
+  if(!order.length){
+    // 일부 파일은 프레젠테이션 관계가 어긋난 경우가 있어 폴더에서 직접 찾는다
+    const found = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+      .sort((a,b)=> (+a.match(/\d+/)[0]) - (+b.match(/\d+/)[0]));
+    for(const p of found) order.push({ path:p, hidden:false });
+  }
+  if(!order.length) throw new Error('슬라이드가 하나도 없어요. 빈 파일인지 확인해 주세요.');
+
+  return { zip, cx, cy, order };
+}
+
+const themeCache = new Map();
+async function loadTheme(zip, path){
+  if(themeCache.has(path)) return themeCache.get(path);
+  const doc = await xmlPart(zip, path);
+  const theme = { colors:{}, fonts:{major:{}, minor:{}}, fills:[], bgFills:[], lines:[], effects:[] };
+  if(doc){
+    const scheme = first(doc, 'clrScheme');
+    if(scheme){
+      for(const c of scheme.children){
+        const inner = c.children[0];
+        if(!inner) continue;
+        theme.colors[c.localName] = themeColorHex(inner, theme, null, null);
+      }
+    }
+    const fs = first(doc, 'fontScheme');
+    if(fs){
+      for(const kind of ['major','minor']){
+        const n = kid(fs, kind + 'Font');
+        if(n){
+          theme.fonts[kind].latin = kid(n,'latin') ? kid(n,'latin').getAttribute('typeface') : null;
+          theme.fonts[kind].ea = kid(n,'ea') ? kid(n,'ea').getAttribute('typeface') : null;
+          theme.fonts[kind].cs = kid(n,'cs') ? kid(n,'cs').getAttribute('typeface') : null;
+        }
+      }
+    }
+    const fmt = first(doc, 'fmtScheme');
+    if(fmt){
+      theme.fills = kids(kid(fmt,'fillStyleLst'));
+      theme.bgFills = kids(kid(fmt,'bgFillStyleLst'));
+      theme.lines = kids(kid(fmt,'lnStyleLst'));
+      theme.effects = kids(kid(fmt,'effectStyleLst'));
+      // 테마 채우기의 schemeClr(phClr)은 도형 색을 따라가므로 그대로 보관
+    }
+  }
+  themeCache.set(path, theme);
+  return theme;
+}
+
+const masterCache = new Map();
+async function loadMasterInfo(zip, masterPath){
+  if(masterCache.has(masterPath)) return masterCache.get(masterPath);
+  const doc = await xmlPart(zip, masterPath);
+  const info = { clrMap:null, text:{title:null, body:null, other:null}, doc };
+  if(doc){
+    const cm = first(doc, 'clrMap');
+    if(cm){
+      const map = {};
+      for(const a of cm.attributes) map[a.name] = a.value;
+      info.clrMap = map;
+    } else {
+      info.clrMap = { bg1:'lt1', tx1:'dk1', bg2:'lt2', tx2:'dk2', accent1:'accent1',accent2:'accent2',accent3:'accent3',accent4:'accent4',accent5:'accent5',accent6:'accent6',hlink:'hlink',folHlink:'folHlink' };
+    }
+    const tx = first(doc, 'txStyles');
+    if(tx){
+      info.text.title = kid(tx, 'titleStyle');
+      info.text.body = kid(tx, 'bodyStyle');
+      info.text.other = kid(tx, 'otherStyle');
+    }
+  }
+  masterCache.set(masterPath, info);
+  return info;
+}
+
+async function loadSlideContext(zip, slidePath){
+  const slideXml = await xmlPart(zip, slidePath);
+  if(!slideXml) throw new Error('슬라이드를 읽지 못했어요: ' + slidePath);
+  const slideRels = await readRels(zip, slidePath);
+
+  let layoutPath = null, layoutXml = null, layoutRels = {};
+  for(const id in slideRels){
+    if(isType(slideRels[id], '/slideLayout')){ layoutPath = slideRels[id].path; break; }
+  }
+  if(!layoutPath){
+    // 관례상 레이아웃 경로 추정
+    const cand = Object.keys(zip.files).filter(n => /slideLayouts\/slideLayout\d+\.xml$/.test(n));
+    if(cand.length) layoutPath = cand[0];
+  }
+  if(layoutPath && zip.file(layoutPath)){
+    layoutXml = await xmlPart(zip, layoutPath);
+    layoutRels = await readRels(zip, layoutPath);
+  }
+
+  let masterPath = null;
+  for(const id in layoutRels){
+    if(isType(layoutRels[id], '/slideMaster')){ masterPath = layoutRels[id].path; break; }
+  }
+  const masterInfo = masterPath ? await loadMasterInfo(zip, masterPath) : { clrMap:null, text:{title:null,body:null,other:null} };
+  const masterRels = masterPath ? await readRels(zip, masterPath) : {};
+
+  let themePath = null;
+  for(const rels of [masterRels, layoutRels, slideRels]){
+    for(const id in rels){ if(isType(rels[id], '/theme')){ themePath = rels[id].path; break; } }
+    if(themePath) break;
+  }
+  const theme = themePath ? await loadTheme(zip, themePath) : { colors:{}, fonts:{major:{},minor:{}}, fills:[], bgFills:[], lines:[] };
+  if(!theme.colors.dk1){ theme.colors = Object.assign({ dk1:'#000000', lt1:'#FFFFFF', dk2:'#1F497D', lt2:'#EEECE1', accent1:'#4F81BD', accent2:'#C0504D', accent3:'#9BBB59', accent4:'#8064A2', accent5:'#4BACC6', accent6:'#F79646', hlink:'#0000FF', folHlink:'#800080' }, theme.colors); }
+
+  const ctx = {
+    zip, theme,
+    clrMap: masterInfo.clrMap || { bg1:'lt1', tx1:'dk1', bg2:'lt2', tx2:'dk2' },
+    masterText: masterInfo.text,
+    masterXml: masterInfo.doc || null,
+    layoutXml, slideXml, slideRels, layoutRels,
+    images: new Map(),
+    P: 1, W: 0, H: 0
+  };
+  return ctx;
+}
+
+/* ============================================================
+   4. 이미지 준비
+   ============================================================ */
+function mimeOfExt(ext){
+  switch(ext){
+    case 'png': return 'image/png';
+    case 'jpg': case 'jpeg': return 'image/jpeg';
+    case 'gif': return 'image/gif';
+    case 'bmp': return 'image/bmp';
+    case 'svg': return 'image/svg+xml';
+    case 'webp': return 'image/webp';
+    case 'tif': case 'tiff': return 'image/tiff';
+    case 'emf': return 'image/emf';
+    case 'wmf': return 'image/wmf';
+    default: return 'application/octet-stream';
+  }
+}
+const bitmapCache = new Map();
+async function loadBitmap(zip, path){
+  if(bitmapCache.has(path)) return bitmapCache.get(path);
+  const f = zip.file(path);
+  if(!f){ bitmapCache.set(path, null); return null; }
+  const ext = (path.split('.').pop() || '').toLowerCase();
+  if(['emf','wmf','tif','tiff'].indexOf(ext) >= 0){ bitmapCache.set(path, null); return null; }
+  const buf = await f.async('uint8array');
+  const blob = new Blob([buf], { type: mimeOfExt(ext) });
+  let bmp = null;
+  try{
+    if(ext === 'svg'){
+      bmp = await new Promise((res, rej) => {
+        const img = new Image();
+        const url = URL.createObjectURL(blob);
+        img.onload = () => { URL.revokeObjectURL(url); res(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('svg')); };
+        img.src = url;
+      });
+    } else {
+      bmp = await createImageBitmap(blob);
+    }
+  }catch(e){
+    try{
+      bmp = await new Promise((res, rej) => {
+        const img = new Image();
+        const url = URL.createObjectURL(blob);
+        img.onload = () => { URL.revokeObjectURL(url); res(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); };
+        img.src = url;
+      });
+    }catch(e2){ bmp = null; }
+  }
+  bitmapCache.set(path, bmp);
+  return bmp;
+}
+async function preloadImages(ctx){
+  const relsList = [ctx.slideRels, ctx.layoutRels];
+  for(const rels of relsList){
+    for(const id in rels){
+      const r = rels[id];
+      if(isType(r, '/image') && !r.external) await loadBitmap(ctx.zip, r.path);
+    }
+  }
+}
+function bitmapFor(ctx, rels, rid){
+  const r = rels && rels[rid];
+  if(!r) return null;
+  return bitmapCache.get(r.path) || null;
+}
+
+/* ============================================================
+   5. 도형 그리기
+   ============================================================ */
+function pxOfEmu(v, P){ return v * P; }
+
+function xfrmBox(xfrm, P){
+  if(!xfrm) return null;
+  const off = kid(xfrm, 'off'), ext = kid(xfrm, 'ext');
+  let x = off ? num(off,'x',0) : 0;
+  let y = off ? num(off,'y',0) : 0;
+  let w = ext ? num(ext,'cx',0) : 0;
+  let h = ext ? num(ext,'cy',0) : 0;
+  if(!sane(x) || !sane(y) || !sane(w) || !sane(h)) return null;
+  const rot = num(xfrm,'rot',0) / 60000 * Math.PI/180;
+  return {
+    x: x*P, y: y*P, w: Math.max(0,w*P), h: Math.max(0,h*P),
+    rot, flipH: boolAttr(xfrm,'flipH',false), flipV: boolAttr(xfrm,'flipV',false),
+    raw:{x,y,w,h}
+  };
+}
+function withBox(g, b, fn){
+  g.save();
+  const cx = b.x + b.w/2, cy = b.y + b.h/2;
+  g.translate(cx, cy);
+  if(b.rot) g.rotate(b.rot);
+  if(b.flipH || b.flipV) g.scale(b.flipH?-1:1, b.flipV?-1:1);
+  g.translate(-b.w/2, -b.h/2);
+  try{ fn(); } finally{ g.restore(); }
+}
+
+function shapePath(g, prst, w, h, adj){
+  prst = prst || 'rect';
+  const a = adj && adj.length ? adj : null;
+  const adjVal = (i, def) => a && a[i] != null ? a[i]/100000 : def;
+  g.beginPath();
+  switch(prst){
+    case 'rect': g.rect(0,0,w,h); break;
+    case 'roundRect': {
+      const r = Math.min(w,h) * Math.max(0, Math.min(0.5, adjVal(0, 0.16667)));
+      roundRectPath(g, 0,0,w,h,r); break;
+    }
+    case 'round1Rect': { const r = Math.min(w,h)*adjVal(0,0.16667); roundRectPath(g,0,0,w,h,r,[0,1,1,0]); break; }
+    case 'round2SameRect': { const r = Math.min(w,h)*adjVal(0,0.16667); roundRectPath(g,0,0,w,h,r,[1,1,0,0]); break; }
+    case 'snip1Rect': {
+      const c = Math.min(w,h)*adjVal(0,0.16667);
+      g.moveTo(c,0); g.lineTo(w,0); g.lineTo(w,h); g.lineTo(0,h); g.lineTo(0,c); g.closePath(); break;
+    }
+    case 'ellipse': g.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2); break;
+    case 'circle': g.arc(w/2,h/2,Math.min(w,h)/2,0,Math.PI*2); break;
+    case 'triangle': g.moveTo(w/2,0); g.lineTo(w,h); g.lineTo(0,h); g.closePath(); break;
+    case 'rtTriangle': g.moveTo(0,0); g.lineTo(0,h); g.lineTo(w,h); g.closePath(); break;
+    case 'diamond': g.moveTo(w/2,0); g.lineTo(w,h/2); g.lineTo(w/2,h); g.lineTo(0,h/2); g.closePath(); break;
+    case 'parallelogram': { const k=Math.min(w,h)*0.25; g.moveTo(k,0); g.lineTo(w,0); g.lineTo(w-k,h); g.lineTo(0,h); g.closePath(); break; }
+    case 'trapezoid': { const k=Math.min(w,h)*0.25; g.moveTo(k,0); g.lineTo(w-k,0); g.lineTo(w,h); g.lineTo(0,h); g.closePath(); break; }
+    case 'hexagon': { const k=Math.min(w*0.25,h*0.5); g.moveTo(k,0); g.lineTo(w-k,0); g.lineTo(w,h/2); g.lineTo(w-k,h); g.lineTo(k,h); g.lineTo(0,h/2); g.closePath(); break; }
+    case 'octagon': { const k=Math.min(w,h)*0.29; g.moveTo(k,0); g.lineTo(w-k,0); g.lineTo(w,k); g.lineTo(w,h-k); g.lineTo(w-k,h); g.lineTo(k,h); g.lineTo(0,h-k); g.lineTo(0,k); g.closePath(); break; }
+    case 'chevron': { const k=Math.min(w,h)*0.3; g.moveTo(0,0); g.lineTo(w-k,0); g.lineTo(w,h/2); g.lineTo(w-k,h); g.lineTo(0,h); g.lineTo(k,h/2); g.closePath(); break; }
+    case 'pentagon': {
+      for(let i=0;i<5;i++){ const ang=-Math.PI/2 + i*2*Math.PI/5; const px=w/2+Math.cos(ang)*w/2, py=h/2+Math.sin(ang)*h/2; i?g.lineTo(px,py):g.moveTo(px,py); }
+      g.closePath(); break;
+    }
+    case 'star5': {
+      for(let i=0;i<10;i++){
+        const r = i%2 ? 0.38 : 1;
+        const ang = -Math.PI/2 + i*Math.PI/5;
+        const px = w/2 + Math.cos(ang)*w/2*r, py = h/2 + Math.sin(ang)*h/2*r;
+        i?g.lineTo(px,py):g.moveTo(px,py);
+      }
+      g.closePath(); break;
+    }
+    case 'line': case 'straightConnector1': g.moveTo(0,0); g.lineTo(w,h); break;
+    case 'bentConnector2': g.moveTo(0,0); g.lineTo(w,0); g.lineTo(w,h); break;
+    case 'bentConnector3': g.moveTo(0,0); g.lineTo(w/2,0); g.lineTo(w/2,h); g.lineTo(w,h); break;
+    case 'rightArrow': {
+      const k = Math.min(w,h)*0.4, t = h*0.5;
+      g.moveTo(0,(h-t)/2); g.lineTo(w-k,(h-t)/2); g.lineTo(w-k,0); g.lineTo(w,h/2); g.lineTo(w-k,h); g.lineTo(w-k,(h+t)/2); g.lineTo(0,(h+t)/2); g.closePath(); break;
+    }
+    case 'leftArrow': {
+      const k = Math.min(w,h)*0.4, t = h*0.5;
+      g.moveTo(w,(h-t)/2); g.lineTo(k,(h-t)/2); g.lineTo(k,0); g.lineTo(0,h/2); g.lineTo(k,h); g.lineTo(k,(h+t)/2); g.lineTo(w,(h+t)/2); g.closePath(); break;
+    }
+    case 'upArrow': {
+      const k = Math.min(w,h)*0.4, t = w*0.5;
+      g.moveTo((w-t)/2,h); g.lineTo((w-t)/2,k); g.lineTo(0,k); g.lineTo(w/2,0); g.lineTo(w,k); g.lineTo((w+t)/2,k); g.lineTo((w+t)/2,h); g.closePath(); break;
+    }
+    case 'downArrow': {
+      const k = Math.min(w,h)*0.4, t = w*0.5;
+      g.moveTo((w-t)/2,0); g.lineTo((w-t)/2,h-k); g.lineTo(0,h-k); g.lineTo(w/2,h); g.lineTo(w,h-k); g.lineTo((w+t)/2,h-k); g.lineTo((w+t)/2,0); g.closePath(); break;
+    }
+    case 'plus': {
+      const t = Math.min(w,h)*0.28;
+      g.rect((w-t)/2,0,t,h); g.rect(0,(h-t)/2,w,t); break;
+    }
+    case 'frame':
+    case 'halfFrame':
+      g.rect(0,0,w,h); break;
+    default: g.rect(0,0,w,h);
+  }
+}
+function roundRectPath(g,x,y,w,h,r,corners){
+  r = Math.max(0, Math.min(r, Math.min(w,h)/2));
+  const c = corners || [1,1,1,1];
+  g.moveTo(x + (c[0]?r:0), y);
+  g.lineTo(x+w-(c[1]?r:0), y);
+  if(c[1]) g.quadraticCurveTo(x+w,y,x+w,y+r);
+  g.lineTo(x+w, y+h-(c[2]?r:0));
+  if(c[2]) g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  g.lineTo(x + (c[3]?r:0), y+h);
+  if(c[3]) g.quadraticCurveTo(x,y+h,x,y+h-r);
+  g.lineTo(x, y+(c[0]?r:0));
+  if(c[0]) g.quadraticCurveTo(x,y,x+r,y);
+  g.closePath();
+}
+
+function paintFill(g, fill, w, h, ctx, phClr){
+  if(!fill || fill.type === 'none') return false;
+  if(fill.type === 'solid'){
+    g.save(); g.globalAlpha *= fill.alpha == null ? 1 : fill.alpha;
+    g.fillStyle = fill.hex; g.fillRect(0,0,w,h); g.restore();
+    return true;
+  }
+  if(fill.type === 'grad'){
+    const stops = fill.stops || [];
+    if(!stops.length) return false;
+    let grad;
+    if(fill.radial){
+      grad = g.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)/1.4);
+    } else {
+      const ang = (fill.ang || 0) * Math.PI/180;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      const len = Math.abs(w*dx) + Math.abs(h*dy);
+      grad = g.createLinearGradient(w/2-dx*len/2, h/2-dy*len/2, w/2+dx*len/2, h/2+dy*len/2);
+    }
+    for(const s of stops){
+      try{ grad.addColorStop(Math.max(0,Math.min(1,s.pos)), s.hex); }catch(e){}
+    }
+    g.save(); g.globalAlpha *= (stops[0].alpha == null ? 1 : stops[0].alpha);
+    g.fillStyle = grad; g.fillRect(0,0,w,h); g.restore();
+    return true;
+  }
+  return false;
+}
+function paintImageFill(g, fill, w, h, ctx){
+  const blip = fill.blip;
+  if(!blip) return false;
+  const rid = blip.getAttributeNS(NS_R,'embed') || blip.getAttribute('r:embed');
+  const bmp = bitmapFor(ctx, ctx.slideRels, rid);
+  if(!bmp) return false;
+  const sr = fill.srcRect;
+  const l = sr ? num(sr,'l',0)/100000 : 0, t = sr ? num(sr,'t',0)/100000 : 0;
+  const r = sr ? num(sr,'r',0)/100000 : 0, b = sr ? num(sr,'b',0)/100000 : 0;
+  const iw = bmp.width, ih = bmp.height;
+  const sx = l*iw, sy = t*ih, sw = Math.max(1, iw*(1-l-r)), sh = Math.max(1, ih*(1-t-b));
+  const alphaNode = first(blip, 'alphaModFix');
+  g.save();
+  if(alphaNode) g.globalAlpha *= num(alphaNode,'amt',100000)/100000;
+  try{ g.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h); }catch(e){}
+  g.restore();
+  return true;
+}
+
+function applyShadow(g, pr, ctx, box){
+  if(!pr) return;
+  const eff = kid(pr, 'effectLst');
+  if(!eff) return;
+  const sh = kid(eff, 'outerShdw');
+  if(!sh) return;
+  const blur = num(sh,'blurRad',0)*ctx.P;
+  const dist = num(sh,'dist',0)*ctx.P;
+  const dir = num(sh,'dir',0)/60000 * Math.PI/180;
+  const c = colorOfFillNode(sh, ctx.theme, ctx.clrMap, null) || { hex:'#000000', a:.35 };
+  g.shadowColor = hexToRgba(c.hex, c.a * 0.9);
+  g.shadowBlur = Math.max(0, blur);
+  g.shadowOffsetX = Math.cos(dir)*dist;
+  g.shadowOffsetY = Math.sin(dir)*dist;
+}
+function hexToRgba(hex, a){
+  const [r,g,b] = hexToRgb(hex);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + (a == null ? 1 : a) + ')';
+}
+function clearShadow(g){ g.shadowColor = 'rgba(0,0,0,0)'; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0; }
+
+/* ============================================================
+   6. 글자 그리기
+   ============================================================ */
+const MC = document.createElement('canvas').getContext('2d');
+function fontString(st, sizePx){
+  const style = (st.italic ? 'italic ' : '') + (st.bold ? '700 ' : '400 ');
+  return style + sizePx.toFixed(2) + 'px ' + st.family;
+}
+function measure(text, st, sizePx){
+  MC.font = fontString(st, sizePx);
+  return MC.measureText(text).width;
+}
+function familyFromTypeface(tf, ctx){
+  if(!tf) return FONT_STACK;
+  if(tf.charAt(0) === '+'){
+    const parts = tf.split('-');
+    const kind = parts[0] === '+mj' ? 'major' : 'minor';
+    const which = parts[1] || 'lt';
+    const f = ctx.theme.fonts[kind] || {};
+    const name = which === 'ea' ? (f.ea || f.latin) : (f.latin || f.ea);
+    return name ? '"' + name + '",' + FONT_STACK : FONT_STACK;
+  }
+  return '"' + tf + '",' + FONT_STACK;
+}
+function parseLnSpc(node){
+  if(!node) return null;
+  const pct = kid(node, 'spcPct'), pts = kid(node, 'spcPts');
+  if(pct) return { type:'pct', val: num(pct,'val',100000)/100000 };
+  if(pts) return { type:'pts', val: num(pts,'val',1800)/100 };
+  return null;
+}
+function parseBullet(pPr){
+  if(!pPr) return null;
+  if(kid(pPr, 'buNone')) return { type:'none' };
+  const ch = kid(pPr, 'buChar');
+  if(ch) return { type:'char', char: ch.getAttribute('char') || '•' };
+  const an = kid(pPr, 'buAutoNum');
+  if(an) return { type:'num', start: num(an,'startAt',1), scheme: an.getAttribute('type') || 'arabicPeriod' };
+  const bl = kid(pPr, 'buBlip');
+  if(bl) return { type:'char', char:'•' };
+  return null;
+}
+function parseRunProps(rPr, ctx, base){
+  const st = Object.assign({}, base);
+  if(!rPr) return st;
+  if(rPr.getAttribute('sz') != null) st.sz = num(rPr,'sz',st.sz)/100; // pt
+  if(rPr.getAttribute('b') != null) st.bold = boolAttr(rPr,'b',false);
+  if(rPr.getAttribute('i') != null) st.italic = boolAttr(rPr,'i',false);
+  if(rPr.getAttribute('u') != null) st.underline = rPr.getAttribute('u') !== 'none';
+  if(rPr.getAttribute('strike') != null) st.strike = rPr.getAttribute('strike') !== 'noStrike';
+  if(rPr.getAttribute('spc') != null) st.spc = num(rPr,'spc',0)/100; // pt
+  if(rPr.getAttribute('baseline') != null) st.baseline = num(rPr,'baseline',0)/100000;
+  const cap = rPr.getAttribute('cap');
+  if(cap === 'all') st.upper = true;
+  const sf = kid(rPr, 'solidFill');
+  if(sf){
+    const c = colorOfFillNode(sf, ctx.theme, ctx.clrMap, ctx.phClr);
+    if(c){ st.color = c.hex; st.alpha = c.a; }
+  }
+  const grad = kid(rPr, 'gradFill');
+  if(grad){
+    const f = parseFillEl(grad, ctx, ctx.phClr);
+    if(f && f.stops && f.stops.length){ st.color = f.stops[0].hex; st.alpha = f.stops[0].alpha; }
+  }
+  const latin = kid(rPr, 'latin'), ea = kid(rPr, 'ea');
+  if(ea && ea.getAttribute('typeface')) st.family = familyFromTypeface(ea.getAttribute('typeface'), ctx);
+  else if(latin && latin.getAttribute('typeface')) st.family = familyFromTypeface(latin.getAttribute('typeface'), ctx);
+  const hl = kid(rPr, 'highlight');
+  if(hl){ const c = colorOfFillNode(hl, ctx.theme, ctx.clrMap, null); if(c) st.highlight = c.hex; }
+  return st;
+}
+function parseLvlStyle(pPr, ctx){
+  if(!pPr) return null;
+  const out = {};
+  if(pPr.getAttribute('algn') != null) out.algn = pPr.getAttribute('algn');
+  if(pPr.getAttribute('marL') != null) out.marL = num(pPr,'marL',0);
+  if(pPr.getAttribute('indent') != null) out.indent = num(pPr,'indent',0);
+  const ln = parseLnSpc(kid(pPr,'lnSpc')); if(ln) out.lnSpc = ln;
+  const bef = parseLnSpc(kid(pPr,'spcBef')); if(bef) out.spcBef = bef;
+  const aft = parseLnSpc(kid(pPr,'spcAft')); if(aft) out.spcAft = aft;
+  const bu = parseBullet(pPr); if(bu) out.bullet = bu;
+  const buClr = kid(pPr, 'buClr');
+  if(buClr){ const c = colorOfFillNode(buClr, ctx.theme, ctx.clrMap, ctx.phClr); if(c) out.bulletColor = c.hex; }
+  const buSz = kid(pPr, 'buSzPct'); if(buSz) out.bulletSize = num(buSz,'val',100000)/100000;
+  const buFont = kid(pPr, 'buFont'); if(buFont) out.bulletFont = buFont.getAttribute('typeface');
+  const defRPr = kid(pPr, 'defRPr');
+  if(defRPr){
+    const st = parseRunProps(defRPr, ctx, {});
+    Object.assign(out, st);
+  }
+  return out;
+}
+function lvlStyleFrom(container, lvl, ctx){
+  if(!container) return null;
+  const p = kid(container, 'lvl' + (lvl+1) + 'pPr');
+  return p ? parseLvlStyle(p, ctx) : null;
+}
+function mergeRun(base, rPr, ctx){
+  const st = parseRunProps(rPr, ctx, base);
+  if(st.baseline){
+    st.sup = st.baseline > 0;
+    st.sub = st.baseline < 0;
+  }
+  return st;
+}
+function defaultTextStyle(ctx){
+  const c = ctx.theme.colors && ctx.theme.colors.tx1;
+  return {
+    sz: 18, bold:false, italic:false, underline:false, strike:false,
+    family: FONT_STACK, color: c ? (ctx.theme.colors[ctx.clrMap.tx1] || c) : '#000000',
+    alpha:1, spc:0, baseline:0, sup:false, sub:false, upper:false,
+    algn:'l', marL:0, indent:0, lnSpc:null, spcBef:null, spcAft:null, bullet:null
+  };
+}
+
+function buildTextLayoutUnused(txBody, availW, ctx, baseStyles, scale){
+  const P = ctx.P;
+  const paragraphs = [];
+  let autoNum = {};
+  for(const p of kids(txBody, 'p')){
+    const pPr = kid(p, 'pPr');
+    const lvl = pPr ? Math.max(0, Math.min(8, num(pPr,'lvl',0))) : 0;
+    let st = defaultTextStyle(ctx);
+    for(const b of baseStyles){ if(b) Object.assign(st, b); }
+    const lv = lvlStyleFrom(kid(txBody,'lstStyle'), lvl, ctx);
+    if(lv) Object.assign(st, lv);
+    const own = parseLvlStyle(pPr, ctx);
+    if(own) Object.assign(st, own);
+    // defRPr 우선
+    if(pPr && kid(pPr,'defRPr')){
+      const dr = parseRunProps(kid(pPr,'defRPr'), ctx, st);
+      Object.assign(st, dr);
+    }
+    const runs = [];
+    for(const c of p.children){
+      if(c.localName === 'r' || c.localName === 'fld'){
+        const t = kid(c, 't');
+        let text = t ? t.textContent : '';
+        if(!text && c.localName === 'fld') text = '';
+        if(!text) continue;
+        if(st.upper) text = text.toUpperCase();
+        runs.push({ text, st: mergeRun(st, kid(c,'rPr'), ctx) });
+      } else if(c.localName === 'br'){
+        runs.push({ br:true, st });
+      }
+    }
+    if(!runs.length) runs.push({ text:'', st });
+    paragraphs.push({ st, runs, pPr });
+  }
+
+  const lines = [];
+  for(const para of paragraphs){
+    const st = para.st;
+    const sizePx = Math.max(1, st.sz * scale * (ctx.P * 72 / 72) * (72/72)); // pt → px 아래에서 보정
+    // 1pt = 1/72 inch, 1inch = 914400 EMU → px = pt * P * 12700
+    const toPx = pt => pt * 12700 * ctx.P;
+    const baseSize = Math.max(1, toPx(st.sz * scale));
+    const lnSpc = st.lnSpc && st.lnSpc.type === 'pct' ? st.lnSpc.val : 1;
+    const lnPts = st.lnSpc && st.lnSpc.type === 'pts' ? toPx(st.lnSpc.val * scale) : null;
+    const marL = (st.marL || 0) * P;
+    const indent = (st.indent || 0) * P;
+    const align = st.algn || 'l';
+    const bullet = st.bullet;
+    const bulletOn = bullet && bullet.type !== 'none';
+    const maxLineW = Math.max(4, availW - marL);
+
+    // 글자 단위로 펼치기
+    const chars = [];
+    for(const run of para.runs){
+      if(run.br){ chars.push({ br:true, st: run.st }); continue; }
+      const rs = run.st;
+      const size = Math.max(1, toPx(rs.sz * scale));
+      const font = fontString(rs, size);
+      MC.font = font;
+      for(const ch of Array.from(run.text)){
+        const w = MC.measureText(ch).width + (rs.spc ? toPx(rs.spc) : 0);
+        chars.push({ ch, st: rs, size, w, font });
+      }
+    }
+
+    const isCJK = ch => /[\u1100-\u11FF\u3000-\u303F\u3040-\u30FF\u3130-\u318F\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch || '');
+    const canBreakBefore = (i) => {
+      if(i <= 0) return false;
+      const prev = chars[i-1], cur = chars[i];
+      if(!prev || !cur || prev.br || cur.br) return false;
+      if(prev.ch === ' ') return true;
+      if(cur.ch === ' ') return false;
+      if(isCJK(prev.ch) || isCJK(cur.ch)) return true;
+      if('.,;:!?)]}>/-'.indexOf(prev.ch) >= 0) return true;
+      return false;
+    };
+
+    // 문단 단위 줄 나누기
+    const paraLines = [];
+    let cur = [], curW = 0, lastBreak = -1, lastBreakW = 0;
+    const pushLine = (endIdx) => {
+      const arr = chars.slice(0, endIdx);
+      paraLines.push(arr);
+      chars.splice(0, endIdx);
+    };
+    // chars 를 소비하며 처리
+    let guard = 0;
+    while(chars.length && guard++ < 50000){
+      // 줄 시작
+      let line = [], lineW = 0, brk = -1, brkW = 0, i = 0;
+      let first = true;
+      while(i < chars.length){
+        const c = chars[i];
+        if(c.br){ i++; break; }
+        const limit = first ? maxLineW + indent : maxLineW;
+        if(line.length && lineW + c.w > limit){
+          break;
+        }
+        line.push(c); lineW += c.w; i++;
+        if(canBreakBefore(i)) { brk = i; brkW = lineW; }
+        first = false;
+      }
+      if(i === 0){ // 한 글자도 못 들어감
+        line = [chars[0]]; i = 1; lineW = chars[0].w;
+      } else if(i < chars.length && brk > 0 && brk < i && !chars[brk]?.br){
+        // 단어 중간에서 잘리지 않게 마지막 공백 뒤로 되돌림
+        const back = i - brk;
+        line = line.slice(0, brk);
+        lineW = brkW;
+        i = brk;
+        if(!line.length){ line = chars.slice(0, Math.max(1, brk)); i = line.length; lineW = line.reduce((s,c)=>s+c.w,0); }
+      }
+      chars.splice(0, i);
+      // 뒤쪽 공백은 줄 끝에서 제거
+      while(line.length && line[line.length-1].ch === ' ') { lineW -= line[line.length-1].w; line.pop(); }
+      paraLines.push(line);
+    }
+    if(!chars.length && paraLines.length === 0) paraLines.push([]);
+
+    const maxSize = Math.max(...para.runs.filter(r=>!r.br).map(r=>toPx(r.st.sz*scale)), baseSize);
+    let lineH = lnPts || (maxSize * 1.2 * lnSpc);
+    const lh = (line) => {
+      const ms = line.length ? Math.max(...line.map(c=>c.size)) : baseSize;
+      return lnPts || ms * 1.2 * lnSpc;
+    };
+
+    const firstIndent = indent;
+    const linesOfPara = paraLines.map((line, idx) => {
+      const h = lh(line);
+      return { line, h, align, marL, indent: idx === 0 ? firstIndent : 0, bullet: idx === 0 ? bullet : null, st };
+    });
+    lines.push(...linesOfPara);
+  }
+
+  // 높이 계산
+  let totalH = 0;
+  for(const ln of lines) totalH += ln.h;
+  // 문단 간격은 생략(위 lines 에 포함하지 않음) — 근사치로 충분
+  return { lines, totalH };
+}
+
+function drawTextLines(g, layout, ins, availW, availH, anchor, ctx, anchorCtr){
+  const { lines, totalH } = layout;
+  let y = ins.t;
+  if(anchor === 'ctr') y += Math.max(0, (availH - totalH)/2);
+  else if(anchor === 'b') y += Math.max(0, availH - totalH);
+  let numCounters = {};
+  for(const ln of lines){
+    y += ln.before || 0;
+    let x = ins.l + ln.marL + ln.indent;
+    const lineW = ln.line.reduce((s,c)=>s+c.w, 0);
+    const usable = Math.max(0, availW - ln.marL);
+    if(ln.align === 'ctr') x = ins.l + ln.marL + Math.max(0, (usable - lineW)/2);
+    else if(ln.align === 'r') x = ins.l + ln.marL + Math.max(0, usable - lineW);
+    else x = ins.l + ln.marL + ln.indent;
+
+    // 글머리
+    if(ln.bullet && ln.bullet.type !== 'none'){
+      const st = ln.st;
+      let bx = ins.l + ln.marL + ln.indent;
+      let txt = '•';
+      if(ln.bullet.type === 'char') txt = ln.bullet.char;
+      else if(ln.bullet.type === 'num'){
+        const key = ln.marL + ':' + ln.bullet.start;
+        numCounters[key] = numCounters[key] == null ? ln.bullet.start : numCounters[key] + 1;
+        txt = numCounters[key] + '.';
+      }
+      const bsz = Math.max(1, (st.sz * (st.bulletSize || 1)) * 12700 * ctx.P);
+      g.save();
+      g.font = fontString({ italic:false, bold:st.bold, family: st.family }, bsz);
+      g.fillStyle = st.bulletColor || st.color;
+      g.textBaseline = 'middle';
+      g.textAlign = 'left';
+      g.fillText(txt, bx, y + ln.h/2);
+      g.restore();
+      // 글머리 폭만큼 본문 들여쓰기
+      const bw = measure(txt, { italic:false, bold:st.bold, family: st.family }, bsz) + bsz*0.35;
+      x = Math.max(x, bx + bw);
+    }
+
+    // 줄 그리기 (run 단위로 묶기)
+    const baseline = y + ln.h/2;
+    let cx2 = x;
+    let prevSt = null;
+    for(const c of ln.line){
+      if(c.ch === ' ') { cx2 += c.w; continue; }
+      g.save();
+      g.font = c.font;
+      g.textBaseline = 'middle';
+      g.textAlign = 'left';
+      if(c.st.highlight){
+        g.fillStyle = c.st.highlight;
+        g.fillRect(cx2, baseline - c.size*0.62, c.w, c.size*1.24);
+      }
+      g.globalAlpha *= (c.st.alpha == null ? 1 : c.st.alpha);
+      g.fillStyle = c.st.color || '#000000';
+      let drawY = baseline;
+      if(c.st.sup) drawY -= c.size*0.32;
+      else if(c.st.sub) drawY += c.size*0.2;
+      g.fillText(c.ch, cx2, drawY);
+      if(c.st.underline){
+        g.strokeStyle = c.st.color || '#000';
+        g.lineWidth = Math.max(1, c.size*0.055);
+        g.beginPath(); g.moveTo(cx2, drawY + c.size*0.42); g.lineTo(cx2 + c.w, drawY + c.size*0.42); g.stroke();
+      }
+      if(c.st.strike){
+        g.strokeStyle = c.st.color || '#000';
+        g.lineWidth = Math.max(1, c.size*0.05);
+        g.beginPath(); g.moveTo(cx2, drawY); g.lineTo(cx2 + c.w, drawY); g.stroke();
+      }
+      g.restore();
+      cx2 += c.w;
+    }
+    // 밑줄이 글자 단위로 끊기지 않도록 이미 처리됨
+    y += ln.h + (ln.after || 0);
+  }
+}
+
+function drawTxBody(g, txBody, w, h, ctx, phType, layoutLst, slideLst){
+  if(!txBody) return;
+  const bodyPr = kid(txBody, 'bodyPr');
+  const P = ctx.P;
+  const ins = {
+    l: num(bodyPr,'lIns',91440) * P,
+    t: num(bodyPr,'tIns',45720) * P,
+    r: num(bodyPr,'rIns',91440) * P,
+    b: num(bodyPr,'bIns',45720) * P
+  };
+  const anchor = bodyPr ? (bodyPr.getAttribute('anchor') || 't') : 't';
+  const wrapAttr = bodyPr ? (bodyPr.getAttribute('wrap') || 'square') : 'square';
+  const availW = Math.max(4, w - ins.l - ins.r);
+  const availH = Math.max(4, h - ins.t - ins.b);
+  const vert = bodyPr ? (bodyPr.getAttribute('vert') || 'horz') : 'horz';
+
+  // 기준 스타일 계층
+  const mtext = ctx.masterText || {};
+  const key = phType === 'title' || phType === 'ctrTitle' ? 'title' : (phType ? 'body' : null);
+  const layoutLstEl = layoutLst || null;
+  const slideLstEl = slideLst || kid(txBody, 'lstStyle');
+  const opts = arguments[8] || null;
+
+  let scale = 1;
+  const naf = bodyPr ? kid(bodyPr, 'normAutofit') : null;
+  if(naf && naf.getAttribute('fontScale')) scale = Math.max(0.2, Math.min(2, num(naf,'fontScale',100000)/100000));
+
+  const paras = [];
+  for(const p of kids(txBody, 'p')){
+    const pPr = kid(p, 'pPr');
+    const lvl = pPr ? Math.max(0, Math.min(8, num(pPr,'lvl',0))) : 0;
+    let st = defaultTextStyle(ctx);
+    if(key && mtext[key]) Object.assign(st, lvlStyleFrom(mtext[key], lvl, ctx) || {});
+    else if(mtext.other) Object.assign(st, lvlStyleFrom(mtext.other, lvl, ctx) || {});
+    if(layoutLstEl) Object.assign(st, lvlStyleFrom(layoutLstEl, lvl, ctx) || {});
+    if(slideLstEl) Object.assign(st, lvlStyleFrom(slideLstEl, lvl, ctx) || {});
+    if(opts){
+      if(opts.color) st.color = opts.color;
+      if(opts.bold != null) st.bold = opts.bold;
+    }
+    const own = parseLvlStyle(pPr, ctx);
+    if(own) Object.assign(st, own);
+    if(pPr && kid(pPr,'defRPr')) Object.assign(st, parseRunProps(kid(pPr,'defRPr'), ctx, st));
+
+    const runs = [];
+    for(const c of p.children){
+      if(c.localName === 'r' || c.localName === 'fld'){
+        const t = kid(c, 't');
+        let text = t ? t.textContent : '';
+        if(!text) continue;
+        const rPr = kid(c, 'rPr');
+        const rst = mergeRun(st, rPr, ctx);
+        if(opts){
+          if(rPr && rPr.getAttribute('b') == null && opts.bold != null) rst.bold = opts.bold;
+          if(!rPr || !kid(rPr, 'solidFill')){ if(opts.color) rst.color = opts.color; }
+        }
+        if(rst.upper) text = text.toUpperCase();
+        runs.push({ text, st: rst });
+      } else if(c.localName === 'br'){
+        runs.push({ br:true, st });
+      }
+    }
+    if(!runs.length) runs.push({ text:'', st });
+    paras.push({ st, runs, pPr });
+  }
+
+  function lay(paras, sc){
+    const P = ctx.P;
+    const toPx = pt => pt * 12700 * ctx.P;
+    const lines = [];
+    for(const para of paras){
+      const st = para.st;
+      const baseSize = Math.max(1, toPx(st.sz * sc));
+      const lnSpc = st.lnSpc && st.lnSpc.type === 'pct' ? st.lnSpc.val : 1;
+      const lnPts = st.lnSpc && st.lnSpc.type === 'pts' ? toPx(st.lnSpc.val * sc) : null;
+      const marL = (st.marL || 0) * P;
+      const indent = (st.indent || 0) * P;
+      const align = st.algn || 'l';
+      const maxLineW = Math.max(6, availW - marL);
+
+      const chars = [];
+      for(const run of para.runs){
+        if(run.br){ chars.push({ br:true, st:run.st, size:baseSize, w:0, font:fontString(run.st, baseSize) }); continue; }
+        const rs = run.st;
+        const size = Math.max(1, toPx(rs.sz * sc));
+        MC.font = fontString(rs, size);
+        for(const ch of Array.from(run.text)){
+          if(ch === '\n' || ch === '\r' || ch === '\v'){ chars.push({ br:true, st:rs, size, w:0, font:fontString(rs, size) }); continue; }
+          const w = MC.measureText(ch).width + (rs.spc ? toPx(rs.spc) : 0);
+          chars.push({ ch, st: rs, size, w, font: fontString(rs, size) });
+        }
+      }
+      const isCJK = ch => /[\u1100-\u11FF\u3000-\u303F\u3040-\u30FF\u3130-\u318F\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch || '');
+      const canBreakBefore = (arr, i) => {
+        if(i <= 0 || i >= arr.length) return false;
+        const prev = arr[i-1], cur = arr[i];
+        if(!prev || !cur || prev.br || cur.br) return false;
+        if(prev.ch === ' ') return true;
+        if(cur.ch === ' ') return false;
+        if(isCJK(prev.ch) || isCJK(cur.ch)) return true;
+        return '.,;:!?)]}>/-'.indexOf(prev.ch) >= 0;
+      };
+      const paraLines = [];
+      let guard = 0;
+      while(chars.length && guard++ < 20000){
+        if(chars[0].br){ chars.shift(); paraLines.push([]); continue; }
+        let line = [], lineW = 0, brk = -1, brkW = 0, i = 0, firstLine = true, overflow = false;
+        while(i < chars.length){
+          const c = chars[i];
+          if(c.br){ i++; break; }
+          const limit = firstLine ? maxLineW + indent : maxLineW;
+          if(line.length && lineW + c.w > limit){ overflow = true; break; }
+          line.push(c); lineW += c.w; i++;
+          if(canBreakBefore(chars, i)){ brk = i; brkW = lineW; }
+          firstLine = false;
+        }
+        if(i === 0){ line = [chars[0]]; i = 1; lineW = chars[0].w; }
+        else if(overflow && i < chars.length && brk > 0 && brk < i){
+          line = line.slice(0, brk); lineW = brkW; i = brk;
+          if(!line.length){ line = chars.slice(0, 1); i = 1; lineW = chars[0].w; }
+        }
+        chars.splice(0, i);
+        while(line.length && line[line.length-1].ch === ' '){ lineW -= line[line.length-1].w; line.pop(); }
+        paraLines.push(line);
+      }
+      if(!paraLines.length) paraLines.push([]);
+      paraLines.forEach((line, idx) => {
+        const ms = line.length ? Math.max(...line.map(c=>c.size)) : baseSize;
+        const h = lnPts || ms * 1.2 * lnSpc;
+        const spcPx = (sp) => {
+          if(!sp) return 0;
+          if(sp.type === 'pts') return toPx(sp.val * sc);
+          return Math.max(0, baseSize * 1.2 * (sp.val - 1));
+        };
+        lines.push({
+          line, h, align, marL, indent: idx === 0 ? indent : 0,
+          bullet: idx === 0 ? st.bullet : null, st,
+          before: idx === 0 ? spcPx(st.spcBef) : 0,
+          after: idx === paraLines.length - 1 ? spcPx(st.spcAft) : 0
+        });
+      });
+    }
+    return lines;
+  }
+
+  let lines = lay(paras, scale);
+  if(window.__TXTDBG){
+    window.__TXTDBG.push({ w:w, h:h, availW:availW, availH:availH, scale:scale, phType:phType,
+      lines: lines.map(l => ({ h:Math.round(l.h), marL:l.marL, indent:l.indent, algn:l.align,
+        text: l.line.map(c=>c.ch).join('') })) });
+  }
+  let totalH = lines.reduce((s,l)=>s+l.h + (l.before||0) + (l.after||0), 0);
+  // 넘치면 자동 축소
+  let guard = 0;
+  while(totalH > availH && scale > 0.55 && guard++ < 12){
+    scale *= 0.94;
+    lines = lay(paras, scale);
+    totalH = lines.reduce((s,l)=>s+l.h + (l.before||0) + (l.after||0), 0);
+  }
+
+  g.save();
+  if(vert === 'vert' || vert === 'vert270'){
+    const cx = w/2, cy = h/2;
+    g.translate(cx, cy);
+    g.rotate(vert === 'vert' ? Math.PI/2 : -Math.PI/2);
+    g.translate(-h/2, -w/2);
+    drawTextLines(g, { lines, totalH }, ins, h, availH, anchor, ctx, false);
+  } else {
+    drawTextLines(g, { lines, totalH }, ins, availW + 0, availH, anchor, ctx, false);
+  }
+  g.restore();
+}
+
+/* ============================================================
+   7. 표
+   ============================================================ */
+function tableStyleDefaults(tblPr, ctx){
+  const styleEl = first(tblPr, 'tableStyleId');
+  const id = styleEl ? styleEl.textContent.trim() : '';
+  const accent = ctx.theme.colors[ctx.clrMap.accent1] || ctx.theme.colors.accent1 || '#4472C4';
+  const firstRow = tblPr ? boolAttr(tblPr, 'firstRow', true) : true;
+  const bandRow = tblPr ? boolAttr(tblPr, 'bandRow', true) : true;
+  const medium = /MediumStyle2|5C22544A-7EE6-4342-B048-85BDC9FD1C3A/i.test(id);
+  const light = /LightStyle1|2D5ABB26-0587-4C30-8999-92F81FD0307C/i.test(id);
+  return {
+    id, accent, firstRow, bandRow, medium, light,
+    headerFill: medium ? accent : null,
+    bandFill: medium ? mixHex(accent, '#FFFFFF', 0.78) : null,
+    border: medium ? '#FFFFFF' : '#D9D9D9'
+  };
+}
+function mixHex(a, b, t){
+  const A = hexToRgb(a), B = hexToRgb(b);
+  return rgbToHex(A[0]+(B[0]-A[0])*t, A[1]+(B[1]-A[1])*t, A[2]+(B[2]-A[2])*t);
+}
+function drawCellBorder(g, ln, x1, y1, x2, y2, ctx){
+  if(!ln) return;
+  if(ln.fill && ln.fill.type === 'none') return;
+  const w = Math.max(0.5, ln.width * ctx.P);
+  g.save();
+  g.strokeStyle = ln.fill && ln.fill.hex ? ln.fill.hex : '#000000';
+  g.globalAlpha *= ln.fill && ln.fill.alpha != null ? ln.fill.alpha : 1;
+  g.lineWidth = w;
+  g.beginPath();
+  if(ln.dash && ln.dash !== 'solid') g.setLineDash([Math.max(2,w*3), Math.max(2,w*2)]);
+  g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke();
+  g.restore();
+}
+function renderGraphicFrame(g, gf, ctx){
+  const tbl = first(gf, 'tbl');
+  if(!tbl) return; // 차트·다이어그램은 지원 범위 밖
+  const xfrm = kid(gf, 'xfrm');
+  const box = xfrmBox(xfrm, ctx.P);
+  if(!box || box.w <= 0 || box.h <= 0) return;
+
+  const grid = kid(tbl, 'tblGrid');
+  const colW = kids(grid, 'gridCol').map(c => num(c,'w',0));
+  const rows = kids(tbl, 'tr');
+  if(!colW.length || !rows.length) return;
+  const rowH = rows.map(r => num(r,'h',0));
+  const sumW = colW.reduce((a,b)=>a+b,0) || 1;
+  const sumH = rowH.reduce((a,b)=>a+b,0) || 1;
+  const sx = box.w / sumW, sy = box.h / sumH;
+  const tblPr = kid(tbl, 'tblPr');
+  const style = tableStyleDefaults(tblPr, ctx);
+
+  withBox(g, box, () => {
+    let y = 0;
+    const spanSkip = {};
+    rows.forEach((tr, ri) => {
+      const hRow = (rowH[ri] || 0) * sy;
+      let x = 0;
+      const cells = kids(tr, 'tc');
+      let ci = 0;
+      for(const tc of cells){
+        const gridSpan = Math.max(1, num(tc, 'gridSpan', 1));
+        const rowSpan = Math.max(1, num(tc, 'rowSpan', 1));
+        const hMerge = boolAttr(tc, 'hMerge', false);
+        const vMerge = boolAttr(tc, 'vMerge', false);
+        const wCell = colW.slice(ci, ci+gridSpan).reduce((a,b)=>a+b,0) * sx;
+        const hCell = rowH.slice(ri, ri+rowSpan).reduce((a,b)=>a+b,0) * sy;
+        if(!hMerge && !vMerge){
+          const tcPr = kid(tc, 'tcPr');
+          let fill = null;
+          if(tcPr){
+            for(const c of tcPr.children){
+              if(['solidFill','gradFill','pattFill','noFill','blipFill'].indexOf(c.localName) >= 0){ fill = parseFillEl(c, ctx, null); break; }
+            }
+          }
+          const isHeader = style.firstRow && ri === 0;
+          const isBand = style.bandRow && !isHeader && (ri % 2 === 0);
+          if(!fill && style.medium){
+            if(isHeader) fill = { type:'solid', hex: style.headerFill, alpha:1 };
+            else if(isBand) fill = { type:'solid', hex: style.bandFill, alpha:1 };
+            else fill = { type:'solid', hex:'#FFFFFF', alpha:1 };
+          }
+          g.save();
+          if(fill && fill.type === 'solid'){
+            g.fillStyle = fill.hex; g.globalAlpha *= fill.alpha == null ? 1 : fill.alpha;
+            g.fillRect(x, y, wCell, hCell);
+          } else if(fill && fill.type === 'grad'){
+            g.save(); g.translate(x,y); g.beginPath(); g.rect(0,0,wCell,hCell); g.clip();
+            paintFill(g, fill, wCell, hCell, ctx);
+            g.restore();
+          }
+          g.restore();
+
+          // 테두리
+          const bL = tcPr ? lineFromPr(tcPr, ctx, null, null) : null;
+          const lnL = tcPr && kid(tcPr,'lnL') ? parseCellLine(kid(tcPr,'lnL'), ctx) : null;
+          const lnR = tcPr && kid(tcPr,'lnR') ? parseCellLine(kid(tcPr,'lnR'), ctx) : null;
+          const lnT = tcPr && kid(tcPr,'lnT') ? parseCellLine(kid(tcPr,'lnT'), ctx) : null;
+          const lnB = tcPr && kid(tcPr,'lnB') ? parseCellLine(kid(tcPr,'lnB'), ctx) : null;
+          const anyBorder = lnL || lnR || lnT || lnB;
+          if(anyBorder){
+            if(lnL) drawCellBorder(g, lnL, x, y, x, y+hCell, ctx);
+            if(lnR) drawCellBorder(g, lnR, x+wCell, y, x+wCell, y+hCell, ctx);
+            if(lnT) drawCellBorder(g, lnT, x, y, x+wCell, y, ctx);
+            if(lnB) drawCellBorder(g, lnB, x, y+hCell, x+wCell, y+hCell, ctx);
+          } else if(style.medium){
+            const b = { width:12700, fill:{hex:style.border, alpha:1} };
+            drawCellBorder(g, b, x, y+hCell, x+wCell, y+hCell, ctx);
+          } else if(!fill){
+            const b = { width:6350, fill:{hex:style.border, alpha:1} };
+            drawCellBorder(g, b, x, y+hCell, x+wCell, y+hCell, ctx);
+            drawCellBorder(g, b, x+wCell, y, x+wCell, y+hCell, ctx);
+          }
+
+          // 글자
+          const txBody = kid(tc, 'txBody');
+          if(txBody){
+            const marL = tcPr ? num(tcPr,'marL',91440) : 91440;
+            const marR = tcPr ? num(tcPr,'marR',91440) : 91440;
+            const marT = tcPr ? num(tcPr,'marT',45720) : 45720;
+            const marB = tcPr ? num(tcPr,'marB',45720) : 45720;
+            const anchor = tcPr ? (tcPr.getAttribute('anchor') || 't') : 't';
+            const cellBodyPr = kid(txBody, 'bodyPr');
+            g.save();
+            g.beginPath(); g.rect(x, y, wCell, hCell); g.clip();
+            g.translate(x, y);
+            // 셀 여백을 bodyPr 에 주입하기 위해 임시 복제
+            drawTxBodyWithMargins(g, txBody, wCell, hCell, ctx, null, {l:marL,t:marT,r:marR,b:marB}, anchor, isHeader && style.medium ? { color:'#FFFFFF', bold:true } : null);
+            g.restore();
+          }
+        }
+        x += wCell;
+        ci += gridSpan;
+      }
+      y += hRow;
+    });
+  });
+}
+function parseCellLine(ln, ctx){
+  if(!ln) return null;
+  if(kid(ln,'noFill')) return null;
+  let fill = null;
+  for(const c of ln.children){
+    if(['solidFill','gradFill','pattFill'].indexOf(c.localName) >= 0){ fill = parseFillEl(c, ctx, null); break; }
+  }
+  if(!fill) fill = { type:'solid', hex:'#000000', alpha:1 };
+  return { width: num(ln,'w',12700), fill, dash: kid(ln,'prstDash') ? kid(ln,'prstDash').getAttribute('val') : null };
+}
+function drawTxBodyWithMargins(g, txBody, w, h, ctx, phType, ins, anchor, opts){
+  // bodyPr 여백을 덮어쓰기 위해 복사본 사용
+  const clone = txBody.cloneNode(true);
+  let bodyPr = kid(clone, 'bodyPr');
+  if(!bodyPr){ bodyPr = clone.ownerDocument.createElementNS('http://schemas.openxmlformats.org/drawingml/2006/main','a:bodyPr'); clone.insertBefore(bodyPr, clone.firstChild); }
+  bodyPr.setAttribute('lIns', String(ins.l));
+  bodyPr.setAttribute('tIns', String(ins.t));
+  bodyPr.setAttribute('rIns', String(ins.r));
+  bodyPr.setAttribute('bIns', String(ins.b));
+  bodyPr.setAttribute('anchor', anchor || 't');
+  drawTxBody(g, clone, w, h, ctx, phType, null, null, opts);
+}
+
+/* ============================================================
+   8. 슬라이드 요소 렌더
+   ============================================================ */
+function parseAdjust(prstGeom){
+  const av = kid(prstGeom, 'avLst');
+  if(!av) return null;
+  const out = [];
+  for(const gd of kids(av, 'gd')){
+    const f = gd.getAttribute('fmla') || '';
+    const m = f.match(/val\s+(-?[0-9.]+)/);
+    out.push(m ? parseFloat(m[1]) : null);
+  }
+  return out.length ? out : null;
+}
+function phOf(sp){
+  const ph = first(sp, 'ph');
+  if(!ph) return null;
+  return { type: ph.getAttribute('type') || 'body', idx: ph.getAttribute('idx') || null };
+}
+function findPlaceholderBox(doc, ph, P){
+  if(!doc) return null;
+  for(const sp of desc(doc, 'sp')){
+    const p = first(sp, 'ph');
+    if(!p) continue;
+    const idx = p.getAttribute('idx'), type = p.getAttribute('type') || 'body';
+    const same = ph.idx ? idx === ph.idx : type === ph.type;
+    if(!same) continue;
+    const spPr = kid(sp, 'spPr');
+    const xf = spPr ? kid(spPr, 'xfrm') : null;
+    if(xf){
+      const b = xfrmBox(xf, P);
+      if(b) return b;
+    }
+  }
+  return null;
+}
+function placeholderBox(ctx, ph){
+  return findPlaceholderBox(ctx.layoutXml, ph, ctx.P) || findPlaceholderBox(ctx.masterXml, ph, ctx.P);
+}
+function placeholderLstStyle(ctx, ph){
+  if(!ctx.layoutXml || !ph) return null;
+  for(const sp of desc(ctx.layoutXml, 'sp')){
+    const p = first(sp, 'ph');
+    if(!p) continue;
+    const idx = p.getAttribute('idx'), type = p.getAttribute('type') || 'body';
+    if((ph.idx && idx === ph.idx) || (!ph.idx && type === ph.type)){
+      const tx = kid(sp, 'txBody');
+      return tx ? kid(tx, 'lstStyle') : null;
+    }
+  }
+  return null;
+}
+
+function renderSp(g, sp, ctx){
+  const spPr = kid(sp, 'spPr');
+  const ph = phOf(sp);
+  let box = xfrmBox(spPr ? kid(spPr,'xfrm') : null, ctx.P);
+  if(!box && ph) box = placeholderBox(ctx, ph);
+  if(!box) return;
+  if(box.w <= 0 || box.h <= 0) return;
+
+  const styleNode = kid(sp, 'style');
+  const phClr = null;
+  let fill = fillFromPr(spPr, ctx, styleNode, phClr);
+  if(!fill && styleNode){
+    const fref = kid(styleNode, 'fillRef');
+    if(!fref) fill = null;
+  }
+  const line = lineFromPr(spPr, ctx, styleNode, phClr);
+  const prst = first(spPr, 'prstGeom');
+  const geom = prst ? prst.getAttribute('prst') : 'rect';
+  const adj = prst ? parseAdjust(prst) : null;
+
+  // 도형 채우기 색을 글자 기본색으로 (style/fontRef)
+  let fontRefColor = null;
+  if(styleNode){
+    const fr = kid(styleNode, 'fontRef');
+    if(fr){ const c = colorOfFillNode(fr, ctx.theme, ctx.clrMap, null); if(c) fontRefColor = c.hex; }
+  }
+
+  withBox(g, box, () => {
+    const w = box.w, h = box.h;
+    if(fill && fill.type === 'image'){
+      g.save();
+      shapePath(g, geom, w, h, adj);
+      g.clip();
+      paintImageFill(g, fill, w, h, ctx);
+      g.restore();
+    } else if(fill && fill.type !== 'none'){
+      g.save();
+      applyShadow(g, spPr, ctx, box);
+      shapePath(g, geom, w, h, adj);
+      if(fill.type === 'solid'){
+        g.globalAlpha *= fill.alpha == null ? 1 : fill.alpha;
+        g.fillStyle = fill.hex;
+        g.fill();
+      } else if(fill.type === 'grad'){
+        g.save(); g.clip();
+        paintFill(g, fill, w, h, ctx);
+        g.restore();
+      }
+      g.restore();
+      clearShadow(g);
+    }
+    if(line){
+      g.save();
+      shapePath(g, geom, w, h, adj);
+      g.strokeStyle = line.fill.hex || '#000';
+      g.globalAlpha *= line.fill.alpha == null ? 1 : line.fill.alpha;
+      g.lineWidth = Math.max(0.4, line.width * ctx.P);
+      if(line.dash && line.dash !== 'solid'){
+        const lw = g.lineWidth;
+        const dashes = { dash:[lw*4,lw*3], dot:[lw,lw*2], dashDot:[lw*4,lw*3,lw,lw*3], lgDash:[lw*8,lw*3], sysDash:[lw*3,lw] };
+        g.setLineDash(dashes[line.dash] || [lw*3,lw*2]);
+      }
+      if(line.cap === 'rnd') g.lineCap = 'round';
+      g.stroke();
+      g.restore();
+    }
+    const txBody = kid(sp, 'txBody');
+    if(txBody){
+      const lstSlide = kid(txBody, 'lstStyle');
+      const lstLayout = placeholderLstStyle(ctx, ph);
+      if(fontRefColor && !ph){
+        // 스타일 색을 기본 글자색으로 반영
+        ctx.phClr = fontRefColor;
+      }
+      drawTxBody(g, txBody, w, h, ctx, ph ? ph.type : null, lstLayout, lstSlide);
+      ctx.phClr = null;
+    }
+  });
+}
+
+function renderPic(g, pic, ctx){
+  const spPr = kid(pic, 'spPr');
+  let box = xfrmBox(spPr ? kid(spPr,'xfrm') : null, ctx.P);
+  if(!box) return;
+  if(box.w <= 0 || box.h <= 0) return;
+  const blipFill = kid(pic, 'blipFill');
+  const blip = blipFill ? kid(blipFill,'blip') : null;
+  if(!blip) return;
+  const rid = blip.getAttributeNS(NS_R,'embed') || blip.getAttribute('r:embed');
+  const bmp = bitmapFor(ctx, ctx.slideRels, rid);
+  if(!bmp) return;
+
+  const srcRect = kid(blipFill, 'srcRect');
+  const l = srcRect ? num(srcRect,'l',0)/100000 : 0;
+  const t = srcRect ? num(srcRect,'t',0)/100000 : 0;
+  const r = srcRect ? num(srcRect,'r',0)/100000 : 0;
+  const b = srcRect ? num(srcRect,'b',0)/100000 : 0;
+  const alphaNode = first(blip, 'alphaModFix');
+  const prst = first(spPr, 'prstGeom');
+  const geom = prst ? prst.getAttribute('prst') : null;
+
+  const iw = bmp.width, ih = bmp.height;
+  const sx = l*iw, sy = t*ih;
+  const sw = Math.max(1, iw*(1-l-r)), sh = Math.max(1, ih*(1-t-b));
+
+  withBox(g, box, () => {
+    g.save();
+    if(geom && geom !== 'rect'){
+      shapePath(g, geom, box.w, box.h, null);
+      g.clip();
+    }
+    if(alphaNode) g.globalAlpha *= num(alphaNode,'amt',100000)/100000;
+    try{ g.drawImage(bmp, sx, sy, sw, sh, 0, 0, box.w, box.h); }catch(e){}
+    g.restore();
+    const ln = spPr ? kid(spPr, 'ln') : null;
+    if(ln && !kid(ln,'noFill')){
+      const l2 = lineFromPr(spPr, ctx, null, null);
+      if(l2){
+        shapePath(g, geom || 'rect', box.w, box.h, null);
+        g.strokeStyle = l2.fill.hex; g.lineWidth = Math.max(0.4, l2.width*ctx.P); g.stroke();
+      }
+    }
+  });
+}
+
+function renderCxn(g, cxn, ctx){
+  const spPr = kid(cxn, 'spPr');
+  const box = xfrmBox(spPr ? kid(spPr,'xfrm') : null, ctx.P);
+  if(!box) return;
+  const line = lineFromPr(spPr, ctx, kid(cxn,'style'), null);
+  if(!line) return;
+  withBox(g, box, () => {
+    g.save();
+    g.strokeStyle = line.fill.hex || '#000';
+    g.globalAlpha *= line.fill.alpha == null ? 1 : line.fill.alpha;
+    g.lineWidth = Math.max(0.4, line.width * ctx.P);
+    if(line.dash && line.dash !== 'solid'){
+      const lw = g.lineWidth;
+      g.setLineDash({ dash:[lw*4,lw*3], dot:[lw,lw*2], sysDash:[lw*3,lw] }[line.dash] || [lw*3,lw*2]);
+    }
+    g.beginPath();
+    g.moveTo(box.flipH ? box.w : 0, box.flipV ? box.h : 0);
+    g.lineTo(box.flipH ? 0 : box.w, box.flipV ? 0 : box.h);
+    g.stroke();
+    g.restore();
+  });
+}
+
+function renderGroup(g, grp, ctx){
+  const grpPr = kid(grp, 'grpSpPr');
+  const xfrm = grpPr ? kid(grpPr, 'xfrm') : null;
+  let applied = false;
+  if(xfrm){
+    const off = kid(xfrm,'off'), ext = kid(xfrm,'ext'), chOff = kid(xfrm,'chOff'), chExt = kid(xfrm,'chExt');
+    if(off && ext && chOff && chExt){
+      const ox = num(off,'x',0), oy = num(off,'y',0), ex = num(ext,'cx',0), ey = num(ext,'cy',0);
+      const cx = num(chOff,'x',0), cy = num(chOff,'y',0), cex = num(chExt,'cx',0), cey = num(chExt,'cy',0);
+      if(sane(ox)&&sane(oy)&&sane(ex)&&sane(ey)&&sane(cx)&&sane(cy)&&sane(cex)&&sane(cey)&&cex > 0 && cey > 0 && ex > 0 && ey > 0){
+        const P = ctx.P;
+        const box = { x: ox*P, y: oy*P, w: ex*P, h: ey*P };
+        const rot = num(xfrm,'rot',0)/60000*Math.PI/180;
+        g.save();
+        const ccx = box.x + box.w/2, ccy = box.y + box.h/2;
+        g.translate(ccx, ccy);
+        if(rot) g.rotate(rot);
+        g.translate(-ccx, -ccy);
+        g.translate(box.x, box.y);
+        g.scale(ex/cex, ey/cey);
+        g.translate(-cx*P, -cy*P);
+        applied = true;
+      }
+    }
+  }
+  if(!applied) g.save();
+  try{
+    for(const c of grp.children){
+      renderNode(g, c, ctx);
+    }
+  } finally {
+    g.restore();
+  }
+}
+
+function renderAlt(g, alt, ctx){
+  const fb = kid(alt, 'Fallback');
+  const ch = kid(alt, 'Choice');
+  const target = fb || ch;
+  if(!target) return;
+  for(const c of target.children) renderNode(g, c, ctx);
+}
+
+function renderNode(g, node, ctx){
+  switch(node.localName){
+    case 'sp': renderSp(g, node, ctx); break;
+    case 'pic': renderPic(g, node, ctx); break;
+    case 'grpSp': renderGroup(g, node, ctx); break;
+    case 'graphicFrame': renderGraphicFrame(g, node, ctx); break;
+    case 'cxnSp': renderCxn(g, node, ctx); break;
+    case 'AlternateContent': renderAlt(g, node, ctx); break;
+    case 'contentPart': break;
+    default: break;
+  }
+}
+function renderSpTree(g, spTree, ctx){
+  if(!spTree) return;
+  for(const c of spTree.children) renderNode(g, c, ctx);
+}
+
+/* ---------- 배경 ---------- */
+function bgFillFrom(doc, ctx, phClr){
+  if(!doc) return null;
+  const bg = first(doc, 'bg');
+  if(!bg) return null;
+  const bgPr = kid(bg, 'bgPr');
+  if(bgPr){
+    for(const c of bgPr.children){
+      if(['solidFill','gradFill','blipFill','pattFill','noFill'].indexOf(c.localName) >= 0){
+        return parseFillEl(c, ctx, phClr);
+      }
+    }
+    return null;
+  }
+  const bgRef = kid(bg, 'bgRef');
+  if(bgRef){
+    const idx = num(bgRef,'idx',0);
+    const c = colorOfFillNode(bgRef, ctx.theme, ctx.clrMap, phClr);
+    const phHex = c ? c.hex : null;
+    const list = idx >= 1001 ? ctx.theme.bgFills : ctx.theme.fills;
+    const i = idx >= 1001 ? (idx-1001) : (idx-1);
+    if(list && list.length) return parseFillEl(list[Math.max(0,i) % list.length], ctx, phHex);
+  }
+  return null;
+}
+function drawSlideBackground(g, ctx){
+  const W = ctx.W, H = ctx.H;
+  g.save();
+  g.fillStyle = '#FFFFFF';
+  g.fillRect(0,0,W,H);
+  g.restore();
+  let fill = bgFillFrom(ctx.slideXml, ctx, null);
+  if(!fill) fill = bgFillFrom(ctx.layoutXml, ctx, null);
+  if(!fill) fill = bgFillFrom(ctx.masterXml, ctx, null);
+  if(fill && fill.type === 'solid'){
+    g.save(); g.globalAlpha = fill.alpha == null ? 1 : fill.alpha;
+    g.fillStyle = fill.hex; g.fillRect(0,0,W,H); g.restore();
+  } else if(fill && fill.type === 'grad'){
+    paintFill(g, fill, W, H, ctx);
+  } else if(fill && fill.type === 'image'){
+    g.save();
+    // 슬라이드 전체를 덮도록 (stretch)
+    paintImageFill(g, fill, W, H, ctx);
+    g.restore();
+  }
+  // 마스터/레이아웃의 정적 도형은 그리지 않는다(자리표시자만 위치 참조)
+}
+
+/* ============================================================
+   9. 슬라이드 → 캔버스
+   ============================================================ */
+async function renderSlideCanvas(ctx, cx, cy, targetW){
+  const W = Math.max(16, Math.round(targetW));
+  const H = Math.max(16, Math.round(targetW * cy / cx));
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d', { alpha:true });
+  ctx.P = W / cx; ctx.W = W; ctx.H = H;
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  drawSlideBackground(g, ctx);
+  const cSld = first(ctx.slideXml, 'cSld');
+  const spTree = cSld ? kid(cSld, 'spTree') : null;
+  g.save();
+  g.beginPath(); g.rect(0,0,W,H); g.clip();
+  renderSpTree(g, spTree, ctx);
+  g.restore();
+  return canvas;
+}
+
+/* ============================================================
+   10. PPTX 만들기
+   ============================================================ */
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function buildPresentationXml(cx, cy, slideCount){
+  let ids = '';
+  for(let i = 0; i < slideCount; i++) ids += '<p:sldId id="' + (256+i) + '" r:id="rId' + (5+i) + '"/>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" saveSubsetFonts="1" autoCompressPictures="0">'
+    + '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
+    + '<p:sldIdLst>' + ids + '</p:sldIdLst>'
+    + '<p:sldSz cx="' + cx + '" cy="' + cy + '"/>'
+    + '<p:notesSz cx="6858000" cy="9144000"/>'
+    + '<p:defaultTextStyle><a:defPPr><a:defRPr lang="ko-KR"/></a:defPPr><a:lvl1pPr marL="0" algn="l"><a:defRPr sz="1800"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/></a:defRPr></a:lvl1pPr></p:defaultTextStyle>'
+    + '</p:presentation>';
+}
+function buildPresentationRels(slideCount){
+  let rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>'
+    + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>'
+    + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps" Target="presProps.xml"/>'
+    + '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps" Target="viewProps.xml"/>';
+  for(let i = 0; i < slideCount; i++){
+    rels += '<Relationship Id="rId' + (5+i) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide' + (i+1) + '.xml"/>';
+  }
+  return rels + '</Relationships>';
+}
+function buildSlideXml(cx, cy, index, ext){
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+    + '<p:cSld><p:spTree>'
+    + '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+    + '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
+    + '<p:pic><p:nvPicPr><p:cNvPr id="2" name="슬라이드 ' + index + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+    + '<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+    + '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm>'
+    + '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+    + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
+}
+function buildSlideRels(ext){
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout7.xml"/>'
+    + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image' + ext.idx + '.' + ext.ext + '"/>'
+    + '</Relationships>';
+}
+function buildContentTypes(slideCount, ext){
+  let s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    + '<Default Extension="xml" ContentType="application/xml"/>'
+    + '<Default Extension="png" ContentType="image/png"/>'
+    + '<Default Extension="jpeg" ContentType="image/jpeg"/>'
+    + '<Default Extension="jpg" ContentType="image/jpeg"/>'
+    + '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
+    + '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>'
+    + '<Override PartName="/ppt/slideLayouts/slideLayout7.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>'
+    + '<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
+    + '<Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/>'
+    + '<Override PartName="/ppt/viewProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml"/>'
+    + '<Override PartName="/ppt/tableStyles.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/>'
+    + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+    + '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>';
+  for(let i = 1; i <= slideCount; i++){
+    s += '<Override PartName="/ppt/slides/slide' + i + '.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>';
+  }
+  return s + '</Types>';
+}
+function buildRootRels(){
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>'
+    + '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+    + '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
+    + '</Relationships>';
+}
+function buildCoreXml(title){
+  const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+    + '<dc:title>' + esc(title) + '</dc:title><dc:creator>PPTX 이미지 변환</dc:creator>'
+    + '<cp:lastModifiedBy>PPTX 이미지 변환</cp:lastModifiedBy>'
+    + '<dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created>'
+    + '<dcterms:modified xsi:type="dcterms:W3CDTF">' + now + '</dcterms:modified>'
+    + '</cp:coreProperties>';
+}
+function buildAppXml(count){
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+    + '<Application>Microsoft Office PowerPoint</Application><PresentationFormat>와이드스크린</PresentationFormat>'
+    + '<Slides>' + count + '</Slides><Notes>0</Notes><HiddenSlides>0</HiddenSlides><MMClips>0</MMClips>'
+    + '<AppVersion>16.0000</AppVersion></Properties>';
+}
+
+async function buildPptx(items, cx, cy, mime, title){
+  const zip = new JSZip();
+  const ext = mime === 'image/png' ? 'png' : 'jpeg';
+  zip.file('[Content_Types].xml', buildContentTypes(items.length, ext));
+  zip.file('_rels/.rels', buildRootRels());
+  zip.file('docProps/core.xml', buildCoreXml(title));
+  zip.file('docProps/app.xml', buildAppXml(items.length));
+  const base = window.__PPTX_BASE;
+  for(const path in base){
+    if(path === 'ppt/presentation.xml') continue;
+    zip.file(path, base[path]);
+  }
+  zip.file('ppt/presentation.xml', buildPresentationXml(cx, cy, items.length));
+  zip.file('ppt/_rels/presentation.xml.rels', buildPresentationRels(items.length));
+  for(let i = 0; i < items.length; i++){
+    const idx = i + 1;
+    zip.file('ppt/slides/slide' + idx + '.xml', buildSlideXml(cx, cy, idx, ext));
+    zip.file('ppt/slides/_rels/slide' + idx + '.xml.rels', buildSlideRels({ idx, ext }));
+    const buf = await items[i].blob.arrayBuffer();
+    zip.file('ppt/media/image' + idx + '.' + ext, buf);
+  }
+  return await zip.generateAsync({ type:'blob', compression:'DEFLATE', compressionOptions:{ level:6 } });
+}
+
+/* ============================================================
+   11. 화면(UI)
+   ============================================================ */
+const S = {
+  file: null, pkg: null, slides: [], opts: { width:2560, mime:'image/jpeg' },
+  busy: false, idx: 0, stale: false, nameBase: '슬라이드'
+};
+
+const dropEl = $('#drop'), fileEl = $('#file'), pickEl = $('#pick');
+const fileinfo = $('#fileinfo'), fname = $('#fname'), fmeta = $('#fmeta');
+const convertBtn = $('#convert'), convertHint = $('#convertHint');
+const progressEl = $('#progress'), pfill = $('#pfill'), ptext = $('#ptext'), ppct = $('#ppct');
+const resultsEl = $('#results'), gridEl = $('#grid'), countEl = $('#count');
+const savebar = $('#savebar'), saveBtn = $('#save'), sbCount = $('#sbCount');
+const errEl = $('#err');
+const modal = $('#modal'), mImg = $('#mImg'), mTitle = $('#mTitle');
+
+function showError(msg){
+  errEl.textContent = msg;
+  errEl.classList.add('on');
+}
+function clearError(){ errEl.classList.remove('on'); errEl.textContent = ''; }
+
+function fmtSize(bytes){
+  if(bytes >= 1024*1024) return (bytes/1024/1024).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(bytes/1024)) + ' KB';
+}
+function setFile(file){
+  clearError();
+  if(!file) return;
+  if(!/\.(pptx|pptm)$/i.test(file.name)){
+    showError('파워포인트(.pptx) 파일만 올릴 수 있어요. 지금 고른 파일: ' + file.name);
+    return;
+  }
+  S.file = file;
+  S.nameBase = file.name.replace(/\.(pptx|pptm)$/i, '');
+  fname.textContent = file.name;
+  fmeta.textContent = fmtSize(file.size) + ' · 변환을 시작해 주세요';
+  fileinfo.classList.add('on');
+  dropEl.style.display = 'none';
+  convertBtn.disabled = false;
+  convertHint.textContent = '화질과 형식을 고른 뒤 눌러 주세요.';
+  S.slides = [];
+  S.stale = false;
+  resultsEl.classList.remove('on');
+  savebar.classList.remove('on');
+  progressEl.classList.remove('on');
+}
+function resetFile(){
+  S.file = null; S.pkg = null; S.slides = [];
+  fileEl.value = '';
+  fileinfo.classList.remove('on');
+  dropEl.style.display = '';
+  convertBtn.disabled = true;
+  convertHint.textContent = '파일을 고르면 변환할 수 있어요.';
+  resultsEl.classList.remove('on');
+  savebar.classList.remove('on');
+  progressEl.classList.remove('on');
+  clearError();
+}
+
+pickEl.addEventListener('click', e => { e.stopPropagation(); fileEl.click(); });
+dropEl.addEventListener('click', () => fileEl.click());
+fileEl.addEventListener('change', () => { if(fileEl.files && fileEl.files[0]) setFile(fileEl.files[0]); });
+['dragenter','dragover'].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.remove('over'); }));
+dropEl.addEventListener('drop', e => {
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if(f) setFile(f);
+});
+document.addEventListener('dragover', e => { e.preventDefault(); });
+document.addEventListener('drop', e => { e.preventDefault(); if(!e.target.closest('#drop')) { const f = e.dataTransfer.files[0]; if(f) setFile(f); } });
+$('#reset').addEventListener('click', resetFile);
+
+$('#quality').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  for(const x of $('#quality').children) x.classList.toggle('on', x === b);
+  S.opts.width = +b.dataset.w;
+  if(S.slides.length) markStale();
+});
+$('#format').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b) return;
+  for(const x of $('#format').children) x.classList.toggle('on', x === b);
+  S.opts.mime = b.dataset.m;
+  if(S.slides.length) markStale();
+});
+function markStale(){
+  S.stale = true;
+  convertBtn.disabled = false;
+  convertBtn.textContent = '🔄 바뀐 옵션으로 다시 변환';
+  convertHint.textContent = '옵션을 바꿨어요. 다시 변환하면 새 옵션으로 만들어 드려요.';
+}
+
+function setProgress(cur, total, msg){
+  progressEl.classList.add('on');
+  const pct = total ? Math.round(cur / total * 100) : 0;
+  pfill.style.width = pct + '%';
+  ptext.textContent = msg;
+  ppct.textContent = pct + '%';
+}
+
+async function runConversion(){
+  if(!S.file || S.busy) return;
+  S.busy = true;
+  clearError();
+  convertBtn.disabled = true;
+  resultsEl.classList.remove('on');
+  savebar.classList.remove('on');
+  setProgress(0, 1, '파일을 열고 있어요…');
+  const started = performance.now();
+  try{
+    const pkg = await openPackage(S.file);
+    S.pkg = pkg;
+    const total = pkg.order.length;
+    S.slides = [];
+    // 썸네일/미리보기 그리드 초기화
+    gridEl.innerHTML = '';
+    for(let i = 0; i < total; i++){
+      const card = el('div', 'sl');
+      card.dataset.i = i;
+      card.innerHTML = '<div class="no">' + (i+1) + '</div><div class="chk on">✓</div><div class="ph" style="aspect-ratio:' + pkg.cx + '/' + pkg.cy + '"></div><div class="zoom">크게 보기</div>';
+      gridEl.appendChild(card);
+    }
+    resultsEl.classList.add('on');
+
+    const maxW = S.opts.width;
+    for(let i = 0; i < total; i++){
+      setProgress(i, total, (i+1) + ' / ' + total + '장 변환 중…');
+      // 화면 갱신
+      await new Promise(r => setTimeout(r, 0));
+      const ctx = await loadSlideContext(pkg.zip, pkg.order[i].path);
+      await preloadImages(ctx);
+      const canvas = await renderSlideCanvas(ctx, pkg.cx, pkg.cy, maxW);
+      const blob = await canvasToBlob(canvas, S.opts.mime, 0.93);
+      // 썸네일
+      const thumbCanvas = document.createElement('canvas');
+      const tw = 520, th = Math.round(tw * pkg.cy / pkg.cx);
+      thumbCanvas.width = tw; thumbCanvas.height = th;
+      const tg = thumbCanvas.getContext('2d');
+      tg.fillStyle = '#fff'; tg.fillRect(0,0,tw,th);
+      tg.imageSmoothingQuality = 'high';
+      tg.drawImage(canvas, 0, 0, tw, th);
+      const thumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.82);
+
+      const item = { index:i, blob, thumbUrl, w:canvas.width, h:canvas.height, selected:true, url:'' };
+      S.slides.push(item);
+
+      const card = gridEl.children[i].querySelector('.ph');
+      if(card){ card.outerHTML = '<img src="' + thumbUrl + '" alt="슬라이드 ' + (i+1) + '">'; }
+      // 메모리 정리
+      canvas.width = 1; canvas.height = 1;
+      if(i % 4 === 3) await new Promise(r => setTimeout(r, 0));
+    }
+    setProgress(total, total, '변환 완료! ' + total + '장');
+    S.stale = false;
+    convertBtn.disabled = false;
+    convertBtn.textContent = '🔄 다시 변환';
+    convertHint.textContent = '아래 미리보기를 확인하고 [이미지로 된 PPTX 저장]을 눌러 주세요.';
+    updateSelectionUI();
+    savebar.classList.add('on');
+    setTimeout(() => { resultsEl.scrollIntoView({ behavior:'smooth', block:'start' }); }, 120);
+    console.log('[pptx-image] 변환 완료', total, '장', Math.round(performance.now()-started)+'ms');
+  }catch(err){
+    console.error(err);
+    showError('변환 중 문제가 생겼어요: ' + (err && err.message ? err.message : err));
+    progressEl.classList.remove('on');
+    convertBtn.disabled = false;
+    convertBtn.textContent = '🖼️ 이미지로 변환 시작';
+  }finally{
+    S.busy = false;
+  }
+}
+function canvasToBlob(canvas, mime, q){
+  return new Promise((res, rej) => {
+    if(canvas.toBlob) canvas.toBlob(b => b ? res(b) : rej(new Error('이미지를 만들지 못했어요.')), mime, q);
+    else {
+      try{
+        const data = canvas.toDataURL(mime, q).split(',')[1];
+        const bin = atob(data); const arr = new Uint8Array(bin.length);
+        for(let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        res(new Blob([arr], { type:mime }));
+      }catch(e){ rej(e); }
+    }
+  });
+}
+
+convertBtn.addEventListener('click', runConversion);
+
+/* ----- 선택 / 미리보기 ----- */
+function selectedCount(){ return S.slides.filter(s => s.selected).length; }
+function updateSelectionUI(){
+  const sel = selectedCount();
+  countEl.textContent = '전체 ' + S.slides.length + '장 · 넣을 장 ' + sel + '장';
+  sbCount.textContent = sel + '장';
+  saveBtn.disabled = sel === 0;
+  saveBtn.textContent = sel ? '💾 이미지로 된 PPTX 저장' : '저장할 슬라이드를 골라 주세요';
+  const save2 = document.getElementById('save2');
+  if(save2){
+    save2.disabled = sel === 0;
+    save2.textContent = sel ? '💾 이미지로 된 PPTX 저장 (' + sel + '장)' : '저장할 슬라이드를 골라 주세요';
+  }
+  for(let i = 0; i < gridEl.children.length; i++){
+    const card = gridEl.children[i];
+    const s = S.slides[i];
+    if(!s) continue;
+    card.classList.toggle('off', !s.selected);
+    const chk = card.querySelector('.chk');
+    if(chk){ chk.classList.toggle('on', s.selected); chk.textContent = s.selected ? '✓' : ''; }
+  }
+}
+gridEl.addEventListener('click', e => {
+  const card = e.target.closest('.sl'); if(!card) return;
+  const i = +card.dataset.i;
+  const chk = e.target.closest('.chk');
+  if(chk){
+    e.stopPropagation();
+    S.slides[i].selected = !S.slides[i].selected;
+    updateSelectionUI();
+    return;
+  }
+  openModal(i);
+});
+$('#allOn').addEventListener('click', () => { S.slides.forEach(s => s.selected = true); updateSelectionUI(); });
+$('#allOff').addEventListener('click', () => { S.slides.forEach(s => s.selected = false); updateSelectionUI(); });
+
+function openModal(i){
+  S.idx = Math.max(0, Math.min(S.slides.length - 1, i));
+  const s = S.slides[S.idx];
+  if(!s) return;
+  if(S.modalUrl){ URL.revokeObjectURL(S.modalUrl); S.modalUrl = null; }
+  S.modalUrl = URL.createObjectURL(s.blob);
+  mImg.src = S.modalUrl;
+  mTitle.textContent = '슬라이드 ' + (S.idx + 1) + ' / ' + S.slides.length;
+  const tg = $('#mToggle');
+  tg.textContent = s.selected ? '이 슬라이드 빼기' : '이 슬라이드 넣기';
+  modal.classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+function closeModal(){
+  modal.classList.remove('on');
+  document.body.style.overflow = '';
+  mImg.removeAttribute('src');
+  if(S.modalUrl){ URL.revokeObjectURL(S.modalUrl); S.modalUrl = null; }
+}
+$('#mClose').addEventListener('click', closeModal);
+modal.addEventListener('click', e => { if(e.target === modal) closeModal(); });
+$('#mPrev').addEventListener('click', () => openModal(S.idx - 1));
+$('#mNext').addEventListener('click', () => openModal(S.idx + 1));
+$('#mToggle').addEventListener('click', () => {
+  const s = S.slides[S.idx]; if(!s) return;
+  s.selected = !s.selected;
+  updateSelectionUI();
+  $('#mToggle').textContent = s.selected ? '이 슬라이드 빼기' : '이 슬라이드 넣기';
+});
+$('#mDown').addEventListener('click', async () => {
+  const s = S.slides[S.idx]; if(!s) return;
+  const ext = S.opts.mime === 'image/png' ? 'png' : 'jpg';
+  downloadBlob(s.blob, S.nameBase + '_' + String(S.idx+1).padStart(2,'0') + '.' + ext);
+});
+document.addEventListener('keydown', e => {
+  if(!modal.classList.contains('on')) return;
+  if(e.key === 'Escape') closeModal();
+  if(e.key === 'ArrowLeft') openModal(S.idx - 1);
+  if(e.key === 'ArrowRight') openModal(S.idx + 1);
+});
+
+function downloadBlob(blob, name){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+}
+
+/* ----- 저장 ----- */
+saveBtn.addEventListener('click', async () => {
+  const items = S.slides.filter(s => s.selected);
+  if(!items.length){ showError('저장할 슬라이드를 하나 이상 골라 주세요.'); return; }
+  if(S.busy) return;
+  S.busy = true;
+  const old = saveBtn.textContent;
+  saveBtn.disabled = true;
+  saveBtn.textContent = '만드는 중… (' + items.length + '장)';
+  try{
+    const blob = await buildPptx(items, S.pkg.cx, S.pkg.cy, S.opts.mime, S.nameBase + ' 이미지 변환');
+    downloadBlob(blob, S.nameBase + '_이미지변환.pptx');
+    saveBtn.textContent = '✅ 저장했어요';
+    setTimeout(() => { saveBtn.textContent = old; saveBtn.disabled = false; S.busy = false; updateSelectionUI(); }, 2200);
+    console.log('[pptx-image] 저장 완료', blob.size, 'bytes', items.length, '장');
+  }catch(err){
+    console.error(err);
+    showError('PPTX를 만들지 못했어요: ' + (err && err.message ? err.message : err));
+    saveBtn.textContent = old; saveBtn.disabled = false;
+    S.busy = false;
+  }
+});
+document.getElementById('save2').addEventListener('click', () => saveBtn.click());
+updateSelectionUI();
+window.__PPTX_APP__ = { S, buildPptx, openPackage, renderSlideCanvas, loadSlideContext, preloadImages };
+})();
+</script>
+</body>
+</html>
