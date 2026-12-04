@@ -1,0 +1,150 @@
+/* ============================================================
+   카드할인 최저가 — sync.js
+   구글 시트(Apps Script 웹앱)와 암호문만 주고받는 백업·양방향 동기화
+   · 서버에는 {iv, ct} 만 올라간다 — 카드 이름·상품·가격이 평문으로 남지 않는다
+   · 암호키는 기기 안에만 있고 서버·시트에 없다
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var CD = global.CD, D = CD.Data;
+  var LS = CD.LS;
+  var DOC = 'card-deal';
+
+  function info() { return CD.readJSON(LS.sync, null) || { url: '', rev: 0, at: 0, key: '', auto: true }; }
+  function saveInfo(o) { CD.writeJSON(LS.sync, o); }
+  function isOn() { var i = info(); return !!(i.url && i.key); }
+
+  function normUrl(u) {
+    u = String(u || '').trim();
+    if (!u) return '';
+    if (!/^https:\/\/script\.google\.com\//.test(u)) throw new Error('구글 Apps Script 웹앱 주소(https://script.google.com/…)를 넣어 주세요.');
+    return u.replace(/\/+$/, '');
+  }
+
+  /* 주소마다 같은 열쇠가 나오도록 소금을 주소에서 만든다 */
+  async function derive(pw, url) {
+    var salt = await CD.sha256(CD.enc.encode('card-deal|' + normUrl(url)));
+    return await CD.pbkdf2(String(pw), salt, 150000);
+  }
+
+  async function connect(url, pw) {
+    url = normUrl(url);
+    pw = String(pw || '').trim();
+    if (pw.length < 6) throw new Error('동기화 암호키는 6자 이상으로 정해 주세요.');
+    var raw = await derive(pw, url);
+    var r = await post(url, { action: 'ping', doc: DOC });
+    if (!r || !r.ok) throw new Error('서버에 연결하지 못했습니다. 배포 주소와 액세스 권한(모든 사용자)을 확인해 주세요.');
+    var cur = info();
+    saveInfo({ url: url, rev: r.rev != null ? Number(r.rev) || 0 : (cur.url === url ? Number(cur.rev) || 0 : 0), at: Date.now(), key: CD.toB64(raw), auto: cur.auto !== false });
+    return true;
+  }
+
+  function disconnect() {
+    var cur = info();
+    saveInfo({ url: '', rev: 0, at: 0, key: '', auto: cur.auto !== false });
+  }
+
+  function payload(state) {
+    return JSON.stringify({
+      cards: state.cards, memberships: state.memberships, products: state.products,
+      purchases: state.purchases, tomb: state.tomb, updatedAt: state.updatedAt || Date.now()
+    });
+  }
+
+  function applyPayload(json) {
+    var j = JSON.parse(json);
+    var local = CD.Store.state;
+    var next = CD.normalizeState({
+      v: 1, cards: j.cards, memberships: j.memberships, products: j.products,
+      purchases: j.purchases, tomb: j.tomb, updatedAt: j.updatedAt,
+      settings: local.settings            /* Gemini 키·포인트 환산은 기기 안에만 둔다 */
+    });
+    ['cards', 'memberships', 'products', 'purchases', 'tomb', 'settings', 'updatedAt'].forEach(function (k) { local[k] = next[k]; });
+  }
+
+  function post(url, body) {
+    return fetch(url, {
+      method: 'POST', cache: 'no-store', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        if (!r.ok) throw new Error('동기화 서버 응답 ' + r.status);
+        try { return JSON.parse(t); } catch (e) { throw new Error('동기화 서버 응답을 읽지 못했습니다. 배포 주소를 확인해 주세요.'); }
+      });
+    }, function () { throw new Error('동기화 서버에 연결하지 못했습니다. 인터넷을 확인해 주세요.'); });
+  }
+
+  async function pullRaw(url, key) {
+    var r = await post(url, { action: 'get', doc: DOC });
+    if (!r.ok) throw new Error(r.error === 'no_doc' ? '서버에 아직 자료가 없습니다' : ('서버 오류: ' + (r.error || '알 수 없음')));
+    if (!r.ct || !r.iv) return { empty: true, rev: Number(r.rev) || 0 };
+    var json;
+    try { json = await CD.aesDec(key, r.iv, r.ct); }
+    catch (e) { throw new Error('시트의 자료를 이 암호키로 열지 못했습니다. 다른 기기에서 쓴 암호키와 같은지 확인해 주세요.'); }
+    return { empty: false, rev: Number(r.rev) || 0, state: CD.normalizeState(JSON.parse(json)) };
+  }
+
+  var busy = null;
+  async function syncNow() {
+    if (busy) return busy;
+    var inf = info();
+    if (!inf.url || !inf.key) throw new Error('먼저 구글 시트 동기화를 연결해 주세요.');
+    var key = await CD.aesKey(CD.fromB64(inf.key));
+    busy = (async function () {
+      var remote = await pullRaw(inf.url, key);
+      var merged = remote.empty ? CD.Store.state : D.mergeStates(CD.Store.state, remote.state);
+      var ivct = await CD.aesEnc(key, payload(merged));
+      var res = await post(inf.url, {
+        action: 'put', doc: DOC, baseRev: remote.rev,
+        iv: ivct.iv, ct: ivct.ct, n: merged.products.length, at: Date.now(), by: 'card-deal'
+      });
+      if (!res.ok && res.error === 'conflict') {
+        var again = await pullRaw(inf.url, key);
+        merged = again.empty ? merged : D.mergeStates(merged, again.state);
+        ivct = await CD.aesEnc(key, payload(merged));
+        res = await post(inf.url, { action: 'put', doc: DOC, baseRev: again.rev, iv: ivct.iv, ct: ivct.ct, n: merged.products.length, at: Date.now(), by: 'card-deal' });
+        if (!res.ok) throw new Error('동기화가 겹쳤습니다. 잠시 뒤 다시 해 주세요.');
+      } else if (!res.ok) {
+        throw new Error('저장하지 못했습니다: ' + (res.error || '알 수 없음'));
+      }
+      CD._fromSync = true;
+      try {
+        applyPayload(JSON.stringify(merged));
+        await CD.Store.saveNow();
+      } finally { CD._fromSync = false; }
+      var now = info();
+      now.rev = Number(res.rev) || 0; now.at = Date.now();
+      saveInfo(now);
+      return { rev: now.rev, count: merged.products.length, at: now.at };
+    })();
+    try { return await busy; } finally { busy = null; }
+  }
+
+  /* 자료가 바뀌면 조용히 한 번 더 (자동 동기화) */
+  var autoTimer = null;
+  function schedule() {
+    var inf = info();
+    if (!inf.url || !inf.key || inf.auto === false) return;
+    if (CD._fromSync) return;
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(function () {
+      syncNow().then(function () {
+        if (global.CD.UI && CD.UI.syncBadge) CD.UI.syncBadge('☁️ ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' 동기화');
+        var modalOpen = document.querySelector('#modalRoot .backdrop');
+        if (global.CD.UI && !modalOpen) { try { CD.UI.renderAll(); } catch (e) {} }
+      }).catch(function () { if (global.CD.UI && CD.UI.syncBadge) CD.UI.syncBadge('☁️ 동기화 대기'); });
+    }, 25000);
+  }
+
+  async function loadScript() {
+    var res = await fetch('apps-script/card-deal-sync.gs', { cache: 'no-store' });
+    if (!res.ok) throw new Error('동기화 코드를 불러오지 못했습니다');
+    return await res.text();
+  }
+
+  global.CD.Sync = {
+    info: info, isOn: isOn, connect: connect, disconnect: disconnect, syncNow: syncNow,
+    schedule: schedule, loadScript: loadScript, pullRaw: pullRaw, derive: derive, payload: payload, applyPayload: applyPayload
+  };
+})(window);

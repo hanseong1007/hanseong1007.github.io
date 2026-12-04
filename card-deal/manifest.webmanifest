@@ -1,0 +1,23 @@
+{
+  "id": "/card-deal/",
+  "name": "카드할인 최저가",
+  "short_name": "카드최저가",
+  "description": "내 카드·멤버십 할인과 한도까지 계산해 상품별 실제 결제 최저가를 찾는 개인용 암호화 앱",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#f3f5f9",
+  "theme_color": "#142c66",
+  "categories": ["shopping", "finance", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
