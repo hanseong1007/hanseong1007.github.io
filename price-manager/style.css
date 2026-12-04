@@ -354,3 +354,87 @@ main{max-width:920px;margin:0 auto;padding:12px 12px calc(24px + var(--safe-b))}
 .lkrow b{display:block;font-size:13.5px}
 .lkrow span{display:block;font-size:11.5px;color:var(--muted);font-weight:600;margin-top:2px}
 .mbox #lk-q{width:100%;height:44px;border:1px solid var(--line);border-radius:11px;padding:0 11px;background:#fbfcfb;font-weight:700}
+
+/* ───────── 원가 계산기 (2026-12-04) ───────── */
+.costseg{display:flex;margin:0 0 10px}
+.costseg .seg{width:100%;background:#fff;border:1px solid var(--line)}
+.costseg .seg button{flex:1;padding:8px 10px;font-size:13px}
+.mcard .pr small{font-weight:700;font-size:10.5px;color:var(--muted);margin-left:2px}
+.mcard .pr{font-size:14px}
+.rcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 13px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:3px;text-align:left;width:100%}
+.rcard:active{border-color:var(--brand-line)}
+.rcard .rc-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rcard .rc-top b{font-size:15px;font-weight:800;letter-spacing:-.2px}
+.rcard .rc-top .st{font-size:11px;font-weight:800;border-radius:7px;padding:2px 8px;white-space:nowrap}
+.rcard .rc-sub{font-size:11.5px;color:var(--muted);font-weight:600}
+.rcard .rc-nums{display:flex;gap:14px;flex-wrap:wrap;margin-top:5px;padding-top:5px;
+  border-top:1px dashed var(--line2);font-size:11.5px;color:var(--ink2);font-weight:600}
+.rcard .rc-nums i{font-style:normal;color:var(--muted);font-weight:700;margin-right:4px}
+.rcard .rc-nums b{font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}
+.rcard .rc-nums b.ok{color:var(--ok)}
+.rcard .rc-nums b.warn{color:var(--warn)}
+.rcard .rc-nums b.bad{color:var(--danger)}
+
+/* 레시피 재료 줄 */
+.rlines{display:flex;flex-direction:column;gap:7px}
+.rline{background:#fbfcfb;border:1px solid var(--line2);border-radius:12px;padding:9px 11px}
+.rline.miss{border-color:#f2d4d1;background:#fffdfd}
+.rline .rl-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rline .rl-top b{font-size:13.5px}
+.rline .rl-top .rm{margin-left:auto;border:0;background:none;color:var(--muted);font-size:14px;padding:2px 4px}
+.rline .rl-in{display:flex;align-items:center;gap:6px;margin-top:6px}
+.rline .rl-in input{width:96px;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 10px;
+  background:#fff;font-weight:800;text-align:right;outline:none}
+.rline .rl-in input:focus{border-color:var(--brand-line);box-shadow:0 0 0 3px rgba(15,123,99,.1)}
+.rline .rl-in select{height:38px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 6px;font-weight:800;width:74px}
+.rline .rl-in .u{height:38px;display:inline-flex;align-items:center;padding:0 10px;border:1px solid var(--line);
+  border-radius:10px;background:#eef2ef;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.rline .rl-in .c{margin-left:auto;font-size:13px;font-weight:800;color:var(--brand-dark);white-space:nowrap;text-align:right}
+.rline .rl-in .c em{font-style:normal;font-size:10.5px;font-weight:800;color:var(--muted);margin-left:3px}
+.rline .rl-bar{position:relative;height:6px;border-radius:99px;background:#e9eeeb;margin-top:8px;overflow:hidden}
+.rline .rl-bar i{position:absolute;left:0;top:0;bottom:0;background:var(--brand);border-radius:99px}
+
+
+/* 원가 요약 */
+.costsum{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;margin:10px 0;box-shadow:var(--shadow)}
+.sumgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.sumgrid>div{background:#fbfcfb;border:1px solid var(--line2);border-radius:11px;padding:8px 10px}
+.sumgrid>div.hl{background:var(--brand-soft);border-color:var(--brand-line)}
+.sumgrid span{display:block;font-size:11px;font-weight:800;color:var(--muted)}
+.sumgrid b{display:block;font-size:20px;letter-spacing:-.4px;font-variant-numeric:tabular-nums;margin-top:1px}
+.sumgrid b small{font-size:11.5px;font-weight:800;color:var(--muted);margin-left:1px}
+.sumgrid b.ok{color:var(--ok)}
+.sumgrid b.warn{color:var(--warn)}
+.sumgrid b.bad{color:var(--danger)}
+.sumgrid em.st{display:inline-block;font-style:normal;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 6px;margin-top:3px}
+.sumgrid em.st.ok{background:var(--ok-soft);color:var(--ok)}
+.sumgrid em.st.warn{background:var(--warn-soft);color:var(--warn)}
+.sumgrid em.st.bad{background:var(--danger-soft);color:var(--danger)}
+.sumline{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2);font-size:11.5px;color:var(--ink2);font-weight:600;line-height:1.6}
+.sumline b{color:var(--brand-dark)}
+.calcnow .mut{color:var(--muted);font-weight:600}
+
+/* A4 인쇄 */
+#printonly, #cost-print{display:none}
+#cost-print{color:#000;font-size:12px;line-height:1.5}
+#cost-print .pr-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:14px}
+#cost-print .pr-brand b{display:block;font-size:17px;letter-spacing:-.4px}
+#cost-print .pr-brand span{font-size:11.5px;color:#444}
+#cost-print .pr-date{font-size:11.5px;color:#333}
+#cost-print h1{font-size:20px;margin:0 0 10px;letter-spacing:-.5px}
+#cost-print table{width:100%;border-collapse:collapse;margin-bottom:12px}
+#cost-print th,#cost-print td{border:1px solid #bbb;padding:6px 7px;font-size:11.5px;text-align:left;vertical-align:top}
+#cost-print thead th{background:#eee;font-weight:800}
+#cost-print .r{text-align:right;font-variant-numeric:tabular-nums}
+#cost-print .pr-info th{width:18%;background:#f4f4f4;font-weight:800}
+#cost-print .pr-sum th{width:20%;background:#f4f4f4;font-weight:800}
+#cost-print .pr-note{font-size:10.5px;color:#555;border-top:1px dashed #999;padding-top:7px;margin-top:4px}
+@page{size:A4;margin:14mm}
+@media print{
+  body.printing{background:#fff}
+  body.printing #gate,body.printing #app,body.printing .sheet,body.printing .modal,body.printing .toast{display:none !important}
+  body.printing #cost-print{display:block !important}
+  body.printing #cost-print table{page-break-inside:auto}
+  body.printing #cost-print tr{page-break-inside:avoid}
+}

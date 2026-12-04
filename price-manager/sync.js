@@ -130,9 +130,33 @@
     return n;
   }
 
+  /* 원가 계산기 자료(자재·레시피) — 항목마다 _t(고친 시각)가 더 최근 것을 남긴다 */
+  function mergeCost(remote) {
+    var rc = remote && remote.cost;
+    if (!rc) return 0;
+    if (!S.cost) S.cost = { mats: {}, recipes: {} };
+    var n = 0;
+    ['mats', 'recipes'].forEach(function (sec) {
+      var loc = S.cost[sec] || (S.cost[sec] = {});
+      var rem = rc[sec] || {};
+      Object.keys(rem).forEach(function (id) {
+        var r = rem[id];
+        if (!r) return;
+        var l = loc[id];
+        var rt = Number(r._t) || 0, lt = l ? (Number(l._t) || 0) : -1;
+        if (rt > lt) {
+          if (r._del) { if (l) { delete loc[id]; n++; } }
+          else if (JSON.stringify(l) !== JSON.stringify(r)) { loc[id] = copy(r); n++; }
+        }
+      });
+    });
+    return n;
+  }
+
   /* ═════════ 합치기 (칸마다 더 최근 것을 남긴다) ═════════ */
   function merge(remote) {
     if (!remote || !remote.edits) return 0;
+    var costN = mergeCost(remote);
     if (!S.stamp) S.stamp = { it: {}, row: {}, add: {}, del: {} };
     var re = remote.edits, rs = remote.stamps || {};
     var changed = 0, localNewer = 0;
@@ -142,7 +166,7 @@
       S.edits = { it: {}, row: {}, add: [], del: {}, log: (re.log || []).slice(0, 60) };
       S.stamp = { it: {}, row: {}, add: {}, del: {} };
       S.wipe = Number(remote.wipe);
-      return 1;
+      return 1 + costN;
     }
 
     ['it', 'row', 'del'].forEach(function (sec) {
@@ -198,7 +222,7 @@
     if (localNewer) ST.pendingPush = true;
     /* 받아서 합친 값은 '이 기기에서 바꾼 것'이 아니므로 기준점을 다시 맞춰 둔다 */
     if (changed) snapshot();
-    return changed;
+    return changed + costN;
   }
 
   /* ═════════ 올리기 / 받기 ═════════ */
@@ -211,6 +235,7 @@
       stamps: S.stamp || { it: {}, row: {}, add: {}, del: {} },
       wipe: Number(S.wipe) || 0,
       custom: !!S.custom,
+      cost: { mats: (S.cost && S.cost.mats) || {}, recipes: (S.cost && S.cost.recipes) || {} },
       n: (S.items || []).length
     };
     if (S.custom) {

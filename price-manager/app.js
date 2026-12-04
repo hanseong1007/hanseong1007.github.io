@@ -36,6 +36,7 @@
     edits: { it: {}, row: {}, add: [], del: {}, log: [] },
     cmp: { opt: 'mart', basis: 's', rows: [], cust: { rate: 1.35, fee: 10 } },
     cur: { base: null, item: null, ch: 'kd' },
+    cost: { mats: {}, recipes: {} },
     stamp: { it: {}, row: {}, add: {}, del: {} }, wipe: 0,
     key: null, header: null, demo: false, dirty: false, allLimit: 160
   };
@@ -161,7 +162,7 @@
   }
   var saveState = C.debounce(function () {
     if (!S.key || S.demo) return;
-    var box = { v: 1, built: (S.header && S.header.built) || '', edits: S.edits, cmp: S.cmp, stamp: S.stamp, wipe: S.wipe };
+    var box = { v: 1, built: (S.header && S.header.built) || '', edits: S.edits, cmp: S.cmp, stamp: S.stamp, wipe: S.wipe, cost: S.cost };
     C.sealJSON(S.key, box, true).then(function (blob) {
       if (lsSet(K_STATE, blob)) { paintSave('저장됨'); } else { paintSave('저장 공간 부족'); }
     }).catch(function () { paintSave('저장 실패'); });
@@ -699,6 +700,12 @@
     var g = groups();
     $('#set-items').textContent = nfmt(S.items.length) + '개';
     $('#set-bases').textContent = nfmt(g.length) + '개';
+    if ($('#set-cost')) {
+      var cst = S.cost || { mats: {}, recipes: {} };
+      var nm = Object.keys(cst.mats || {}).filter(function (k) { return !cst.mats[k]._del; }).length;
+      var nr = Object.keys(cst.recipes || {}).filter(function (k) { return !cst.recipes[k]._del; }).length;
+      $('#set-cost').textContent = nm + '종 / ' + nr + '개';
+    }
     $('#set-built').textContent = (S.payload && S.payload.built) || '-';
     $('#set-src').textContent = S.custom ? '올린 엑셀' : '암호화 단가표';
     $('#set-baseoffwrap').hidden = !S.custom;
@@ -1035,6 +1042,7 @@
     $('#app').hidden = false;
     paintWho();
     renderMat(); renderAll(); renderCompare(); renderSet();
+    if (window.PMCost) PMCost.render();
     paintSync();
     if (SYNC) SYNC.start();
     portalWrapNudge();
@@ -1089,6 +1097,9 @@
       if (st && st.edits) {
         S.edits = Object.assign({ it: {}, row: {}, add: [], del: {}, log: [] }, st.edits);
         if (st.cmp && Array.isArray(st.cmp.rows)) S.cmp = Object.assign(S.cmp, st.cmp);
+        if (st.cost && typeof st.cost === 'object') {
+          S.cost = { mats: st.cost.mats || {}, recipes: st.cost.recipes || {} };
+        }
         if (st.stamp) S.stamp = Object.assign({ it: {}, row: {}, add: {}, del: {} }, st.stamp);
         S.wipe = Number(st.wipe) || 0;
         rebuild();
@@ -1183,6 +1194,7 @@
     rebuild();
     saveState();
     renderMat(); renderAll(); renderCompare(); renderSet();
+    if (window.PMCost) PMCost.render();
     if (S.cur.base && !$('#sheet').hidden) openSheet(S.cur.base);
     if (n) toast('다른 기기의 변경 ' + n + '건을 불러왔습니다');
   }
@@ -1253,13 +1265,15 @@
 
   /* ═════════════ 이벤트 ═════════════ */
   function wire() {
+    if (window.PMCost) PMCost.wire();
     $$('#tabs .tab').forEach(function (b) {
       b.onclick = function () {
         $$('#tabs .tab').forEach(function (x) { x.classList.toggle('on', x === b); });
         var t = b.dataset.tab;
-        ['mat', 'all', 'cmp', 'set'].forEach(function (k) { $('#v-' + k).hidden = (k !== t); });
+        ['mat', 'all', 'cmp', 'cost', 'set'].forEach(function (k) { $('#v-' + k).hidden = (k !== t); });
         if (t === 'all') renderAll();
         if (t === 'cmp') renderCompare();
+        if (t === 'cost' && window.PMCost) PMCost.render();
         if (t === 'set') renderSet();
       };
     });
@@ -1476,7 +1490,45 @@
     });
   }
 
+  /* 원가 계산기 → 단가표 매입원가 반영 (원물 묶음 또는 품목 하나) */
+  function applyCostToTable(sel, kg, label, from) {
+    if (kg == null || isNaN(kg) || kg <= 0) return { n: 0 };
+    kg = Math.round(kg);
+    var targets = [];
+    if (sel && sel.base) {
+      var g = groups().filter(function (x) { return x.base === sel.base; })[0];
+      if (!g) return { n: 0 };
+      targets = g.items.filter(function (o) { return o.kg != null; });
+    } else if (sel && sel.id) {
+      var o = S.byId[sel.id];
+      if (!o) return { n: 0 };
+      targets = [o];
+    }
+    var undo = [], rowUndo = [], n = 0;
+    targets.forEach(function (it) {
+      undo.push([it.id, it.kg]);
+      S.edits.it[it.id] = Object.assign({}, S.edits.it[it.id] || {}, { kg: kg });
+      Object.keys(S.rows).forEach(function (ch) {
+        var r = S.rows[ch][it.id];
+        if (r && r.kg != null) {
+          rowUndo.push([ch, it.id, r.kg]);
+          S.edits.row[ch + '|' + it.id] = Object.assign({}, S.edits.row[ch + '|' + it.id] || {}, { kg: kg });
+        }
+      });
+      n++;
+    });
+    if (!n) return { n: 0 };
+    (S.edits.log = S.edits.log || []).unshift({ t: Date.now(), base: label || (sel.base || ''), from: from == null ? null : from, to: kg, n: n, undo: undo, rowUndo: rowUndo, src: 'cost' });
+    S.edits.log = S.edits.log.slice(0, 60);
+    rebuild(); persistLocal();
+    renderMat(); renderAll(); renderCompare(); renderSet();
+    return { n: n };
+  }
+
   if (SYNC) SYNC.init(S, { paint: function () { paintSync(); }, afterMerge: afterMerge, applyBase: applyRemoteBase });
+  if (window.PMCost) PMCost.init(S, {
+    toast: toast, ask: ask, persist: persistLocal, groups: groups, applyCost: applyCostToTable
+  });
 
   document.addEventListener('DOMContentLoaded', function () { wire(); boot(); });
 
@@ -1484,6 +1536,8 @@
   window.PM = {
     state: function () { return S; },
     priceOf: priceOf, calc: calc, calcHana: calcHana, compareCalc: compareCalc,
-    groups: groups, statusOf: statusOf
+    groups: groups, statusOf: statusOf,
+    cost: function () { return S.cost; }, calcRecipe: function (id) { return window.PMCost.calcRecipe(S.cost.recipes[id]); },
+    applyCostToTable: applyCostToTable
   };
 })();

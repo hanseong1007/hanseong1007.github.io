@@ -59,6 +59,7 @@
   <button class="tab on" data-tab="mat"><span class="em">🧺</span><span>원물가격</span></button>
   <button class="tab" data-tab="all"><span class="em">📋</span><span>전체품목</span></button>
   <button class="tab" data-tab="cmp"><span class="em">⚖️</span><span>가격비교</span></button>
+  <button class="tab" data-tab="cost"><span class="em">🧮</span><span>원가계산</span></button>
   <button class="tab" data-tab="set"><span class="em">⚙️</span><span>설정</span></button>
 </nav>
 
@@ -138,12 +139,53 @@
     </div>
   </section>
 
+  <!-- ───────── 원가계산 ───────── -->
+  <section class="view" id="v-cost" hidden>
+    <div class="costseg">
+      <div class="seg" id="cost-seg">
+        <button data-cs="mat" class="on" type="button">🧺 자재·원물</button>
+        <button data-cs="rec" type="button">🧾 제품 레시피</button>
+      </div>
+    </div>
+
+    <div id="cs-mat">
+      <div class="toolbar">
+        <div class="searchbox">
+          <span class="mag">🔍</span>
+          <input id="cs-q" type="search" autocomplete="off" placeholder="자재 이름 (예: 땅콩, 지퍼백)">
+          <button class="clr" id="cs-clr" type="button" hidden>✕</button>
+        </div>
+        <select class="selcat" id="cs-kind">
+          <option value="">전체 유형</option>
+          <option>원물</option><option>부자재</option><option>포장재</option>
+        </select>
+      </div>
+      <div class="statline" id="cs-stat"></div>
+      <div class="rowbtn">
+        <button class="btn primary" id="cs-add" type="button">＋ 자재 등록</button>
+        <button class="btn soft" id="cs-pull" type="button">📋 단가표에서 가져오기</button>
+        <button class="btn soft" id="cs-sample" type="button">✨ 예시 불러오기</button>
+      </div>
+      <div class="mlist" id="cs-list"></div>
+    </div>
+
+    <div id="cs-rec" hidden>
+      <div class="rowbtn">
+        <button class="btn primary" id="cr-add" type="button">＋ 제품 만들기</button>
+        <button class="btn soft" id="cr-sample" type="button">✨ 예시(볶음땅콩 1kg)</button>
+        <button class="btn soft" id="cr-print" type="button">🖨 A4 인쇄</button>
+      </div>
+      <div class="clist" id="cr-list"></div>
+    </div>
+  </section>
+
   <!-- ───────── 설정 ───────── -->
   <section class="view" id="v-set" hidden>
     <div class="card">
       <h2>단가 자료</h2>
       <div class="kv"><span>품목</span><b id="set-items">-</b></div>
       <div class="kv"><span>원물</span><b id="set-bases">-</b></div>
+      <div class="kv"><span>원가 자재 / 레시피</span><b id="set-cost">-</b></div>
       <div class="kv"><span>불러온 날</span><b id="set-built">-</b></div>
       <div class="kv"><span>자료</span><b id="set-src">암호화 단가표</b></div>
       <div class="kv"><span>저장</span><b id="set-save">-</b></div>
@@ -266,6 +308,90 @@
   </div>
 </div>
 
+<!-- ═══════════ 자재 등록·수정 시트 ═══════════ -->
+<div class="sheet" id="msheet" hidden aria-modal="true" role="dialog">
+  <header class="shead">
+    <button class="iconbtn" id="m-back" type="button">←</button>
+    <div class="stitle"><b id="m-title">자재 등록</b><span id="m-sub">매입가를 넣으면 g·EA당 단가를 자동으로 계산합니다</span></div>
+    <button class="iconbtn" id="m-del" type="button" title="삭제">🗑</button>
+  </header>
+  <div class="sbody">
+    <div class="form2">
+      <label>유형<select id="m-kind"><option>원물</option><option>부자재</option><option>포장재</option></select></label>
+      <label>품목명<input id="m-nm" type="text" placeholder="예: 볶음땅콩"></label>
+      <div class="two">
+        <label>매입 중량·수량<input id="m-qty" type="text" inputmode="decimal" autocomplete="off" placeholder="1"></label>
+        <label>단위<select id="m-unit"><option value="kg">kg</option><option value="g">g</option><option value="EA">EA(개)</option></select></label>
+      </div>
+      <div class="two">
+        <label>매입가(원)<input id="m-price" type="text" inputmode="numeric" autocomplete="off" placeholder="12000"></label>
+        <label>과세 구분<select id="m-tax"><option>면세</option><option>과세</option></select></label>
+      </div>
+      <label>메모<input id="m-note" type="text" placeholder="예: 2026-12 매입"></label>
+    </div>
+    <div class="calcnow" id="m-calc"></div>
+    <button class="btn primary big" id="m-save" type="button">저장</button>
+  </div>
+</div>
+
+<!-- ═══════════ 제품 레시피 시트 ═══════════ -->
+<div class="sheet" id="csheet" hidden aria-modal="true" role="dialog">
+  <header class="shead">
+    <button class="iconbtn" id="cr-back" type="button">←</button>
+    <div class="stitle"><b id="cr-title">제품 원가</b><span id="cr-sub">자재를 넣으면 원가율·마진이 바로 계산됩니다</span></div>
+    <button class="iconbtn" id="cr-del" type="button" title="레시피 삭제">🗑</button>
+  </header>
+  <div class="sbody">
+    <div class="form2">
+      <label>제품명<input id="cr-nm" type="text" placeholder="예: 볶음땅콩 1kg"></label>
+      <div class="two">
+        <label>목표 판매가(원)<input id="cr-price" type="text" inputmode="numeric" autocomplete="off" placeholder="17900"></label>
+        <label>판매가 기준<select id="cr-vat"><option value="inc">부가세 포함</option><option value="exc">부가세 제외</option></select></label>
+      </div>
+      <div class="two">
+        <label>산출 중량<input id="cr-out" type="text" inputmode="decimal" autocomplete="off" placeholder="1000"></label>
+        <label>단위<select id="cr-unit"><option value="g">g</option><option value="kg">kg</option><option value="EA">EA(개)</option></select></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>들어가는 자재 <span class="tag gray" id="cr-linecnt">0가지</span></h2>
+      <div class="rlines" id="cr-lines"></div>
+      <div class="rowbtn"><button class="btn soft" id="cr-addline" type="button">＋ 자재 추가</button></div>
+    </div>
+
+    <div class="costsum" id="cr-sum"></div>
+
+    <div class="rowbtn">
+      <button class="btn soft" id="cr-apply" type="button">📌 단가표에 반영</button>
+      <button class="btn soft" id="cr-print2" type="button">🖨 A4 인쇄</button>
+    </div>
+    <p class="note">자재 매입가를 고치면 이 레시피의 원가·원가율도 바로 다시 계산됩니다. 바꾼 내용은 이 기기에 암호로 저장되고 구글 시트와도 동기화됩니다.</p>
+  </div>
+</div>
+
+<!-- ═══════════ 고르기 시트 ═══════════ -->
+<div class="sheet" id="cpick" hidden aria-modal="true" role="dialog">
+  <header class="shead">
+    <button class="iconbtn" id="cp-back" type="button">←</button>
+    <div class="stitle"><b id="cp-title">고르기</b><span id="cp-sub"></span></div>
+  </header>
+  <div class="sbody">
+    <div class="toolbar">
+      <div class="searchbox">
+        <span class="mag">🔍</span>
+        <input id="cp-q" type="search" autocomplete="off" placeholder="이름 검색">
+        <button class="clr" id="cp-clr" type="button" hidden>✕</button>
+      </div>
+    </div>
+    <div class="rowbtn" id="cp-actions"></div>
+    <div class="ilist" id="cp-list"></div>
+  </div>
+</div>
+
+<!-- ═══════════ A4 인쇄 전용 ═══════════ -->
+<div id="cost-print" aria-hidden="true"></div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="modal" id="modal" hidden><div class="mbox" id="mbox"></div></div>
 <input type="file" id="filein" accept=".xlsx,.xls,.csv" hidden>
@@ -274,6 +400,7 @@
 <script src="/sec.js"></script>
 <script src="pm-import.js"></script>
 <script src="sync.js"></script>
+<script src="cost.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
