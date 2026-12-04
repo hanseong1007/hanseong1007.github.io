@@ -1,0 +1,1602 @@
+/* 경덕농수산 인사·근태·급여 — 화면과 계산
+   ─────────────────────────────────────────────────────────────
+   · 자료는 kdrm.js 엔진으로 AES-256-GCM 잠금 → localStorage + 구글 시트(암호문만)
+   · 포털 계정 하나로 로그인(SSO), 자료 열쇠는 포털 열쇠로 감싸 둔다
+   · 인사(직원·연차·히스토리·증명서) / 근태(템플릿·표·달력·집계) / 급여(계산식·대장·명세서) / 세금(원천세 요약)
+*/
+(function () {
+  'use strict';
+  var K = window.KD, $ = K.$, $$ = K.$$, esc = K.esc, toast = K.toast;
+  if (!K) { document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">화면을 불러오지 못했습니다. 새로고침해 주세요.</p>'; return; }
+
+  /* ══════════ 기본값 ══════════ */
+  var DEF_TPL = [
+    { id: 'tpl-basic', name: '기본 08:30~17:30', in: '08:30', out: '17:30', breakMin: 60, weekdays: [1, 2, 3, 4, 5] },
+    { id: 'tpl-shift1', name: '교대 06:00~14:00', in: '06:00', out: '14:00', breakMin: 60, weekdays: [1, 2, 3, 4, 5] },
+    { id: 'tpl-shift2', name: '교대 14:00~22:00', in: '14:00', out: '22:00', breakMin: 60, weekdays: [1, 2, 3, 4, 5] },
+    { id: 'tpl-part', name: '단시간 09:00~13:00', in: '09:00', out: '13:00', breakMin: 0, weekdays: [1, 2, 3, 4, 5] },
+    { id: 'tpl-out', name: '외근 08:30~17:30', in: '08:30', out: '17:30', breakMin: 60, weekdays: [1, 2, 3, 4, 5] }
+  ];
+  var DEF_ITEMS = [
+    { id: 'pi-base', code: 'P001', name: '기본급', type: 'pay', taxable: true, use: true, expr: '{기본급}', auto: 'base' },
+    { id: 'pi-meal', code: 'P002', name: '식대', type: 'pay', taxable: false, limit: 200000, use: true, expr: '{식대}', auto: 'meal' },
+    { id: 'pi-ot', code: 'P003', name: '연장수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{연장시간}*1.5', auto: 'ot' },
+    { id: 'pi-night', code: 'P004', name: '야간수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{야간시간}*0.5', auto: 'night' },
+    { id: 'pi-hol', code: 'P005', name: '휴일수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{휴일시간}*1.5', auto: 'hol' },
+    { id: 'pi-annual', code: 'P006', name: '미사용연차수당', type: 'pay', taxable: true, use: false, expr: '{통상시급}*8*{미사용연차}', auto: 'annual' },
+    { id: 'di-np', code: 'D001', name: '국민연금', type: 'deduct', use: true, expr: '{과세급여}*0.045', auto: 'np' },
+    { id: 'di-hi', code: 'D002', name: '건강보험', type: 'deduct', use: true, expr: '{과세급여}*0.03545', auto: 'hi' },
+    { id: 'di-ltc', code: 'D003', name: '장기요양보험', type: 'deduct', use: true, expr: '{건강보험}*0.1295', auto: 'ltc' },
+    { id: 'di-ei', code: 'D004', name: '고용보험', type: 'deduct', use: true, expr: '{과세급여}*0.009', auto: 'eiw' },
+    { id: 'di-tax', code: 'D005', name: '소득세', type: 'deduct', use: true, expr: '{자동소득세}', auto: 'tax' },
+    { id: 'di-ltax', code: 'D006', name: '지방소득세', type: 'deduct', use: true, expr: '{소득세}*0.1', auto: 'ltax' },
+    { id: 'di-abs', code: 'D007', name: '결근공제', type: 'deduct', use: true, expr: '{통상시급}*8*{결근일수}', auto: 'abs' },
+    { id: 'di-late', code: 'D008', name: '지각·조퇴공제', type: 'deduct', use: true, expr: '{통상시급}*({지각분}+{조퇴분})/60', auto: 'late' }
+  ];
+  var DEF_SET = function () {
+    return {
+      id: 'setting-hr', kind: 'set', v: 1,
+      company: { name: '(주)경덕농수산', ceo: '고경덕', bizno: '', tel: '', addr: '' },
+      templates: JSON.parse(JSON.stringify(DEF_TPL)),
+      pay: {
+        monthHours: 209, mealLimit: 200000, taxMode: 'auto', taxRate: 3.5,
+        rates: { np: 4.5, hi: 3.545, ltc: 12.95, eiw: 0.9, eie: 1.15, eis: 0.25 }
+      },
+      items: JSON.parse(JSON.stringify(DEF_ITEMS)),
+      tplSeq: 10, itemSeq: 10
+    };
+  };
+
+  var TYPE = {
+    normal: { t: '정상', s: '출', c: 'w' },
+    annual: { t: '연차', s: '연', c: 'an' },
+    half_am: { t: '반차(오전)', s: '반', c: 'ha' },
+    half_pm: { t: '반차(오후)', s: '반', c: 'ha' },
+    late: { t: '지각', s: '지', c: 'lt' },
+    early: { t: '조퇴', s: '조', c: 'lt' },
+    out: { t: '외근', s: '외', c: 'ou' },
+    holiday: { t: '휴일근무', s: '휴', c: 'ho' },
+    absent: { t: '결근', s: '결', c: 'ab' },
+    sick: { t: '병가', s: '병', c: 'sk' }
+  };
+  var WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+  /* ══════════ 상태 ══════════ */
+  var store = null, me = null, setting = null;
+  var tab = 'hr', attView = 'table';  var attMonth = '', attEmp = '';
+  var payMonth = '', taxMonth = '';
+  var editId = null, attCell = null, psEmpId = '', psMonth = '', certKind = 'work', certEmpId = '';
+
+  /* ══════════ 작은 도구 ══════════ */
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function today() { return K.todayIso(); }
+  function thisMonth() { return today().slice(0, 7); }
+  function num(v) { var n = Number(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; }
+  function won(n) { return (Math.round(Number(n) || 0)).toLocaleString('ko-KR'); }
+  function hours(min) { return (Math.round((Number(min) || 0) / 60 * 10) / 10); }
+  function pct(v) { return (Math.round(Number(v) * 1000) / 1000); }
+  function parseHM(s) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  function hm(min) { min = Math.max(0, Math.round(min)); return pad2(Math.floor(min / 60) % 24) + ':' + pad2(min % 60); }
+  function monthDays(ym) { var p = ym.split('-'); return new Date(+p[0], +p[1], 0).getDate(); }
+  function dateOf(ym, d) { return ym + '-' + pad2(d); }
+  function wdOf(iso) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getDay(); }
+  function addDays(iso, n) { var p = iso.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2]); d.setDate(d.getDate() + n); return ymd(d); }
+  function addYears(iso, n) { var p = iso.split('-'); return (+p[0] + n) + '-' + p[1] + '-' + p[2]; }
+  function fullYears(from, to) {
+    if (!from) return 0;
+    var a = from.split('-'), b = to.split('-');
+    var y = (+b[0]) - (+a[0]);
+    if ((+b[1]) < (+a[1]) || ((+b[1]) === (+a[1]) && (+b[2]) < (+a[2]))) y--;
+    return Math.max(0, y);
+  }
+  function fullMonths(from, to) {
+    if (!from) return 0;
+    var a = from.split('-'), b = to.split('-');
+    var m = ((+b[0]) - (+a[0])) * 12 + ((+b[1]) - (+a[1]));
+    if ((+b[2]) < (+a[2])) m--;
+    return Math.max(0, m);
+  }
+  function fmtDate(iso) {
+    if (!iso) return '-';
+    var p = String(iso).split('-');
+    if (p.length < 3) return iso;
+    return p[0] + '.' + p[1] + '.' + p[2];
+  }
+  function fmtDateKo(iso) {
+    if (!iso) return '';
+    var p = String(iso).split('-');
+    if (p.length < 3) return iso;
+    return p[0] + '년 ' + (+p[1]) + '월 ' + (+p[2]) + '일';
+  }
+  function fmtMonth(ym) { var p = String(ym).split('-'); return p[0] + '년 ' + (+p[1]) + '월'; }
+  function confirmAsk(title, body, okText) {
+    return new Promise(function (res) {
+      $('#ask-title').textContent = title;
+      $('#ask-body').innerHTML = body;
+      $('#ask-yes').textContent = okText || '확인';
+      $('#modal-ask').hidden = false;
+      function done(v) {
+        $('#modal-ask').hidden = true;
+        $('#ask-yes').onclick = null; $('#ask-no').onclick = null;
+        res(v);
+      }
+      $('#ask-yes').onclick = function () { done(true); };
+      $('#ask-no').onclick = function () { done(false); };
+    });
+  }
+  function downloadFile(name, text, mime) {
+    var blob = new Blob(['\ufeff' + text], { type: mime || 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function csvText(rows) { return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'); }
+
+  /* ══════════ 자료 접근 ══════════ */
+  function all() { return store ? store.list() : []; }
+  function emps() { return all().filter(function (i) { return i && i.kind === 'emp'; }); }
+  function atts() { return all().filter(function (i) { return i && i.kind === 'att'; }); }
+  function adjs() { return all().filter(function (i) { return i && i.kind === 'adj'; }); }
+  function empById(id) { return emps().filter(function (e) { return e.id === id; })[0] || null; }
+  function histOf(id) {
+    return all().filter(function (i) { return i && i.kind === 'hist' && i.empId === id; })
+      .sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  }
+  function adjOf(empId, ym) {
+    return adjs().filter(function (a) { return a.empId === empId && a.month === ym; })[0] || null;
+  }
+  function recOf(empId, date) {
+    return atts().filter(function (r) { return r.empId === empId && r.date === date; })[0] || null;
+  }
+  function tplOf(emp) {
+    var list = (setting && setting.templates) || DEF_TPL;
+    return list.filter(function (t) { return t.id === emp.workType; })[0] || list[0] || DEF_TPL[0];
+  }
+  function sortedEmps() {
+    var st = function (e) { return e.status === '재직' ? 0 : (e.status === '휴직' ? 1 : 2); };
+    return emps().slice().sort(function (a, b) {
+      return st(a) - st(b) || String(a.dept || '').localeCompare(String(b.dept || '')) || String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  }
+
+  /* ══════════ 연차 ══════════ */
+  function leaveInfo(emp) {
+    var t = today();
+    if (!emp || !emp.hire) return { granted: 0, used: 0, adj: 0, left: 0, basis: '입사일 없음', start: '', end: '', years: 0 };
+    var years = fullYears(emp.hire, t), granted, basis, start, end;
+    if (years < 1) {
+      granted = Math.min(11, fullMonths(emp.hire, t));
+      basis = '1년 미만 · 월 1일';
+      start = emp.hire; end = addYears(emp.hire, 1);
+    } else {
+      granted = Math.min(25, 15 + Math.floor((years - 1) / 2));
+      basis = years + '년 근속 · ' + granted + '일';
+      start = addYears(emp.hire, years); end = addYears(emp.hire, years + 1);
+    }
+    var used = 0;
+    atts().forEach(function (r) {
+      if (r.empId !== emp.id) return;
+      if (r.date < start || r.date >= end) return;
+      if (r.type === 'annual') used += 1;
+      else if (r.type === 'half_am' || r.type === 'half_pm') used += 0.5;
+    });
+    var adj = num(emp.leaveAdj);
+    return { granted: granted, used: used, adj: adj, left: granted + adj - used, basis: basis, start: start, end: end, years: years };
+  }
+
+  /* ══════════ 근태 계산 ══════════ */
+  function overlap(a, b, c, d) { return Math.max(0, Math.min(b, d) - Math.max(a, c)); }
+
+  function dayCalc(emp, rec) {
+    var t = tplOf(emp);
+    var ti = parseHM(t.in) == null ? 510 : parseHM(t.in);
+    var to = parseHM(t.out) == null ? 1050 : parseHM(t.out);
+    if (to <= ti) to += 1440;
+    var brk = Number(t.breakMin) || 0;
+    var base = Math.max(0, to - ti - brk);
+    var out = { base: base, worked: 0, normal: 0, ot: 0, hol: 0, night: 0, late: 0, early: 0, annual: 0, half: 0, absent: 0, sick: 0, type: '' };
+    if (!rec || !rec.type) return out;
+    out.type = rec.type;
+    if (rec.type === 'absent') { out.absent = 1; return out; }
+    if (rec.type === 'annual') { out.annual = 1; return out; }
+    if (rec.type === 'sick') { out.sick = 1; return out; }
+    var inM = rec.in ? parseHM(rec.in) : ti;
+    var outM = rec.out ? parseHM(rec.out) : null;
+    if (inM == null) inM = ti;
+    if (outM == null) outM = inM + base + brk;
+    if (outM <= inM) outM += 1440;
+    var worked = Math.max(0, outM - inM - brk);
+    if (rec.type === 'half_am' || rec.type === 'half_pm') {
+      out.half = 0.5;
+      worked = Math.max(0, outM - inM - Math.round(brk / 2));
+      out.normal = worked;
+      out.worked = worked;
+      out.night = overlap(inM, outM, 1320, 1800);
+      return out;
+    }
+    if (rec.type === 'holiday') {
+      out.hol = worked; out.worked = worked;
+      out.night = overlap(inM, outM, 1320, 1800);
+      return out;
+    }
+    out.normal = Math.min(worked, base);
+    out.ot = Math.max(0, worked - base);
+    out.worked = worked;
+    out.night = overlap(inM, outM, 1320, 1800);
+    if (rec.type !== 'out') {
+      out.late = Math.max(0, inM - ti);
+      out.early = Math.max(0, to - outM);
+    }
+    return out;
+  }
+
+  function monthAgg(empId, ym) {
+    var emp = empById(empId);
+    var a = {
+      empId: empId, year: ym.slice(0, 4), month: ym, days: 0, workDays: 0,
+      workedMin: 0, normalMin: 0, otMin: 0, holMin: 0, nightMin: 0,
+      lateMin: 0, earlyMin: 0, absentDays: 0, annualDays: 0, halfDays: 0, sickDays: 0
+    };
+    if (!emp) return a;
+    atts().forEach(function (r) {
+      if (r.empId !== empId || String(r.date).slice(0, 7) !== ym) return;
+      var d = dayCalc(emp, r);
+      a.days++;
+      if (d.worked > 0) a.workDays++;
+      a.workedMin += d.worked; a.normalMin += d.normal; a.otMin += d.ot;
+      a.holMin += d.hol; a.nightMin += d.night;
+      a.lateMin += d.late; a.earlyMin += d.early;
+      a.absentDays += d.absent; a.annualDays += d.annual; a.halfDays += d.half; a.sickDays += d.sick;
+    });
+    a.leaveUsed = a.annualDays + a.halfDays * 0.5;
+    return a;
+  }
+
+  /* ══════════ 계산식 ══════════ */
+  function evalExpr(expr, tokens) {
+    if (expr == null || String(expr).trim() === '') return 0;
+    var s = String(expr);
+    Object.keys(tokens).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
+      s = s.split('{' + k + '}').join('(' + (Math.round((Number(tokens[k]) || 0) * 10000) / 10000) + ')');
+    });
+    s = s.replace(/\{[^}]*\}/g, '0');
+    if (!/^[-+*/().0-9\s]*$/.test(s)) return 0;
+    try {
+      var v = Function('"use strict";return (' + s + ')')();
+      return isFinite(v) ? Math.round(v) : 0;
+    } catch (e) { return 0; }
+  }
+
+  function incomeTax(taxable, emp, p, adj) {
+    if (adj && num(adj.taxManual) > 0) return num(adj.taxManual);
+    if (String(p.taxMode) === 'rate') return Math.round(taxable * (Number(p.taxRate) || 0) / 100);
+    /* 간이세액표 근사 — 월 과세급여 구간별 누진 (부양가족 수에 따라 조금 줄어듦) */
+    var br = [[1500000, .005], [2000000, .015], [3000000, .035], [4000000, .06], [5000000, .08], [7000000, .11], [Infinity, .14]];
+    var t = 0, lo = 0;
+    for (var i = 0; i < br.length; i++) {
+      var hi = br[i][0], r = br[i][1];
+      if (taxable > lo) t += (Math.min(taxable, hi) - lo) * r;
+      lo = hi;
+      if (taxable <= hi) break;
+    }
+    var dep = Math.max(1, num(emp.dependents) || 1);
+    var f = Math.max(0.6, 1 - 0.05 * (dep - 1));
+    return Math.round(t * f / 10) * 10;
+  }
+
+  function calcPay(emp, ym) {
+    var agg = monthAgg(emp.id, ym);
+    var p = (setting && setting.pay) || DEF_SET().pay;
+    var divisor = Number(p.monthHours) || 209;
+    var basePay = num(emp.basePay);
+    var hourly = divisor ? basePay / divisor : 0;
+    var leave = leaveInfo(emp);
+    var tokens = {
+      '기본급': basePay, '식대': num(emp.mealPay), '통상시급': hourly,
+      '근무일수': agg.workDays, '연장시간': agg.otMin / 60, '야간시간': agg.nightMin / 60,
+      '휴일시간': agg.holMin / 60, '결근일수': agg.absentDays, '지각분': agg.lateMin,
+      '조퇴분': agg.earlyMin, '연차일수': agg.leaveUsed, '미사용연차': Math.max(0, leave.left),
+      '월소정시간': divisor, '부양가족': Math.max(1, num(emp.dependents) || 1)
+    };
+    var adj = adjOf(emp.id, ym) || {};
+    var rows = [], gross = 0, taxable = 0, exempt = 0;
+    (setting.items || []).forEach(function (it) {
+      if (it.type !== 'pay' || it.use === false) return;
+      var amt = evalExpr(it.expr, tokens);
+      var tx = 0, ex = 0;
+      if (it.taxable) tx = amt;
+      else {
+        var lim = Number(it.limit) || 0;
+        ex = lim > 0 ? Math.min(amt, lim) : amt;
+        tx = amt - ex;
+      }
+      gross += amt; taxable += tx; exempt += ex;
+      rows.push({ code: it.code, name: it.name, amt: amt, taxable: tx });
+    });
+    var bonus = num(adj.bonus);
+    if (bonus) { gross += bonus; taxable += bonus; rows.push({ code: 'P900', name: '상여·수당', amt: bonus, taxable: bonus, manual: true }); }
+
+    var autoTax = incomeTax(taxable, emp, p, adj);
+    tokens['과세급여'] = taxable; tokens['비과세급여'] = exempt; tokens['지급계'] = gross;
+    tokens['자동소득세'] = autoTax; tokens['소득세'] = autoTax;
+
+    var dedRows = [], ded = 0;
+    (setting.items || []).forEach(function (it) {
+      if (it.type !== 'deduct' || it.use === false) return;
+      var amt = evalExpr(it.expr, tokens);
+      ded += amt;
+      if (it.code === 'D002') tokens['건강보험'] = amt;
+      if (it.code === 'D005') tokens['소득세'] = amt;
+      dedRows.push({ code: it.code, name: it.name, amt: amt });
+    });
+    var extra = num(adj.extraDeduct);
+    if (extra) { ded += extra; dedRows.push({ code: 'D900', name: '기타공제', amt: extra, manual: true }); }
+
+    return {
+      emp: emp, ym: ym, agg: agg, rows: rows, dedRows: dedRows,
+      gross: gross, taxable: taxable, exempt: exempt, ded: ded, net: gross - ded,
+      hourly: hourly, autoTax: autoTax, leave: leave, adj: adj
+    };
+  }
+  function amtOf(calc, code) {
+    var hit = calc.rows.concat(calc.dedRows).filter(function (r) { return r.code === code; })[0];
+    return hit ? hit.amt : 0;
+  }
+  function insuranceTotal(calc) {
+    return amtOf(calc, 'D001') + amtOf(calc, 'D002') + amtOf(calc, 'D003') + amtOf(calc, 'D004');
+  }
+
+  /* ══════════ 열기 / 잠금 ══════════ */
+  function paintSync() {
+    var c = $('#sync-chip'); if (!c || !store) return;
+    c.textContent = store.statusText();
+    c.className = 'chip sync' + (store.status === 'ok' ? ' ok' : (store.status === 'error' ? ' err' : ''));
+    var note = $('#set-sync-note');
+    if (note) note.textContent = store.status === 'error' ? ('마지막 오류: ' + (store.lastErr || '알 수 없음')) : '';
+  }
+  function showGate(which) {
+    ['gate-nosession', 'gate-lock', 'gate-new', 'gate-err'].forEach(function (id) { $('#' + id).hidden = (id !== which); });
+    $('#app').hidden = !!which;
+    /* 문 안내 버튼은 기본 상태로 되돌린다 */
+    if ($('#btn-new')) $('#btn-new').hidden = false;
+    if ($('#btn-new-portal')) { $('#btn-new-portal').hidden = true; $('#btn-new-portal').className = 'btn gray'; }
+    if ($('#btn-lock-portal')) $('#btn-lock-portal').hidden = true;
+    if ($('#lock-note')) $('#lock-note').textContent = '';
+  }
+  function boot() {
+    if (window.KDWSEC && !KDWSEC.guard('hr')) return;
+    me = K.session();
+    if (!me) { showGate('gate-nosession'); return; }
+    $('#who-chip').hidden = false;
+    $('#who-chip').textContent = me.name || me.userId;
+    store = new K.Store('hr', { scope: 'hr' });
+    window.__hrStore = store;
+    store.hooks = {
+      paint: paintSync,
+      afterPull: function () {
+        var s = store.get('setting-hr');
+        if (s) setting = s;
+        if (!$('#app').hidden) renderAll();
+      }
+    };
+    attMonth = attMonth || thisMonth();
+    payMonth = payMonth || thisMonth();
+    taxMonth = taxMonth || thisMonth();
+    setAttView(window.innerWidth < 760 ? 'cal' : 'table');
+    store.unlock().then(function (r) {
+      if (r.ok) { openApp(); return; }
+      afterUnlockFail(r);
+    }).catch(function () { afterUnlockFail({ reason: 'error' }); });
+  }
+  function afterUnlockFail(r) {
+    if (r && r.reason === 'nosession') { showGate('gate-nosession'); return; }
+    var noKek = !!(r && r.reason === 'nokek');
+    K.api({ action: 'get', doc: 'hr' }).then(function (j) {
+      if (j && j.iv) {
+        showGate('gate-lock');
+        $('#lock-msg').textContent = '';
+        $('#lock-note').textContent = noKek ? '이 기기에는 포털 열쇠가 없습니다. 포털에서 한 번 다시 로그인하면 자료 비밀번호를 묻지 않고 열립니다.' : '';
+        $('#btn-lock-portal').hidden = !noKek;
+        return;
+      }
+      showGate('gate-new');
+      if (noKek) {
+        $('#new-pw-note').textContent = '이 기기에는 포털 열쇠가 없어 새 자료 비밀번호를 자동으로 감싸 둘 수 없습니다. 포털에서 한 번 다시 로그인한 뒤 여는 것을 권합니다.';
+        $('#btn-new').hidden = true;
+        $('#btn-new-portal').hidden = false;
+        $('#btn-new-portal').className = 'btn';
+      } else {
+        autoInit();
+      }
+    }).catch(function (e) {
+      showGate('gate-err');
+      $('#gate-err-m').innerHTML = '시트에 연결하지 못했습니다 · ' + esc(K.errText(e)) + '<br>인터넷을 확인한 뒤 다시 시도해 주세요.';
+    });
+  }
+  function autoInit() {
+    showGate(null);
+    $('#app').hidden = false;
+    store.initNew().then(function () {
+      afterReady();
+      toast('처음 자료를 만들었습니다 · 자료 비밀번호는 ⚙ 설정에서 볼 수 있습니다');
+    }).catch(function (e) {
+      showGate('gate-err');
+      $('#gate-err-m').textContent = '자료를 만들지 못했습니다 · ' + K.errText(e);
+    });
+  }
+  function afterReady() {
+    setting = store.get('setting-hr');
+    if (!setting) {
+      setting = DEF_SET();
+      store.put(setting);
+    } else {
+      setting = normalizeSetting(setting);
+    }
+    showGate(null);
+    $('#app').hidden = false;
+    attMonth = attMonth || thisMonth();
+    payMonth = payMonth || thisMonth();
+    taxMonth = taxMonth || thisMonth();
+    store.start();
+    renderAll();
+  }
+  function openApp() { afterReady(); }
+
+  function normalizeSetting(s) {
+    var d = DEF_SET();
+    s.company = Object.assign({}, d.company, s.company || {});
+    s.pay = Object.assign({}, d.pay, s.pay || {});
+    s.pay.rates = Object.assign({}, d.pay.rates, (s.pay && s.pay.rates) || {});
+    s.templates = Array.isArray(s.templates) && s.templates.length ? s.templates : d.templates;
+    s.items = Array.isArray(s.items) && s.items.length ? s.items : d.items;
+    return s;
+  }
+  function saveSetting() { if (setting && store) store.put(setting); }
+
+  /* ══════════ 화면 그리기 ══════════ */
+  function renderAll() {
+    if (!setting) return;
+    $('#att-month').value = attMonth;
+    $('#pay-month').value = payMonth;
+    $('#tax-month').value = taxMonth;
+    fillEmpSelects();
+    renderDatalists();
+    renderHr(); renderAtt(); renderPay(); renderTax();
+    var d = new Date();
+    $('#tax-year-label').textContent = d.getFullYear() + '년';
+  }
+  function setTab(t) {
+    tab = t;
+    $$('#tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
+    ['hr', 'att', 'pay', 'tax'].forEach(function (k) { $('#view-' + k).hidden = (k !== t); });
+  }
+
+  /* ── 인사 ── */
+  function renderHr() {
+    var list = sortedEmps();
+    var active = list.filter(function (e) { return e.status === '재직'; });
+    var leave = list.filter(function (e) { return e.status === '휴직'; });
+    var m = thisMonth();
+    var newHire = list.filter(function (e) { return e.hire && e.hire.slice(0, 7) === m; });
+    var totalBase = active.reduce(function (s, e) { return s + num(e.basePay) + num(e.mealPay); }, 0);
+    $('#hr-stats').innerHTML = [
+      stat('전체 직원', list.length, '명'),
+      stat('재직', active.length, '명', true),
+      stat('휴직', leave.length, '명'),
+      stat('이번 달 입사', newHire.length, '명')
+    ].join('') + '<div class="stat" style="grid-column:1/-1"><div class="k">재직자 월 급여 기준 합계 (기본급+식대)</div><div class="v">' + won(totalBase) + '<small>원</small></div></div>';
+
+    var q = $('#emp-q').value.trim(), st = $('#emp-status').value;
+    var rows = list.filter(function (e) {
+      if (st === 'active' && e.status === '퇴직') return false;
+      if (st && st !== 'active' && e.status !== st) return false;
+      if (q && !K.matchQuery([e.name, e.dept, e.rank, e.no].join(' '), q)) return false;
+      return true;
+    });
+    $('#emp-list').innerHTML = rows.map(function (e) {
+      var lv = leaveInfo(e);
+      var badge = e.status === '퇴직' ? 'gray' : (e.status === '휴직' ? 'warn' : '');
+      var wt = tplOf(e);
+      return '<div class="item" data-emp="' + esc(e.id) + '">' +
+        '<div class="thumb">' + esc(String(e.name || '?').slice(0, 1)) + '</div>' +
+        '<div class="tx"><b>' + esc(e.name || '(이름 없음)') + ' <span class="badge ' + badge + '">' + esc(e.status || '재직') + '</span></b>' +
+        '<span>' + esc([e.dept, e.rank, e.empType].filter(Boolean).join(' · ')) + '</span>' +
+        '<span>' + esc((wt ? wt.name : '') + ' · 입사 ' + fmtDate(e.hire)) + '</span></div>' +
+        '<div class="rt"><span class="d">연차 ' + (Math.round(lv.left * 10) / 10) + '일</span>' +
+        '<span class="s">' + lv.granted + '일 중 ' + (Math.round(lv.used * 10) / 10) + '일 사용</span></div>' +
+        '</div>';
+    }).join('');
+    $('#emp-empty').hidden = rows.length > 0;
+  }
+  function stat(k, v, unit, on) {
+    return '<div class="stat' + (on ? ' on' : '') + '"><div class="k">' + esc(k) + '</div><div class="v">' + v + '<small>' + esc(unit || '') + '</small></div></div>';
+  }
+
+  /* ── 근태 ── */
+  function renderAtt() {
+    var ym = attMonth, days = monthDays(ym);
+    var list = sortedEmps().filter(function (e) { return attEmp ? e.id === attEmp : e.status !== '퇴직'; });
+    var head = '<thead><tr><th class="nm">직원</th>';
+    for (var d = 1; d <= days; d++) {
+      var w = wdOf(dateOf(ym, d));
+      head += '<th class="' + (w === 0 ? 'wk' : '') + '">' + d + '<br><span style="font-size:9px;font-weight:700;color:#9aa8a1">' + WD[w] + '</span></th>';
+    }
+    head += '<th>근무</th><th>연장</th></tr></thead>';
+    var body = '';
+    list.forEach(function (e) {
+      var agg = monthAgg(e.id, ym);
+      body += '<tr><td class="nm"><b>' + esc(e.name) + '</b><span>' + esc(e.dept || '') + '</span></td>';
+      for (var d = 1; d <= days; d++) {
+        var iso = dateOf(ym, d);
+        var r = recOf(e.id, iso);
+        var w = wdOf(iso);
+        var cls = r ? (TYPE[r.type] || TYPE.normal).c : '';
+        var s = r ? (TYPE[r.type] || TYPE.normal).s : (w === 0 ? '·' : '');
+        var before = e.hire && iso < e.hire;
+        body += '<td class="day" data-emp="' + esc(e.id) + '" data-date="' + iso + '" title="' + esc(iso + (r ? ' ' + (TYPE[r.type] || {}).t : '')) + '">' +
+          '<span class="cell ' + cls + (before ? ' none' : '') + '">' + esc(s) + '</span></td>';
+      }
+      body += '<td class="tot">' + (agg.workDays ? Math.round(agg.workedMin / 60 * 10) / 10 + 'h' : '-') + '</td>' +
+        '<td class="tot">' + (agg.otMin ? Math.round(agg.otMin / 60 * 10) / 10 + 'h' : '-') + '</td></tr>';
+    });
+    if (!list.length) {
+      body = '<tr><td colspan="' + (days + 3) + '" style="padding:22px;color:var(--muted);font-size:13px">직원을 먼저 등록해 주세요.</td></tr>';
+    }
+    $('#att-table').innerHTML = head + '<tbody>' + body + '</tbody>';
+
+    renderAttCal();
+    renderAttSum();
+    $('#att-table-wrap').hidden = (attView !== 'table');
+    $('#att-cal-wrap').hidden = (attView !== 'cal');
+  }
+  function renderAttCal() {
+    var ym = attMonth, days = monthDays(ym);
+    var e = attEmp ? empById(attEmp) : sortedEmps()[0];
+    $('#att-cal-name').textContent = e ? (e.name + ' · ' + fmtMonth(ym)) : fmtMonth(ym);
+    if (!e) { $('#att-cal').innerHTML = '<p class="mini">직원을 먼저 등록해 주세요.</p>'; return; }
+    var first = wdOf(dateOf(ym, 1));
+    var html = WD.map(function (w, i) { return '<div class="hd' + (i === 0 ? ' sun' : (i === 6 ? ' sat' : '')) + '">' + w + '</div>'; }).join('');
+    for (var i = 0; i < first; i++) html += '<div class="dy out"></div>';
+    for (var d = 1; d <= days; d++) {
+      var iso = dateOf(ym, d), w = wdOf(iso), r = recOf(e.id, iso);
+      var tp = r ? (TYPE[r.type] || TYPE.normal) : null;
+      html += '<div class="dy' + (w === 0 ? ' sun' : (w === 6 ? ' sat' : '')) + '" data-emp="' + esc(e.id) + '" data-date="' + iso + '">' +
+        '<span class="n">' + d + '</span>' +
+        (tp ? '<span class="c cell ' + tp.c + '" style="margin-top:3px">' + esc(tp.t) + '</span>' : (e.hire && iso < e.hire ? '' : '<span class="c" style="color:#c9d3cd">-</span>')) +
+        '</div>';
+    }
+    $('#att-cal').innerHTML = html;
+  }
+  function renderAttSum() {
+    var ym = attMonth;
+    var list = attEmp ? [empById(attEmp)].filter(Boolean) : sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var total = { workDays: 0, workedMin: 0, totalMin: 0, otMin: 0, nightMin: 0, holMin: 0, lateMin: 0, earlyMin: 0, absentDays: 0, annualDays: 0, halfDays: 0, leaveUsed: 0 };
+    list.forEach(function (e) {
+      var a = monthAgg(e.id, ym);
+      Object.keys(total).forEach(function (k) { total[k] += a[k] || 0; });
+    });
+    $('#att-sum-name').textContent = attEmp ? (empById(attEmp) || {}).name || '' : '전체';
+    var rows = [
+      ['근무일수', total.workDays + '일'],
+      ['총 근무시간', (Math.round(total.workedMin / 60 * 10) / 10) + '시간'],
+      ['연장근무', (Math.round(total.otMin / 60 * 10) / 10) + '시간'],
+      ['야간근무', (Math.round(total.nightMin / 60 * 10) / 10) + '시간'],
+      ['휴일근무', (Math.round(total.holMin / 60 * 10) / 10) + '시간'],
+      ['지각·조퇴', total.lateMin + '분 · ' + total.earlyMin + '분'],
+      ['결근', total.absentDays + '일'],
+      ['연차 사용', (Math.round(total.leaveUsed * 10) / 10) + '일']
+    ];
+    $('#att-sum').innerHTML = '<div class="dl">' + rows.map(function (r) {
+      return '<dt>' + esc(r[0]) + '</dt><dd><b>' + esc(r[1]) + '</b></dd>';
+    }).join('') + '</div>';
+  }
+
+  /* ── 급여 ── */
+  function renderPay() {
+    var ym = payMonth;
+    var q = ($('#pay-q') && $('#pay-q').value || '').trim();
+    var list = sortedEmps().filter(function (e) {
+      if (e.status === '퇴직') return false;
+      if (q && !K.matchQuery(e.name + ' ' + (e.dept || ''), q)) return false;
+      return true;
+    });
+    var head = '<thead><tr><th>성명</th><th>근무</th><th>기본급</th><th>식대</th><th>연장</th><th>야간</th><th>휴일</th><th>상여</th>' +
+      '<th>지급계</th><th>4대보험</th><th>소득세</th><th>지방세</th><th>공제계</th><th>실수령</th></tr></thead>';
+    var body = '', cards = '', sum = { gross: 0, ded: 0, net: 0, base: 0, meal: 0, ot: 0, ins: 0, tax: 0 };
+    list.forEach(function (e) {
+      var c = calcPay(e, ym);
+      sum.gross += c.gross; sum.ded += c.ded; sum.net += c.net;
+      sum.base += amtOf(c, 'P001'); sum.meal += amtOf(c, 'P002'); sum.ot += amtOf(c, 'P003');
+      sum.ins += insuranceTotal(c); sum.tax += amtOf(c, 'D005') + amtOf(c, 'D006');
+      body += '<tr data-pay="' + esc(e.id) + '">' +
+        '<td class="nm">' + esc(e.name) + '<span class="sub2">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></td>' +
+        '<td>' + c.agg.workDays + '일</td>' +
+        '<td>' + won(amtOf(c, 'P001')) + '</td>' +
+        '<td>' + won(amtOf(c, 'P002')) + '</td>' +
+        '<td>' + won(amtOf(c, 'P003')) + '</td>' +
+        '<td>' + won(amtOf(c, 'P004')) + '</td>' +
+        '<td>' + won(amtOf(c, 'P005')) + '</td>' +
+        '<td>' + won(amtOf(c, 'P900')) + '</td>' +
+        '<td><b>' + won(c.gross) + '</b></td>' +
+        '<td>' + won(insuranceTotal(c)) + '</td>' +
+        '<td>' + won(amtOf(c, 'D005')) + '</td>' +
+        '<td>' + won(amtOf(c, 'D006')) + '</td>' +
+        '<td>' + won(c.ded) + '</td>' +
+        '<td class="net">' + won(c.net) + '</td></tr>';
+      cards += '<div class="item pay-card" data-pay="' + esc(e.id) + '">' +
+        '<div class="tx"><div class="hd"><b>' + esc(e.name) + '</b>' +
+        '<span class="badge gray">' + c.agg.workDays + '일 근무</span><span class="sp"></span>' +
+        '<span class="mini">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></div>' +
+        '<div class="paynums">' +
+        '<div><i>지급계</i><b>' + won(c.gross) + '</b></div>' +
+        '<div><i>공제계</i><b>' + won(c.ded) + '</b></div>' +
+        '<div class="net"><i>실수령</i><b>' + won(c.net) + '</b></div>' +
+        '</div></div></div>';
+    });
+    if (!list.length) body = '<tr><td colspan="14" style="padding:24px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
+    else body += '<tr class="total"><td>합계</td><td></td><td>' + won(sum.base) + '</td><td>' + won(sum.meal) + '</td><td>' + won(sum.ot) +
+      '</td><td></td><td></td><td></td><td>' + won(sum.gross) + '</td><td>' + won(sum.ins) + '</td><td>' + won(sum.tax) +
+      '</td><td></td><td>' + won(sum.ded) + '</td><td class="net">' + won(sum.net) + '</td></tr>';
+    $('#pay-table').innerHTML = head + '<tbody>' + body + '</tbody>';
+    $('#pay-cards').innerHTML = cards || '<div class="empty">직원을 먼저 등록해 주세요.</div>';
+    $('#pay-total').innerHTML = '<div class="dl"><dt>인원</dt><dd><b>' + list.length + '명</b></dd>' +
+      '<dt>총 지급</dt><dd><b>' + won(sum.gross) + '원</b></dd>' +
+      '<dt>총 공제</dt><dd><b>' + won(sum.ded) + '원</b></dd>' +
+      '<dt>총 실수령</dt><dd><b style="color:var(--brand-dark);font-size:15px">' + won(sum.net) + '원</b></dd></div>';
+  }
+
+  /* ── 세금 ── */
+  function taxSummary(ym) {
+    var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var p = (setting.pay) || DEF_SET().pay;
+    var r = p.rates || {};
+    var t = {
+      n: 0, gross: 0, exempt: 0, taxable: 0, incomeTax: 0, localTax: 0,
+      np: 0, hi: 0, ltc: 0, ei: 0,
+      npE: 0, hiE: 0, ltcE: 0, eiE: 0, eiStab: 0
+    };
+    list.forEach(function (e) {
+      var c = calcPay(e, ym);
+      t.n++;
+      t.gross += c.gross; t.exempt += c.exempt; t.taxable += c.taxable;
+      t.incomeTax += amtOf(c, 'D005'); t.localTax += amtOf(c, 'D006');
+      t.np += amtOf(c, 'D001'); t.hi += amtOf(c, 'D002'); t.ltc += amtOf(c, 'D003'); t.ei += amtOf(c, 'D004');
+      t.npE += Math.round(c.taxable * (Number(r.np) || 0) / 100);
+      t.hiE += Math.round(c.taxable * (Number(r.hi) || 0) / 100);
+      t.ltcE += Math.round(c.taxable * (Number(r.hi) || 0) / 100 * (Number(r.ltc) || 0) / 100);
+      t.eiE += Math.round(c.taxable * (Number(r.eie) || 0) / 100);
+      t.eiStab += Math.round(c.taxable * (Number(r.eis) || 0) / 100);
+    });
+    t.workerIns = t.np + t.hi + t.ltc + t.ei;
+    t.employer = t.npE + t.hiE + t.ltcE + t.eiE + t.eiStab;
+    return t;
+  }
+  function renderTax() {
+    var ym = taxMonth;
+    var t = taxSummary(ym);
+    var rows = [
+      ['신고 인원', t.n + '명'],
+      ['총 지급액', won(t.gross) + '원'],
+      ['비과세액', won(t.exempt) + '원'],
+      ['과세표준 (과세 급여)', won(t.taxable) + '원'],
+      ['소득세', won(t.incomeTax) + '원'],
+      ['지방소득세', won(t.localTax) + '원'],
+      ['국민연금 (근로자 / 사업주)', won(t.np) + ' / ' + won(t.npE) + '원'],
+      ['건강보험 (근로자 / 사업주)', won(t.hi) + ' / ' + won(t.hiE) + '원'],
+      ['장기요양 (근로자 / 사업주)', won(t.ltc) + ' / ' + won(t.ltcE) + '원'],
+      ['고용보험 (근로자 / 사업주)', won(t.ei) + ' / ' + won(t.eiE + t.eiStab) + '원'],
+      ['4대보험 근로자 합계', won(t.workerIns) + '원'],
+      ['4대보험 사업주 합계', won(t.employer) + '원'],
+      ['원천세 합계 (소득세+지방소득세)', won(t.incomeTax + t.localTax) + '원']
+    ];
+    $('#tax-month-box').innerHTML = '<div class="dl">' + rows.map(function (r) {
+      return '<dt>' + esc(r[0]) + '</dt><dd><b>' + esc(r[1]) + '</b></dd>';
+    }).join('') + '</div>';
+
+    var year = String(taxMonth).slice(0, 4);
+    var head = '<thead><tr><th>월</th><th>인원</th><th>총지급</th><th>과세표준</th><th>소득세</th><th>지방세</th><th>4대보험(근로)</th><th>4대보험(사업주)</th></tr></thead>';
+    var body = '', sum = { gross: 0, taxable: 0, incomeTax: 0, localTax: 0, workerIns: 0, employer: 0 };
+    var limitYm = thisMonth();
+    for (var m = 1; m <= 12; m++) {
+      var ym2 = year + '-' + pad2(m);
+      if (ym2 > limitYm) {
+        body += '<tr><td style="text-align:left">' + m + '월</td><td colspan="7" style="text-align:center;color:var(--muted)">아직 지나지 않은 달</td></tr>';
+        continue;
+      }
+      var s = taxSummary(ym2);
+      sum.gross += s.gross; sum.taxable += s.taxable; sum.incomeTax += s.incomeTax;
+      sum.localTax += s.localTax; sum.workerIns += s.workerIns; sum.employer += s.employer;
+      body += '<tr' + (ym2 === taxMonth ? ' class="total"' : '') + '><td style="text-align:left">' + m + '월</td><td>' + s.n + '</td><td>' + won(s.gross) +
+        '</td><td>' + won(s.taxable) + '</td><td>' + won(s.incomeTax) + '</td><td>' + won(s.localTax) +
+        '</td><td>' + won(s.workerIns) + '</td><td>' + won(s.employer) + '</td></tr>';
+    }
+    body += '<tr class="total"><td style="text-align:left">합계</td><td></td><td>' + won(sum.gross) + '</td><td>' + won(sum.taxable) +
+      '</td><td>' + won(sum.incomeTax) + '</td><td>' + won(sum.localTax) + '</td><td>' + won(sum.workerIns) + '</td><td>' + won(sum.employer) + '</td></tr>';
+    $('#tax-year-table').innerHTML = head + '<tbody>' + body + '</tbody>';
+  }
+
+  function fillEmpSelects() {
+    var list = sortedEmps();
+    var cur = $('#att-emp').value;
+    $('#att-emp').innerHTML = '<option value="">전체 직원</option>' + list.map(function (e) {
+      return '<option value="' + esc(e.id) + '">' + esc(e.name + (e.dept ? ' · ' + e.dept : '')) + '</option>';
+    }).join('');
+    $('#att-emp').value = list.some(function (e) { return e.id === cur; }) ? cur : (attEmp || '');
+  }
+  function renderDatalists() {
+    var depts = {}, ranks = {};
+    emps().forEach(function (e) { if (e.dept) depts[e.dept] = 1; if (e.rank) ranks[e.rank] = 1; });
+    $('#dept-list').innerHTML = Object.keys(depts).map(function (d) { return '<option value="' + esc(d) + '">'; }).join('');
+    $('#rank-list').innerHTML = Object.keys(ranks).map(function (d) { return '<option value="' + esc(d) + '">'; }).join('');
+  }
+
+  /* ══════════ 직원 정보 ══════════ */
+  function openEmp(id) {
+    editId = id || null;
+    var e = id ? empById(id) : null;
+    $('#emp-title').textContent = e ? (e.name + ' · 직원 정보') : '새 직원';
+    $('#e-name').value = e ? e.name || '' : '';
+    $('#e-no').value = e ? e.no || '' : '';
+    $('#e-dept').value = e ? e.dept || '' : '';
+    $('#e-rank').value = e ? e.rank || '' : '';
+    $('#e-hire').value = e ? e.hire || '' : today();
+    $('#e-status-f').value = e ? e.status || '재직' : '재직';
+    $('#e-emptype').value = e ? e.empType || '정규' : '정규';
+    $('#e-phone').value = e ? e.phone || '' : '';
+    $('#e-birth').value = e ? e.birth || '' : '';
+    $('#e-base').value = e ? won(e.basePay || 0) : '';
+    $('#e-meal').value = e ? won(e.mealPay || 0) : '200,000';
+    $('#e-dep').value = e ? (e.dependents || 1) : 1;
+    $('#e-rrn').value = e ? e.rrn || '' : '';
+    $('#e-memo').value = e ? e.memo || '' : '';
+    $('#e-leave-adj').value = e && e.leaveAdj ? e.leaveAdj : '';
+    $('#e-leave-note').value = e && e.leaveNote ? e.leaveNote : '';
+    $('#e-worktype').innerHTML = (setting.templates || []).map(function (t) {
+      return '<option value="' + esc(t.id) + '">' + esc(t.name + ' (' + t.in + '~' + t.out + ', 휴게 ' + t.breakMin + '분)') + '</option>';
+    }).join('');
+    $('#e-worktype').value = e ? (e.workType || 'tpl-basic') : 'tpl-basic';
+    $('#emp-del').hidden = !e;
+    $('#emp-leave').innerHTML = e ? leaveBox(e) : '<p class="mini">입사일을 넣으면 연차가 자동으로 계산됩니다.</p>';
+    $('#emp-hist').innerHTML = e ? histBox(e.id) : '<p class="mini">저장하면 여기에 이력이 쌓입니다.</p>';
+    $('#modal-emp').hidden = false;
+    setTimeout(function () { if (!e) $('#e-name').focus(); }, 120);
+  }
+  function leaveBox(e) {
+    var lv = leaveInfo(e);
+    return '<div class="dl" style="margin:0">' +
+      '<dt>발생</dt><dd><b>' + lv.granted + '일</b> <span class="mini">' + esc(lv.basis) + '</span></dd>' +
+      '<dt>사용</dt><dd><b>' + (Math.round(lv.used * 10) / 10) + '일</b> <span class="mini">근태의 연차·반차 기록</span></dd>' +
+      (lv.adj ? '<dt>조정</dt><dd><b>' + (lv.adj > 0 ? '+' : '') + lv.adj + '일</b> <span class="mini">' + esc(e.leaveNote || '') + '</span></dd>' : '') +
+      '<dt>잔여</dt><dd><b style="color:var(--brand-dark);font-size:15px">' + (Math.round(lv.left * 10) / 10) + '일</b></dd>' +
+      '<dt>부여 기간</dt><dd class="mini">' + fmtDate(lv.start) + ' ~ ' + fmtDate(addDays(lv.end, -1)) + '</dd></div>';
+  }
+  function histBox(id) {
+    var h = histOf(id).slice(0, 12);
+    if (!h.length) return '<p class="mini">아직 변경 이력이 없습니다.</p>';
+    return h.map(function (x) {
+      return '<div class="h"><div class="d">' + esc(fmtDate(x.at)) + ' · ' + esc(x.byText || '') + '</div>' +
+        '<b>' + esc(fieldLabel(x.field)) + '</b> ' + esc(x.before || '-') + ' → <b>' + esc(x.after || '-') + '</b>' +
+        '</div>';
+    }).join('');
+  }
+  function fieldLabel(f) {
+    return { dept: '부서', rank: '직급', basePay: '기본급', mealPay: '식대', workType: '근무유형', empType: '고용형태', status: '상태', name: '성명', joined: '입사' }[f] || f;
+  }
+  function saveEmp() {
+    var name = $('#e-name').value.trim();
+    if (!name) { toast('성명을 넣어 주세요', true); $('#e-name').focus(); return; }
+    var old = editId ? empById(editId) : null;
+    var data = {
+      kind: 'emp', name: name,
+      no: $('#e-no').value.trim(),
+      dept: $('#e-dept').value.trim(),
+      rank: $('#e-rank').value.trim(),
+      hire: $('#e-hire').value,
+      status: $('#e-status-f').value,
+      empType: $('#e-emptype').value,
+      workType: $('#e-worktype').value,
+      phone: $('#e-phone').value.trim(),
+      birth: $('#e-birth').value,
+      rrn: $('#e-rrn').value.trim(),
+      basePay: num($('#e-base').value),
+      mealPay: num($('#e-meal').value),
+      dependents: Math.max(1, num($('#e-dep').value) || 1),
+      memo: $('#e-memo').value.trim(),
+      leaveAdj: num($('#e-leave-adj').value),
+      leaveNote: $('#e-leave-note').value.trim()
+    };
+    var id = old ? old.id : K.uid('emp');
+    data.id = id;
+    var changes = [];
+    if (old) {
+      ['dept', 'rank', 'basePay', 'mealPay', 'workType', 'empType', 'status', 'name'].forEach(function (f) {
+        var a = old[f], b = data[f];
+        if (f === 'basePay' || f === 'mealPay') { a = num(a); b = num(b); }
+        if (String(a == null ? '' : a) !== String(b == null ? '' : b)) changes.push({ field: f, before: a, after: b });
+      });
+    }
+    store.put(data).then(function () {
+      if (!changes.length && !old) {
+        changes.push({ field: 'joined', before: '', after: data.name + ' 입사 ' + fmtDate(data.hire) });
+      }
+      changes.forEach(function (c) {
+        store.put({
+          kind: 'hist', id: K.uid('h'), empId: id, at: today(),
+          field: c.field,
+          before: (c.field === 'basePay' || c.field === 'mealPay') ? (c.before ? won(c.before) + '원' : '') : String(c.before == null ? '' : c.before),
+          after: (c.field === 'basePay' || c.field === 'mealPay') ? (c.after ? won(c.after) + '원' : '') : String(c.after == null ? '' : c.after),
+          byText: (me && (me.name || me.userId)) || ''
+        });
+      });
+      $('#modal-emp').hidden = true;
+      toast(old ? '저장했습니다' : '직원을 추가했습니다');
+      renderAll();
+    });
+  }
+  function deleteEmp() {
+    if (!editId) return;
+    var e = empById(editId);
+    confirmAsk('직원 삭제', '<b>' + esc(e.name) + '</b> 직원과 이 직원의 근태·급여 조정 기록을 지웁니다.<br>지운 기록은 되살릴 수 없습니다.', '삭제').then(function (ok) {
+      if (!ok) return;
+      all().filter(function (i) { return i && i.empId === editId; }).forEach(function (i) { store.remove(i.id); });
+      store.remove(editId);
+      $('#modal-emp').hidden = true;
+      toast('삭제했습니다');
+      renderAll();
+    });
+  }
+
+  /* ══════════ 근태 기록 ══════════ */
+  function openAtt(empId, date) {
+    var e = empById(empId);
+    if (!e) return;
+    attCell = { empId: empId, date: date };
+    var r = recOf(empId, date);
+    var t = tplOf(e);
+    $('#att-title').textContent = e.name + ' · ' + fmtDateKo(date) + ' (' + WD[wdOf(date)] + ')';
+    $('#a-type').value = r ? r.type : (wdOf(date) === 0 || wdOf(date) === 6 ? 'holiday' : 'normal');
+    $('#a-in').value = r ? (r.in || '') : (t.in || '');
+    $('#a-out').value = r ? (r.out || '') : (t.out || '');
+    $('#a-note').value = r ? (r.note || '') : '';
+    $('#att-del').hidden = !r;
+    attCalcNote();
+    $('#modal-att').hidden = false;
+  }
+  function attCalcNote() {
+    var d = dayCalc(empById(attCell.empId), {
+      type: $('#a-type').value, in: $('#a-in').value, out: $('#a-out').value
+    });
+    $('#a-calc').innerHTML = '근무 <b>' + (Math.round(d.worked / 6) / 10) + '시간</b>' +
+      (d.ot ? ' · 연장 <b>' + (Math.round(d.ot / 6) / 10) + '시간</b>' : '') +
+      (d.night ? ' · 야간 <b>' + (Math.round(d.night / 6) / 10) + '시간</b>' : '') +
+      (d.hol ? ' · 휴일 <b>' + (Math.round(d.hol / 6) / 10) + '시간</b>' : '') +
+      (d.late ? ' · 지각 ' + d.late + '분' : '') + (d.early ? ' · 조퇴 ' + d.early + '분' : '');
+  }
+  function saveAtt() {
+    if (!attCell) return;
+    var type = $('#a-type').value;
+    var inV = $('#a-in').value, outV = $('#a-out').value;
+    var rec = recOf(attCell.empId, attCell.date);
+    var data = {
+      kind: 'att', empId: attCell.empId, date: attCell.date, type: type,
+      in: inV, out: outV, note: $('#a-note').value.trim()
+    };
+    if (rec) data.id = rec.id; else data.id = K.uid('att');
+    store.put(data).then(function () {
+      $('#modal-att').hidden = true;
+      renderAtt();
+      if (!$('#view-pay').hidden) renderPay();
+      toast('근태를 저장했습니다');
+    });
+  }
+  function deleteAtt() {
+    if (!attCell) return;
+    var rec = recOf(attCell.empId, attCell.date);
+    if (!rec) { $('#modal-att').hidden = true; return; }
+    store.remove(rec.id);
+    $('#modal-att').hidden = true;
+    renderAtt();
+    toast('기록을 지웠습니다');
+  }
+  function fillMonth() {
+    var ym = attMonth;
+    var list = attEmp ? [empById(attEmp)].filter(Boolean) : sortedEmps().filter(function (e) { return e.status === '재직'; });
+    confirmAsk('평일 정상 근무 채우기', fmtMonth(ym) + ' 평일(월~금)에 <b>' + list.length + '명</b>의 정상 근무를 채웁니다.<br>이미 기록이 있는 날은 건드리지 않습니다.', '채우기').then(function (ok) {
+      if (!ok) return;
+      var n = 0;
+      list.forEach(function (e) {
+        var t = tplOf(e);
+        var days = monthDays(ym);
+        for (var d = 1; d <= days; d++) {
+          var iso = dateOf(ym, d);
+          if ((t.weekdays || [1, 2, 3, 4, 5]).indexOf(wdOf(iso)) < 0) continue;
+          if (e.hire && iso < e.hire) continue;
+          if (recOf(e.id, iso)) continue;
+          store.put({ kind: 'att', id: K.uid('att'), empId: e.id, date: iso, type: 'normal', in: t.in, out: t.out, note: '' });
+          n++;
+        }
+      });
+      setTimeout(function () { renderAtt(); toast(n + '건 채웠습니다'); }, 350);
+    });
+  }
+  function clearMonth() {
+    var list = attEmp ? [empById(attEmp)].filter(Boolean) : sortedEmps();
+    confirmAsk('이 달 기록 지우기', fmtMonth(attMonth) + ' <b>' + (attEmp ? empById(attEmp).name : '전체 직원') + '</b>의 근태 기록을 모두 지웁니다.<br>되살릴 수 없습니다.', '지우기').then(function (ok) {
+      if (!ok) return;
+      var ids = {};
+      list.forEach(function (e) { ids[e.id] = 1; });
+      atts().forEach(function (r) {
+        if (ids[r.empId] && String(r.date).slice(0, 7) === attMonth) store.remove(r.id);
+      });
+      setTimeout(function () { renderAtt(); toast('지웠습니다'); }, 350);
+    });
+  }
+
+  /* ══════════ 급여명세서 ══════════ */
+  function openPayslip(empId, ym) {
+    psEmpId = empId; psMonth = ym;
+    var e = empById(empId);
+    if (!e) return;
+    var adj = adjOf(empId, ym) || {};
+    $('#ps-title').textContent = e.name + ' · ' + fmtMonth(ym) + ' 급여명세서';
+    $('#ps-bonus').value = adj.bonus ? won(adj.bonus) : '';
+    $('#ps-ded').value = adj.extraDeduct ? won(adj.extraDeduct) : '';
+    $('#ps-tax').value = adj.taxManual ? won(adj.taxManual) : '';
+    $('#ps-memo').value = adj.memo || '';
+    $('#ps-preview').innerHTML = payslipHtml(e, ym);
+    $('#modal-payslip').hidden = false;
+  }
+  function payslipHtml(e, ym) {
+    var c = calcPay(e, ym);
+    var co = setting.company || {};
+    var payRows = c.rows.map(function (r) {
+      return '<tr><td class="l">' + esc(r.name) + '</td><td>' + won(r.amt) + '</td></tr>';
+    }).join('');
+    var dedRows = c.dedRows.map(function (r) {
+      return '<tr><td class="l">' + esc(r.name) + '</td><td>' + won(r.amt) + '</td></tr>';
+    }).join('');
+    var blank = '<tr><td class="l">&nbsp;</td><td></td></tr>';
+    var n = Math.max(c.rows.length, c.dedRows.length);
+    var left = c.rows.map(function (r) { return r; }), right = c.dedRows.map(function (r) { return r; });
+    var pair = '';
+    for (var i = 0; i < n; i++) {
+      pair += '<tr><td class="l">' + esc(left[i] ? left[i].name : '') + '</td><td>' + (left[i] ? won(left[i].amt) : '') + '</td>' +
+        '<td class="l">' + esc(right[i] ? right[i].name : '') + '</td><td>' + (right[i] ? won(right[i].amt) : '') + '</td></tr>';
+    }
+    return '<div class="pdoc">' +
+      '<div class="pslip-top"><span><b>' + esc(co.name || '(주)경덕농수산') + '</b></span><span>귀속&nbsp;' + fmtMonth(ym) + '</span></div>' +
+      '<h3 style="font-size:16pt;letter-spacing:4px;margin:6px 0 10px">급 여 명 세 서</h3>' +
+      '<table><tr><th>성명</th><td>' + esc(e.name) + '</td><th>사번</th><td>' + esc(e.no || '-') + '</td><th>부서</th><td>' + esc(e.dept || '-') + '</td></tr>' +
+      '<tr><th>직급</th><td>' + esc(e.rank || '-') + '</td><th>입사일</th><td>' + fmtDate(e.hire) + '</td><th>근무일수</th><td>' + c.agg.workDays + '일</td></tr></table>' +
+      '<table><tr><th colspan="2">지급 내역</th><th colspan="2">공제 내역</th></tr>' + pair +
+      '<tr><th>지급 합계</th><td><b>' + won(c.gross) + '</b></td><th>공제 합계</th><td><b>' + won(c.ded) + '</b></td></tr></table>' +
+      '<div class="net"><span>실수령액</span><span>' + won(c.net) + ' 원</span></div>' +
+      '<div class="mini-note">계산 기준 · 통상시급 ' + won(c.hourly) + '원 (기본급 ÷ ' + (setting.pay.monthHours || 209) + '시간) · ' +
+      '근무 ' + hours(c.agg.workedMin) + 'h, 연장 ' + hours(c.agg.otMin) + 'h, 야간 ' + hours(c.agg.nightMin) + 'h, 휴일 ' + hours(c.agg.holMin) + 'h · ' +
+      '소득세는 간이세액 근사치로 계산한 참고 금액입니다.</div>' +
+      '<div class="sign" style="margin-top:10px;text-align:right">' + fmtDateKo(today()) + '　　' + esc(co.name || '') + ' 대표 ' + esc(co.ceo || '') + '<span class="seal">(직인)</span></div>' +
+      '</div>';
+  }
+  function applyAdj() {
+    if (!psEmpId) return;
+    var e = empById(psEmpId);
+    var old = adjOf(psEmpId, psMonth);
+    var data = {
+      kind: 'adj', id: old ? old.id : K.uid('adj'), empId: psEmpId, month: psMonth,
+      bonus: num($('#ps-bonus').value), extraDeduct: num($('#ps-ded').value),
+      taxManual: num($('#ps-tax').value), memo: $('#ps-memo').value.trim()
+    };
+    if (!data.bonus && !data.extraDeduct && !data.taxManual && !data.memo) {
+      if (old) store.remove(old.id);
+    } else {
+      store.put(data);
+    }
+    setTimeout(function () {
+      $('#ps-preview').innerHTML = payslipHtml(e, psMonth);
+      renderPay(); renderTax();
+      toast('조정을 저장했습니다');
+    }, 300);
+  }
+  function psCopyText() {
+    var e = empById(psEmpId), c = calcPay(e, psMonth);
+    var lines = [
+      '[' + (setting.company.name || '(주)경덕농수산') + '] ' + fmtMonth(psMonth) + ' 급여명세서',
+      e.name + ' (' + (e.dept || '') + ' ' + (e.rank || '') + ')',
+      '지급계: ' + won(c.gross) + '원'
+    ].concat(c.rows.map(function (r) { return '· ' + r.name + ' ' + won(r.amt); }))
+      .concat(['공제계: ' + won(c.ded) + '원'])
+      .concat(c.dedRows.map(function (r) { return '· ' + r.name + ' ' + won(r.amt); }))
+      .concat(['실수령: ' + won(c.net) + '원']);
+    var txt = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { toast('복사했습니다'); }, function () { fallbackCopy(txt); });
+    } else fallbackCopy(txt);
+  }
+  function fallbackCopy(txt) {
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('복사했습니다'); } catch (e) { toast('복사하지 못했습니다', true); }
+    ta.remove();
+  }
+
+  /* ══════════ 증명서 ══════════ */
+  function openCert(kind, empId) {
+    certKind = kind; certEmpId = empId;
+    var e = empById(empId);
+    if (!e) return;
+    $('#cert-title').textContent = (kind === 'work' ? '재직증명서' : '경력증명서') + ' · ' + e.name;
+    $('#cert-date').value = today();
+    $('#cert-use').value = kind === 'work' ? '관공서 제출용' : '경력 확인용';
+    $('#cert-preview').innerHTML = certHtml();
+    $('#modal-cert').hidden = false;
+  }
+  function certHtml() {
+    var e = empById(certEmpId);
+    if (!e) return '';
+    var co = setting.company || {};
+    var date = $('#cert-date').value || today();
+    var use = $('#cert-use').value || '';
+    var isWork = certKind === 'work';
+    var lv = leaveInfo(e);
+    var meta = '<div class="meta">' +
+      '<div><span>성　명</span> <b>' + esc(e.name) + '</b>' + (e.birth ? '　<span>생년월일</span> ' + esc(e.birth) : '') + '</div>' +
+      (e.rrn ? '<div><span>주민번호</span> ' + esc(e.rrn) + '</div>' : '') +
+      '<div><span>부　서</span> ' + esc(e.dept || '-') + '　<span>직　급</span> ' + esc(e.rank || '-') + '</div>' +
+      '<div><span>입사일</span> ' + fmtDateKo(e.hire) + (isWork ? '　<span>재직기간</span> ' + (lv.years ? lv.years + '년' : '1년 미만') : '') + '</div>' +
+      (e.empType ? '<div><span>고용형태</span> ' + esc(e.empType) + '　<span>담당업무</span> ' + esc(e.memo || '-') + '</div>' : '') +
+      '</div>';
+    var body = isWork
+      ? '<div class="body">위 사람은 ' + esc(co.name || '(주)경덕농수산') + '에 재직하고 있음을 증명합니다.</div>'
+      : '<div class="body">위 사람은 ' + fmtDateKo(e.hire) + '부터 ' + fmtDateKo(today()) + '까지<br>' + esc(co.name || '(주)경덕농수산') + '에서 ' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '(으)로 근무하였음을 증명합니다.</div>';
+    return '<div class="pdoc">' +
+      '<div class="ph"><div class="co">' + esc(co.name || '(주)경덕농수산') + '</div>' +
+      (co.bizno ? '<div class="tg">사업자등록번호 ' + esc(co.bizno) + '</div>' : '') + '</div>' +
+      '<h3>' + (isWork ? '재 직 증 명 서' : '경 력 증 명 서') + '</h3>' +
+      (use ? '<div class="meta"><div><span>용　도</span> ' + esc(use) + '</div></div>' : '') +
+      meta + body +
+      '<div class="sign">' + fmtDateKo(date) + '<br><br>' +
+      '<b>' + esc(co.name || '(주)경덕농수산') + ' 대표이사 ' + esc(co.ceo || '') + '</b><span class="seal">(직인)</span></div>' +
+      '<div class="foot">' + [co.addr, co.tel ? 'TEL ' + co.tel : ''].filter(Boolean).join(' · ') + '</div>' +
+      '</div>';
+  }
+  function printHtml(html, landscape) {
+    $('#print-area').innerHTML = html;
+    var st = document.createElement('style');
+    st.id = 'kdw-page-size';
+    st.textContent = '@page{size:A4 ' + (landscape ? 'landscape' : 'portrait') + ';margin:' + (landscape ? '10mm' : '12mm') + '}';
+    document.head.appendChild(st);
+    setTimeout(function () {
+      window.print();
+      setTimeout(function () { $('#print-area').innerHTML = ''; st.remove(); }, 1200);
+    }, 80);
+  }
+
+  /* ══════════ 설정 ══════════ */
+  function openSet() {
+    var co = setting.company || {};
+    $('#s-com').value = co.name || '';
+    $('#s-ceo').value = co.ceo || '';
+    $('#s-biz').value = co.bizno || '';
+    $('#s-tel').value = co.tel || '';
+    $('#s-addr').value = co.addr || '';
+    var p = setting.pay;
+    $('#s-hours').value = p.monthHours;
+    $('#s-meallim').value = won(p.mealLimit);
+    $('#s-taxmode').value = p.taxMode || 'auto';
+    $('#s-taxrate').value = p.taxRate || 0;
+    $('#s-taxrate-wrap').hidden = (p.taxMode !== 'rate');
+    $('#s-np').value = p.rates.np; $('#s-hi').value = p.rates.hi; $('#s-ltc').value = p.rates.ltc;
+    $('#s-eiw').value = p.rates.eiw; $('#s-eie').value = p.rates.eie; $('#s-eis').value = p.rates.eis;
+    $('#set-pw-out').textContent = '';
+    renderTplList(); renderItemList();
+    $('#modal-set').hidden = false;
+  }
+  function renderTplList() {
+    $('#set-tpl-list').innerHTML = setting.templates.map(function (t, i) {
+      var wd = [1, 2, 3, 4, 5, 6, 0].map(function (d) {
+        var on = (t.weekdays || []).indexOf(d) >= 0;
+        return '<label><input type="checkbox" data-tpl="' + esc(t.id) + '" data-wd="' + d + '"' + (on ? ' checked' : '') + '>' + WD[d] + '</label>';
+      }).join('');
+      return '<div class="tpl" data-tplrow="' + esc(t.id) + '">' +
+        '<input class="inp" data-tplf="name" value="' + esc(t.name) + '">' +
+        '<input class="inp" data-tplf="in" type="time" value="' + esc(t.in) + '">' +
+        '<input class="inp" data-tplf="out" type="time" value="' + esc(t.out) + '">' +
+        '<input class="inp" data-tplf="breakMin" type="number" min="0" step="10" value="' + (t.breakMin || 0) + '" title="휴게(분)">' +
+        '<div class="wd">' + wd + '</div>' +
+        '<button class="x" type="button" data-tpldel="' + esc(t.id) + '" aria-label="삭제">✕</button>' +
+        '</div>';
+    }).join('');
+  }
+  function renderItemList() {
+    var rows = setting.items.map(function (it, i) {
+      return '<tr data-itemrow="' + esc(it.id) + '">' +
+        '<td class="ord"><button type="button" data-mv="up" data-id="' + esc(it.id) + '">▲</button><button type="button" data-mv="down" data-id="' + esc(it.id) + '">▼</button></td>' +
+        '<td><select data-itemf="type"><option value="pay"' + (it.type === 'pay' ? ' selected' : '') + '>지급</option><option value="deduct"' + (it.type === 'deduct' ? ' selected' : '') + '>공제</option></select></td>' +
+        '<td><input type="text" data-itemf="name" value="' + esc(it.name) + '"></td>' +
+        '<td><input type="text" data-itemf="code" value="' + esc(it.code) + '"></td>' +
+        '<td>' + (it.type === 'pay' ? '<input type="checkbox" data-itemf="taxable"' + (it.taxable ? ' checked' : '') + '>' : '-') + '</td>' +
+        '<td>' + (it.type === 'pay' && !it.taxable ? '<input type="number" data-itemf="limit" value="' + (it.limit || 0) + '" style="width:96px">' : '-') + '</td>' +
+        '<td><input type="checkbox" data-itemf="use"' + (it.use !== false ? ' checked' : '') + '></td>' +
+        '<td class="expr-cell"><input type="text" data-itemf="expr" value="' + esc(it.expr) + '"></td>' +
+        '<td class="x"><button type="button" data-itemdel="' + esc(it.id) + '">✕</button></td>' +
+        '</tr>';
+    }).join('');
+    $('#set-items').innerHTML = '<thead><tr><th></th><th>구분</th><th>항목명</th><th>코드</th><th>과세</th><th>비과세 한도</th><th>사용</th><th>계산식</th><th></th></tr></thead><tbody>' + rows + '</tbody>';
+  }
+  function applyRatesToExpr() {
+    var r = setting.pay.rates;
+    var map = {
+      np: '{과세급여}*' + (Number(r.np) / 100),
+      hi: '{과세급여}*' + (Number(r.hi) / 100),
+      ltc: '{건강보험}*' + (Number(r.ltc) / 100),
+      eiw: '{과세급여}*' + (Number(r.eiw) / 100)
+    };
+    setting.items.forEach(function (it) {
+      if (it.auto && map[it.auto]) it.expr = map[it.auto];
+    });
+  }
+
+  /* ══════════ 예시 ══════════ */
+  function loadDemo() {
+    var exist = emps().filter(function (e) { return /^emp-demo/.test(e.id); });
+    var body = '예시 직원 3명(박한성·박복심·고경덕)과 ' + fmtMonth(thisMonth()) + ' 근태를 넣습니다.<br>' +
+      '급여액은 <b>예시 숫자</b>이고, 실제 급여 자료가 있으면 <b>전체 지우기</b>로 정리할 수 있습니다.';
+    if (exist.length) body = '이미 예시 직원 ' + exist.length + '명이 있습니다. 빠진 예시만 채웁니다.';
+    confirmAsk('✨ 예시 불러오기', body, '불러오기').then(function (ok) {
+      if (!ok) return;
+      var demos = [
+        { id: 'emp-demo1', no: '0001', name: '박한성', dept: '물류팀', rank: '팀장', hire: '2019-03-04', empType: '정규', workType: 'tpl-basic', basePay: 3200000, mealPay: 200000, dependents: 2, status: '재직' },
+        { id: 'emp-demo2', no: '0002', name: '박복심', dept: '관리팀', rank: '본부장', hire: '2015-01-05', empType: '정규', workType: 'tpl-basic', basePay: 4500000, mealPay: 200000, dependents: 2, status: '재직' },
+        { id: 'emp-demo3', no: '0003', name: '고경덕', dept: '대표이사', rank: '대표', hire: '2010-05-02', empType: '정규', workType: 'tpl-basic', basePay: 6000000, mealPay: 200000, dependents: 3, status: '재직' }
+      ];
+      demos.forEach(function (d) {
+        if (empById(d.id)) return;
+        d.kind = 'emp';
+        store.put(d);
+      });
+      var ym = thisMonth();
+      var days = monthDays(ym);
+      var wdays = [];
+      for (var wd1 = 1; wd1 <= days; wd1++) {
+        var iso1 = dateOf(ym, wd1), w1 = wdOf(iso1);
+        if (w1 >= 1 && w1 <= 5) wdays.push(iso1);
+      }
+      var pick = function (i) { return wdays[Math.min(i, wdays.length - 1)]; };
+      var exceptions = {
+        'emp-demo1': [
+          { date: pick(2), type: 'late', in: '09:12' },
+          { date: pick(7), type: 'normal', in: '08:30', out: '19:30' },
+          { date: pick(12), type: 'absent' }
+        ],
+        'emp-demo2': [
+          { date: pick(5), type: 'annual' },
+          { date: pick(9), type: 'normal', in: '08:30', out: '20:00' }
+        ],
+        'emp-demo3': [
+          { date: pick(10), type: 'half_pm', in: '08:30', out: '13:00' }
+        ]
+      };
+      demos.forEach(function (d) {
+        var exMap = {};
+        (exceptions[d.id] || []).forEach(function (x) { exMap[x.date] = x; });
+        for (var day = 1; day <= days; day++) {
+          var iso = dateOf(ym, day), w = wdOf(iso);
+          if (w < 1 || w > 5) continue;
+          if (recOf(d.id, iso)) continue;
+          var ex = exMap[iso] || { type: 'normal' };
+          store.put({
+            kind: 'att', id: K.uid('att'), empId: d.id, date: iso,
+            type: ex.type || 'normal', in: ex.in || '08:30', out: ex.out || '17:30', note: ''
+          });
+        }
+        /* 지난 토요일 휴일근무 한 건 */
+        if (d.id === 'emp-demo1') {
+          for (var dd = days; dd >= 1; dd--) {
+            var iso2 = dateOf(ym, dd);
+            if (wdOf(iso2) === 6) {
+              if (!recOf(d.id, iso2)) store.put({ kind: 'att', id: K.uid('att'), empId: d.id, date: iso2, type: 'holiday', in: '09:00', out: '13:00', note: '휴일 출고' });
+              break;
+            }
+          }
+        }
+      });
+      setTimeout(function () {
+        renderAll();
+        $('#modal-set').hidden = true;
+        setTab('pay');
+        toast('예시를 불러왔습니다 · 급여 탭에서 계산 결과를 보세요');
+      }, 500);
+    });
+  }
+  function clearDemo() {
+    confirmAsk('예시만 지우기', '예시 직원(박한성·박복심·고경덕)과 그 근태 기록만 지웁니다. 직접 넣은 자료는 그대로 둡니다.', '지우기').then(function (ok) {
+      if (!ok) return;
+      var ids = {};
+      emps().forEach(function (e) { if (/^emp-demo/.test(e.id)) ids[e.id] = 1; });
+      all().forEach(function (i) {
+        if (!i) return;
+        if (ids[i.id] || (i.empId && ids[i.empId])) store.remove(i.id);
+      });
+      setTimeout(function () { renderAll(); toast('예시를 지웠습니다'); }, 400);
+    });
+  }
+  function clearAllData() {
+    confirmAsk('전체 지우기', '직원·근태·급여 조정·설정을 <b>모두</b> 지웁니다.<br>구글 시트의 암호문도 다음 동기화 때 빈 자료로 바뀝니다. 되살릴 수 없습니다.', '모두 지우기').then(function (ok) {
+      if (!ok) return;
+      store.list().forEach(function (i) { store.remove(i.id); });
+      setting = DEF_SET();
+      store.put(setting);
+      setTimeout(function () { renderAll(); $('#modal-set').hidden = true; toast('모두 지웠습니다'); }, 500);
+    });
+  }
+
+  /* ══════════ 내보내기 · 인쇄 ══════════ */
+  function payrollCsv() {
+    var ym = payMonth;
+    var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var rows = [['귀속월', '성명', '사번', '부서', '직급', '근무일수', '기본급', '식대', '연장수당', '야간수당', '휴일수당', '상여', '지급계', '국민연금', '건강보험', '장기요양', '고용보험', '소득세', '지방소득세', '공제계', '실수령']];
+    list.forEach(function (e) {
+      var c = calcPay(e, ym);
+      rows.push([ym, e.name, e.no || '', e.dept || '', e.rank || '', c.agg.workDays,
+        amtOf(c, 'P001'), amtOf(c, 'P002'), amtOf(c, 'P003'), amtOf(c, 'P004'), amtOf(c, 'P005'), amtOf(c, 'P900'), c.gross,
+        amtOf(c, 'D001'), amtOf(c, 'D002'), amtOf(c, 'D003'), amtOf(c, 'D004'),
+        amtOf(c, 'D005'), amtOf(c, 'D006'), c.ded, c.net]);
+    });
+    downloadFile('급여대장_' + ym + '.csv', csvText(rows));
+  }
+  function taxCsv() {
+    var ym = taxMonth, t = taxSummary(ym);
+    var rows = [
+      ['원천세 신고 요약 (참고)', fmtMonth(ym)],
+      ['신고 인원', t.n],
+      ['총 지급액', t.gross], ['비과세액', t.exempt], ['과세표준', t.taxable],
+      ['소득세', t.incomeTax], ['지방소득세', t.localTax],
+      ['국민연금 근로자', t.np], ['국민연금 사업주', t.npE],
+      ['건강보험 근로자', t.hi], ['건강보험 사업주', t.hiE],
+      ['장기요양 근로자', t.ltc], ['장기요양 사업주', t.ltcE],
+      ['고용보험 근로자', t.ei], ['고용보험 사업주', t.eiE + t.eiStab],
+      ['4대보험 근로자 합계', t.workerIns], ['4대보험 사업주 합계', t.employer]
+    ];
+    downloadFile('원천세요약_' + ym + '.csv', csvText(rows));
+  }
+  function taxYearCsv() {
+    var year = String(taxMonth).slice(0, 4);
+    var rows = [['월', '인원', '총지급', '비과세', '과세표준', '소득세', '지방소득세', '4대보험근로자', '4대보험사업주']];
+    var limitYm = thisMonth();
+    for (var m = 1; m <= 12; m++) {
+      var ym2 = year + '-' + pad2(m);
+      if (ym2 > limitYm) { rows.push([m + '월', '', '', '', '', '', '', '', '']); continue; }
+      var t = taxSummary(ym2);
+      rows.push([m + '월', t.n, t.gross, t.exempt, t.taxable, t.incomeTax, t.localTax, t.workerIns, t.employer]);
+    }
+    downloadFile('연간원천세_' + year + '.csv', csvText(rows));
+  }
+  function ledgerHtml(ym) {
+    var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var co = setting.company || {};
+    var tot = { gross: 0, ded: 0, net: 0 };
+    var body = list.map(function (e, i) {
+      var c = calcPay(e, ym);
+      tot.gross += c.gross; tot.ded += c.ded; tot.net += c.net;
+      return '<tr><td>' + (i + 1) + '</td><td>' + esc(e.name) + '</td><td>' + esc(e.dept || '') + '</td><td>' + esc(e.rank || '') + '</td>' +
+        '<td>' + c.agg.workDays + '</td><td>' + won(amtOf(c, 'P001')) + '</td><td>' + won(amtOf(c, 'P002')) + '</td>' +
+        '<td>' + won(amtOf(c, 'P003') + amtOf(c, 'P004') + amtOf(c, 'P005') + amtOf(c, 'P900')) + '</td>' +
+        '<td>' + won(c.gross) + '</td><td>' + won(insuranceTotal(c)) + '</td><td>' + won(amtOf(c, 'D005') + amtOf(c, 'D006')) + '</td>' +
+        '<td>' + won(c.ded) + '</td><td><b>' + won(c.net) + '</b></td></tr>';
+    }).join('');
+    return '<div class="pdoc"><div class="ph"><div class="co">' + esc(co.name || '(주)경덕농수산') + '</div>' +
+      '<div class="tg">' + fmtMonth(ym) + ' 급여대장</div></div>' +
+      '<table class="ledger"><tr><th>No</th><th>성명</th><th>부서</th><th>직급</th><th>근무</th><th>기본급</th><th>식대</th><th>수당</th><th>지급계</th><th>4대보험</th><th>세금</th><th>공제계</th><th>실수령</th></tr>' +
+      body + '<tr><th colspan="8">합계</th><th>' + won(tot.gross) + '</th><th colspan="2"></th><th>' + won(tot.ded) + '</th><th>' + won(tot.net) + '</th></tr></table>' +
+      '<div class="mini-note">근태 기록과 급여 계산식으로 자동 계산한 참고 자료입니다. · 출력일 ' + fmtDateKo(today()) + '</div></div>';
+  }
+  function taxPrintHtml(ym) {
+    var t = taxSummary(ym);
+    var co = setting.company || {};
+    var rows = [
+      ['신고 인원', t.n + '명'], ['총 지급액', won(t.gross) + '원'], ['비과세액', won(t.exempt) + '원'],
+      ['과세표준', won(t.taxable) + '원'], ['소득세', won(t.incomeTax) + '원'], ['지방소득세', won(t.localTax) + '원'],
+      ['국민연금', '근로 ' + won(t.np) + ' / 사업주 ' + won(t.npE)],
+      ['건강보험', '근로 ' + won(t.hi) + ' / 사업주 ' + won(t.hiE)],
+      ['장기요양', '근로 ' + won(t.ltc) + ' / 사업주 ' + won(t.ltcE)],
+      ['고용보험', '근로 ' + won(t.ei) + ' / 사업주 ' + won(t.eiE + t.eiStab)],
+      ['4대보험 합계', '근로 ' + won(t.workerIns) + ' / 사업주 ' + won(t.employer)],
+      ['원천세 합계', won(t.incomeTax + t.localTax) + '원']
+    ];
+    return '<div class="pdoc"><div class="ph"><div class="co">' + esc(co.name || '(주)경덕농수산') + '</div>' +
+      '<div class="tg">' + fmtMonth(ym) + ' 원천세 신고 요약 (참고)</div></div>' +
+      '<table>' + rows.map(function (r) { return '<tr><th style="width:150px">' + esc(r[0]) + '</th><td class="l">' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>' +
+      '<div class="mini-note">실제 신고는 홈택스 원천세 신고 화면에서 확인해 주세요. · 출력일 ' + fmtDateKo(today()) + '</div></div>';
+  }
+  function yearPrintHtml() {
+    var year = String(taxMonth).slice(0, 4);
+    var co = setting.company || {};
+    var body = '';
+    var sum = { gross: 0, taxable: 0, incomeTax: 0, localTax: 0, workerIns: 0, employer: 0 };
+    var limitYm2 = thisMonth();
+    for (var m = 1; m <= 12; m++) {
+      var ym2 = year + '-' + pad2(m);
+      if (ym2 > limitYm2) { body += '<tr><td>' + m + '월</td><td colspan="7" style="color:#777">-</td></tr>'; continue; }
+      var t = taxSummary(ym2);
+      sum.gross += t.gross; sum.taxable += t.taxable; sum.incomeTax += t.incomeTax;
+      sum.localTax += t.localTax; sum.workerIns += t.workerIns; sum.employer += t.employer;
+      body += '<tr><td>' + m + '월</td><td>' + t.n + '</td><td>' + won(t.gross) + '</td><td>' + won(t.taxable) + '</td><td>' + won(t.incomeTax) +
+        '</td><td>' + won(t.localTax) + '</td><td>' + won(t.workerIns) + '</td><td>' + won(t.employer) + '</td></tr>';
+    }
+    body += '<tr><th>합계</th><th></th><th>' + won(sum.gross) + '</th><th>' + won(sum.taxable) + '</th><th>' + won(sum.incomeTax) +
+      '</th><th>' + won(sum.localTax) + '</th><th>' + won(sum.workerIns) + '</th><th>' + won(sum.employer) + '</th></tr>';
+    return '<div class="pdoc"><div class="ph"><div class="co">' + esc(co.name || '(주)경덕농수산') + '</div>' +
+      '<div class="tg">' + year + '년 월별 원천세 요약 (참고)</div></div>' +
+      '<table class="ledger"><tr><th>월</th><th>인원</th><th>총지급</th><th>과세표준</th><th>소득세</th><th>지방세</th><th>4대보험(근로)</th><th>4대보험(사업주)</th></tr>' +
+      body + '</table><div class="mini-note">출력일 ' + fmtDateKo(today()) + '</div></div>';
+  }
+
+  function setAttView(v) {
+    attView = v;
+    $$('#att-view-tabs button').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-v') === v); });
+  }
+
+  /* ══════════ 연결 ══════════ */
+  /* 탭 */
+  $('#tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tab]'); if (!b) return;
+    setTab(b.getAttribute('data-tab'));
+  });
+  $('#att-view-tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-v]'); if (!b) return;
+    var v = b.getAttribute('data-v');
+    if (v === 'cal' && !attEmp) {
+      var first = sortedEmps().filter(function (x) { return x.status !== '퇴직'; })[0];
+      if (first) { attEmp = first.id; $('#att-emp').value = first.id; }
+    }
+    setAttView(v);
+    renderAtt();
+  });
+
+  /* 인사 */
+  $('#btn-emp-new').onclick = function () { openEmp(null); };
+  $('#btn-demo').onclick = loadDemo;
+  $('#btn-leave-help').onclick = function () { var b = $('#leave-help'); b.hidden = !b.hidden; if (!b.hidden) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  $('#emp-q').addEventListener('input', renderHr);
+  $('#emp-status').onchange = renderHr;
+  $('#emp-list').addEventListener('click', function (e) {
+    var it = e.target.closest('[data-emp]'); if (!it) return;
+    openEmp(it.getAttribute('data-emp'));
+  });
+  $('#emp-close').onclick = function () { $('#modal-emp').hidden = true; };
+  $('#emp-save').onclick = saveEmp;
+  $('#emp-del').onclick = deleteEmp;
+  $('#e-leave-adj').addEventListener('change', function () {
+    var e = editId ? empById(editId) : null;
+    if (!e) return;
+    var tmp = Object.assign({}, e, { leaveAdj: num($('#e-leave-adj').value), leaveNote: $('#e-leave-note').value });
+    $('#emp-leave').innerHTML = leaveBox(tmp);
+  });
+  $('#btn-cert-work').onclick = function () { if (editId) openCert('work', editId); };
+  $('#btn-cert-career').onclick = function () { if (editId) openCert('career', editId); };
+
+  /* 근태 */
+  $('#att-month').addEventListener('change', function () { attMonth = this.value || thisMonth(); renderAtt(); });
+  $('#att-emp').addEventListener('change', function () { attEmp = this.value; renderAtt(); });
+  $('#btn-att-fill').onclick = fillMonth;
+  $('#btn-att-clear').onclick = clearMonth;
+  $('#att-table').addEventListener('click', function (e) {
+    var td = e.target.closest('td.day'); if (!td) return;
+    openAtt(td.getAttribute('data-emp'), td.getAttribute('data-date'));
+  });
+  $('#att-cal').addEventListener('click', function (e) {
+    var d = e.target.closest('[data-date]'); if (!d) return;
+    openAtt(d.getAttribute('data-emp'), d.getAttribute('data-date'));
+  });
+  $('#att-close').onclick = function () { $('#modal-att').hidden = true; };
+  $('#att-save').onclick = saveAtt;
+  $('#att-del').onclick = deleteAtt;
+  ['#a-type', '#a-in', '#a-out'].forEach(function (s) { $(s).addEventListener('change', attCalcNote); });
+
+  /* 급여 */
+  $('#pay-month').addEventListener('change', function () { payMonth = this.value || thisMonth(); renderPay(); });
+  $('#pay-q').addEventListener('input', renderPay);
+  $('#btn-pay-calc').onclick = function () { renderPay(); toast('다시 계산했습니다'); };
+  $('#btn-pay-csv').onclick = payrollCsv;
+  $('#btn-pay-print').onclick = function () { printHtml(ledgerHtml(payMonth), true); };
+  $('#pay-table').addEventListener('click', function (e) {
+    var tr = e.target.closest('[data-pay]'); if (!tr) return;
+    openPayslip(tr.getAttribute('data-pay'), payMonth);
+  });
+  $('#pay-cards').addEventListener('click', function (e) {
+    var tr = e.target.closest('[data-pay]'); if (!tr) return;
+    openPayslip(tr.getAttribute('data-pay'), payMonth);
+  });
+  $('#ps-close').onclick = function () { $('#modal-payslip').hidden = true; };
+  $('#ps-apply').onclick = applyAdj;
+  $('#ps-reset').onclick = function () {
+    $('#ps-bonus').value = ''; $('#ps-ded').value = ''; $('#ps-tax').value = ''; $('#ps-memo').value = '';
+    applyAdj();
+  };
+  $('#ps-print').onclick = function () { printHtml($('#ps-preview').innerHTML, false); };
+  $('#ps-copy').onclick = psCopyText;
+
+  /* 세금 */
+  $('#tax-month').addEventListener('change', function () { taxMonth = this.value || thisMonth(); renderTax(); });
+  $('#btn-tax-csv').onclick = taxCsv;
+  $('#btn-tax-year-csv').onclick = taxYearCsv;
+  $('#btn-tax-print').onclick = function () { printHtml(taxPrintHtml(taxMonth), false); };
+  $('#btn-year-print').onclick = function () { printHtml(yearPrintHtml(), true); };
+
+  /* 증명서 */
+  $('#cert-close').onclick = function () { $('#modal-cert').hidden = true; };
+  $('#cert-print').onclick = function () { printHtml($('#cert-preview').innerHTML, false); };
+  ['#cert-use', '#cert-date'].forEach(function (s) { $(s).addEventListener('change', function () { $('#cert-preview').innerHTML = certHtml(); }); });
+
+  /* 설정 */
+  $('#btn-set').onclick = function () { if (setting) openSet(); };
+  $('#set-close').onclick = function () { $('#modal-set').hidden = true; };
+  $('#who-chip').onclick = function () { if (setting) openSet(); };
+  $('#btn-portal').onclick = function (e) { e.preventDefault(); K.goPortal(); };
+  $('#btn-gate-portal').onclick = K.goPortal;
+  $('#btn-gate-retry').onclick = function () { location.reload(); };
+  $('#btn-lock-portal').onclick = function () { K.goPortal(); };
+  $('#btn-new-portal').onclick = function () { K.goPortal(); };
+  $('#sync-chip').onclick = function () {
+    if (!store) return;
+    store.push().then(function (ok) { if (ok) toast('시트에 저장했습니다'); });
+  };
+  ['s-com', 's-ceo', 's-biz', 's-tel', 's-addr'].forEach(function (id) {
+    $('#' + id).addEventListener('change', function () {
+      setting.company = { name: $('#s-com').value.trim(), ceo: $('#s-ceo').value.trim(), bizno: $('#s-biz').value.trim(), tel: $('#s-tel').value.trim(), addr: $('#s-addr').value.trim() };
+      saveSetting();
+    });
+  });
+  $('#s-hours').addEventListener('change', function () { setting.pay.monthHours = Math.max(1, num(this.value) || 209); saveSetting(); renderPay(); });
+  $('#s-meallim').addEventListener('change', function () {
+    setting.pay.mealLimit = num(this.value);
+    var meal = setting.items.filter(function (it) { return it.code === 'P002'; })[0];
+    if (meal) { meal.limit = setting.pay.mealLimit; renderItemList(); }
+    saveSetting(); renderPay(); renderTax();
+  });
+  $('#s-taxmode').addEventListener('change', function () {
+    setting.pay.taxMode = this.value;
+    $('#s-taxrate-wrap').hidden = (this.value !== 'rate');
+    saveSetting(); renderPay(); renderTax();
+  });
+  $('#s-taxrate').addEventListener('change', function () { setting.pay.taxRate = Number(this.value) || 0; saveSetting(); renderPay(); });
+  ['np', 'hi', 'ltc', 'eiw', 'eie', 'eis'].forEach(function (k) {
+    $('#s-' + k).addEventListener('change', function () {
+      setting.pay.rates[k] = Number(this.value) || 0;
+      applyRatesToExpr();
+      saveSetting(); renderItemList(); renderPay(); renderTax();
+    });
+  });
+  $('#btn-tpl-add').onclick = function () {
+    setting.tplSeq = (setting.tplSeq || 10) + 1;
+    setting.templates.push({ id: 'tpl-' + setting.tplSeq, name: '새 근무 ' + setting.tplSeq, in: '08:30', out: '17:30', breakMin: 60, weekdays: [1, 2, 3, 4, 5] });
+    saveSetting(); renderTplList();
+  };
+  $('#set-tpl-list').addEventListener('change', function (e) {
+    var row = e.target.closest('[data-tplrow]'); if (!row) return;
+    var t = setting.templates.filter(function (x) { return x.id === row.getAttribute('data-tplrow'); })[0];
+    if (!t) return;
+    if (e.target.hasAttribute('data-wd')) {
+      var d = Number(e.target.getAttribute('data-wd'));
+      var wd = (t.weekdays || []).slice();
+      if (e.target.checked) { if (wd.indexOf(d) < 0) wd.push(d); }
+      else wd = wd.filter(function (x) { return x !== d; });
+      t.weekdays = wd.sort();
+    } else if (e.target.hasAttribute('data-tplf')) {
+      var f = e.target.getAttribute('data-tplf');
+      t[f] = (f === 'breakMin') ? Math.max(0, num(e.target.value)) : e.target.value;
+    }
+    saveSetting();
+    if (e.target.hasAttribute('data-tplf')) renderTplList();
+  });
+  $('#set-tpl-list').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tpldel]'); if (!b) return;
+    var id = b.getAttribute('data-tpldel');
+    if (setting.templates.length <= 1) { toast('템플릿은 하나 이상 있어야 합니다', true); return; }
+    if (emps().some(function (x) { return x.workType === id; })) { toast('이 근무유형을 쓰는 직원이 있습니다', true); return; }
+    setting.templates = setting.templates.filter(function (t) { return t.id !== id; });
+    saveSetting(); renderTplList();
+  });
+  $('#btn-item-add').onclick = function () {
+    setting.itemSeq = (setting.itemSeq || 10) + 1;
+    setting.items.push({ id: 'item-' + setting.itemSeq, code: 'X' + setting.itemSeq, name: '새 항목', type: 'pay', taxable: true, use: false, expr: '0', auto: '' });
+    saveSetting(); renderItemList();
+  };
+  $('#set-items').addEventListener('change', function (e) {
+    var row = e.target.closest('[data-itemrow]'); if (!row) return;
+    var it = setting.items.filter(function (x) { return x.id === row.getAttribute('data-itemrow'); })[0];
+    if (!it) return;
+    var f = e.target.getAttribute('data-itemf');
+    if (!f) return;
+    if (f === 'use' || f === 'taxable') it[f] = e.target.checked;
+    else if (f === 'limit') it.limit = num(e.target.value);
+    else if (f === 'expr') { it.expr = e.target.value; it.auto = ''; }
+    else it[f] = e.target.value;
+    saveSetting(); renderItemList(); renderPay(); renderTax();
+  });
+  $('#set-items').addEventListener('click', function (e) {
+    var del = e.target.closest('[data-itemdel]');
+    var mv = e.target.closest('[data-mv]');
+    if (del) {
+      var id = del.getAttribute('data-itemdel');
+      setting.items = setting.items.filter(function (it) { return it.id !== id; });
+      saveSetting(); renderItemList(); renderPay();
+      return;
+    }
+    if (mv) {
+      var id2 = mv.getAttribute('data-id');
+      var i = setting.items.map(function (x) { return x.id; }).indexOf(id2);
+      var j = mv.getAttribute('data-mv') === 'up' ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= setting.items.length) return;
+      var tmp = setting.items[i]; setting.items[i] = setting.items[j]; setting.items[j] = tmp;
+      saveSetting(); renderItemList();
+    }
+  });
+  $('#set-sync').onclick = function () {
+    if (!store) return;
+    store.push().then(function (ok) { toast(ok ? '시트에 저장했습니다' : '저장하지 못했습니다', !ok); });
+  };
+  $('#set-pull').onclick = function () {
+    if (!store) return;
+    store.pull(true).then(function () { renderAll(); toast('시트에서 새로 받았습니다'); });
+  };
+  $('#set-pw').onclick = function () {
+    $('#set-pw-out').textContent = store && store.password ? store.password : '이 기기에서는 지금 비밀번호를 알 수 없습니다. 자료를 만든 기기에서 확인해 주세요.';
+  };
+  $('#set-pw-copy').onclick = function () { if (store && store.password) fallbackCopy(store.password); };
+  $('#set-demo').onclick = loadDemo;
+  $('#set-demo-clear').onclick = clearDemo;
+  $('#set-all-clear').onclick = clearAllData;
+
+  /* 잠금 화면 */
+  $('#btn-lock').onclick = function () {
+    var pw = $('#lock-pw').value.trim();
+    if (!pw) { $('#lock-msg').textContent = '자료 비밀번호를 넣어 주세요'; return; }
+    $('#lock-msg').textContent = '확인 중…';
+    store.unlockWith(pw).then(function (r) {
+      if (r.ok) { toast('자료를 열었습니다'); $('#lock-pw').value = ''; openApp(); return; }
+      $('#lock-msg').textContent = r.reason === 'badpw' ? '비밀번호가 맞지 않습니다' :
+        (r.reason === 'nodata' ? '시트에 자료가 없습니다' : ('열지 못했습니다 · ' + (r.error || '')));
+    });
+  };
+  $('#lock-pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#btn-lock').click(); });
+  $('#btn-new').onclick = function () {
+    showGate(null); $('#app').hidden = false;
+    store.initNew().then(function () {
+      $('#new-pw-note').textContent = '만들어진 자료 비밀번호: ' + store.password;
+      afterReady();
+    }).catch(function (e) { toast('시작하지 못했습니다 · ' + K.errText(e), true); });
+  };
+
+  /* 숫자 칸에 콤마 */
+  document.addEventListener('blur', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('money')) {
+      e.target.value = e.target.value.trim() ? won(num(e.target.value)) : '';
+    }
+  }, true);
+
+  /* 다른 화면으로 갔다 오면 시트 확인 */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && store && store.ready() && document.body.contains($('#app')) && !$('#app').hidden) {
+      store.pull(false).then(function (n) { if (n) renderAll(); });
+    }
+  });
+
+  /* 시험·디버그용 (앱 동작에는 쓰지 않음) */
+  window.__hr = {
+    calcPay: function (empId, ym) { var e = empById(empId); return e ? calcPay(e, ym) : null; },
+    leave: function (empId) { var e = empById(empId); return e ? leaveInfo(e) : null; },
+    payslipHtml: payslipHtml, ledgerHtml: ledgerHtml, certHtml: certHtml, taxSummary: taxSummary,
+    state: function () { return { tab: tab, emps: emps().length, atts: atts().length, setting: setting, month: payMonth }; },
+    todayCalc: function (emp, rec) { return dayCalc(emp, rec); }
+  };
+
+  boot();
+})();

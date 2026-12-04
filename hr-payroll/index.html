@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f7b63">
+<meta name="format-detection" content="telephone=no">
+<title>경덕농수산 · 인사·근태·급여</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f7b63'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='30' font-weight='700' text-anchor='middle' fill='white'%3E%EC%9D%B8%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="in">
+    <a class="tb-back tb-home" id="btn-portal" href="https://hanseong1007.github.io/?stay=1" title="경덕 통합포털로 돌아가기" aria-label="경덕 통합포털로 돌아가기">🏠 <span class="hm">통합포털</span></a>
+    <span class="tb-title">인사·근태·급여</span>
+    <span class="tb-sp"></span>
+    <button class="tb-back" id="btn-set" type="button" aria-label="설정" title="설정">⚙</button>
+    <button class="chip sync" id="sync-chip" type="button">☁️ 준비 중</button>
+    <span class="chip user" id="who-chip" hidden>-</span>
+  </div>
+</header>
+
+<!-- ────────── 들어가는 문 ────────── -->
+<section id="gate-nosession" class="gate" hidden>
+  <div class="em">🔐</div>
+  <h1>포털에서 로그인해 주세요</h1>
+  <p>인사·근태·급여는 경덕통합포털 계정으로 열립니다.<br>포털에서 한 번 로그인하면 다시 비밀번호를 묻지 않습니다.</p>
+  <button class="btn" id="btn-gate-portal" type="button">통합포털로 가기</button>
+</section>
+
+<section id="gate-lock" class="gate" hidden>
+  <div class="em">🔒</div>
+  <h1>자료 비밀번호</h1>
+  <p>인사·급여 자료는 암호화되어 있습니다.<br>자료를 만든 사람에게 받은 <b>자료 비밀번호</b>를 넣어 주세요.</p>
+  <input class="inp" id="lock-pw" type="password" autocomplete="off" placeholder="자료 비밀번호">
+  <p class="note" id="lock-msg" style="min-height:18px"></p>
+  <button class="btn" id="btn-lock" type="button">열기</button>
+  <p class="note" id="lock-note" style="max-width:320px"></p>
+  <button class="btn gray" id="btn-lock-portal" type="button" hidden>포털에서 다시 로그인 (비밀번호 없이 열기)</button>
+</section>
+
+<section id="gate-new" class="gate" hidden>
+  <div class="em">🌱</div>
+  <h1>처음 시작합니다</h1>
+  <p>이 기기에서 인사·급여 자료를 새로 만들어 구글 시트에 암호화해 올립니다.<br>자료 비밀번호는 자동으로 만들어집니다.</p>
+  <button class="btn" id="btn-new" type="button">새로 시작</button>
+  <p class="note" id="new-pw-note" style="max-width:340px;word-break:break-all"></p>
+  <button class="btn gray" id="btn-new-portal" type="button" hidden>포털에서 다시 로그인 (추천)</button>
+</section>
+
+<section id="gate-err" class="gate" hidden>
+  <div class="em">⚠️</div>
+  <h1 id="gate-err-t">시트에 연결하지 못했습니다</h1>
+  <p id="gate-err-m">인터넷 연결을 확인한 뒤 다시 열어 주세요.</p>
+  <button class="btn" id="btn-gate-retry" type="button">다시 시도</button>
+</section>
+
+<!-- ────────── 본 화면 ────────── -->
+<main id="app" hidden>
+
+  <nav class="tabs main-tabs" id="tabs" aria-label="업무 구분">
+    <button type="button" data-tab="hr" class="on">👥 인사</button>
+    <button type="button" data-tab="att">🕒 근태</button>
+    <button type="button" data-tab="pay">💰 급여</button>
+    <button type="button" data-tab="tax">🧾 세금</button>
+  </nav>
+
+  <!-- ══════════ 인사 ══════════ -->
+  <section id="view-hr">
+    <div class="stats" id="hr-stats"></div>
+
+    <div class="row" style="margin:12px 0 10px">
+      <button class="btn" id="btn-emp-new" type="button">＋ 직원 추가</button>
+      <button class="btn soft" id="btn-demo" type="button">✨ 예시 불러오기</button>
+      <button class="btn gray" id="btn-leave-help" type="button">연차 계산 안내</button>
+    </div>
+
+    <div class="filters">
+      <input class="inp" id="emp-q" type="search" placeholder="이름·부서·직급 검색" autocomplete="off">
+      <select class="inp" id="emp-status" style="max-width:124px;flex:0 0 auto">
+        <option value="active">재직·휴직</option>
+        <option value="">전체</option>
+        <option value="재직">재직</option>
+        <option value="휴직">휴직</option>
+        <option value="퇴직">퇴직</option>
+      </select>
+    </div>
+
+    <div id="emp-list" class="list"></div>
+    <div class="empty" id="emp-empty" hidden>
+      아직 등록된 직원이 없습니다.<br>
+      <b>＋ 직원 추가</b>로 첫 직원을 넣거나 <b>✨ 예시 불러오기</b>로 먼저 둘러보세요.
+    </div>
+
+    <div class="card tipcard" id="leave-help" hidden>
+      <h2>📅 연차 자동 계산 (근로기준법)</h2>
+      <div class="dl">
+        <dt>1년 미만</dt><dd>입사일부터 1개월 개근할 때마다 1일 (최대 11일)</dd>
+        <dt>1년 이상</dt><dd>15일 + 근속 2년마다 1일 가산 (최대 25일)</dd>
+        <dt>사용</dt><dd>근태에 <b>연차</b> 1일, <b>반차</b> 0.5일로 기록하면 자동으로 차감됩니다.</dd>
+      </div>
+      <p class="note">개근 여부는 앱이 확인할 수 없어 월 1일로 계산합니다. 회사 규정이 다르면 직원 정보의 <b>연차 조정</b>에 ±일수를 넣어 맞춰 주세요.</p>
+    </div>
+  </section>
+
+  <!-- ══════════ 근태 ══════════ -->
+  <section id="view-att" hidden>
+    <div class="card">
+      <div class="grid2">
+        <div class="field" style="margin:0">
+          <label class="lbl" for="att-month">기준 월</label>
+          <input class="inp" id="att-month" type="month">
+        </div>
+        <div class="field" style="margin:0">
+          <label class="lbl" for="att-emp">직원</label>
+          <select class="inp" id="att-emp"></select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <button class="btn soft" id="btn-att-fill" type="button">평일 정상 근무 채우기</button>
+        <button class="btn gray" id="btn-att-clear" type="button">이 달 기록 지우기</button>
+      </div>
+      <p class="note" id="att-note">표에서 칸을 누르면 그 직원·그 날짜의 근태를 고칠 수 있습니다. 토·일요일은 자동 채우기에서 빠집니다(공휴일은 직접 <b>휴일/휴무</b>로 바꿔 주세요). 퇴근이 템플릿보다 늦으면 <b>연장</b>, 휴일 기록은 <b>휴일근무</b>로 자동 잡혀 급여에 반영됩니다.</p>
+    </div>
+
+    <div class="tabs sub" id="att-view-tabs" style="max-width:260px">
+      <button type="button" data-v="table" class="on">표 보기</button>
+      <button type="button" data-v="cal">달력 보기</button>
+    </div>
+
+    <div class="tblwrap" id="att-table-wrap">
+      <table class="grid-table" id="att-table"></table>
+    </div>
+
+    <div class="card" id="att-cal-wrap" hidden>
+      <h2>📅 달력 <span class="mini" id="att-cal-name"></span></h2>
+      <div class="cal-grid" id="att-cal"></div>
+      <p class="note">직원을 고르면 그 직원의 한 달 근태를 달력으로 봅니다. 칸을 누르면 고칠 수 있습니다.</p>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <h2>📊 이 달 집계 <span class="mini" id="att-sum-name"></span></h2>
+      <div id="att-sum"></div>
+    </div>
+  </section>
+
+  <!-- ══════════ 급여 ══════════ -->
+  <section id="view-pay" hidden>
+    <div class="card">
+      <div class="grid2">
+        <div class="field" style="margin:0">
+          <label class="lbl" for="pay-month">급여 월</label>
+          <input class="inp" id="pay-month" type="month">
+        </div>
+        <div class="field" style="margin:0">
+          <label class="lbl" for="pay-q">직원 찾기</label>
+          <input class="inp" id="pay-q" type="search" placeholder="이름" autocomplete="off">
+        </div>
+      </div>
+      <div class="row" style="margin-top:9px">
+        <button class="btn soft" id="btn-pay-csv" type="button">CSV 내보내기</button>
+        <button class="btn gray" id="btn-pay-print" type="button">급여대장 A4 인쇄</button>
+        <button class="btn gray" id="btn-pay-calc" type="button">다시 계산</button>
+      </div>
+      <p class="note">근태 기록과 직원 급여 기준으로 <b>자동 계산</b>됩니다. 계산식·요율은 <b>⚙ 설정</b>에서 바꿀 수 있고, 직원 이름을 누르면 급여명세서가 열립니다.</p>
+    </div>
+
+    <div class="tblwrap" id="pay-table-wrap">
+      <table class="pay-table" id="pay-table"></table>
+    </div>
+    <div class="pay-cards" id="pay-cards"></div>
+
+    <div class="card" style="margin-top:12px">
+      <h2>합계</h2>
+      <div id="pay-total"></div>
+    </div>
+  </section>
+
+  <!-- ══════════ 세금 ══════════ -->
+  <section id="view-tax" hidden>
+    <div class="card">
+      <div class="field">
+        <label class="lbl" for="tax-month">신고 월</label>
+        <input class="inp" id="tax-month" type="month">
+      </div>
+      <div class="row">
+        <button class="btn soft" id="btn-tax-csv" type="button">월 원천세 CSV</button>
+        <button class="btn gray" id="btn-tax-year-csv" type="button">연간 요약 CSV</button>
+        <button class="btn gray" id="btn-tax-print" type="button">A4 인쇄</button>
+      </div>
+      <p class="note">원천세 신고서에 옮겨 적기 좋게 정리한 <b>참고 자료</b>입니다. 실제 신고는 홈택스에서 확인해 주세요.</p>
+    </div>
+
+    <div class="card">
+      <h2>🧾 이 달 원천세 요약</h2>
+      <div id="tax-month-box"></div>
+    </div>
+
+    <div class="card">
+      <h2>📅 연간 요약 <span class="mini" id="tax-year-label"></span></h2>
+      <div class="tblwrap"><table class="pay-table" id="tax-year-table"></table></div>
+      <div class="row" style="margin-top:9px">
+        <button class="btn gray" id="btn-year-print" type="button">연간 요약 A4 인쇄</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ══════════ 직원 정보 ══════════ -->
+<div class="mask" id="modal-emp" hidden>
+  <div class="sheet" style="max-width:820px">
+    <div class="sheet-head">
+      <b id="emp-title">직원 정보</b><span class="sp"></span>
+      <button class="btn sm gray" id="emp-close" type="button">닫기</button>
+    </div>
+    <div class="sheet-body">
+      <div class="sec-title">기본 정보</div>
+      <div class="grid2">
+        <div class="field"><label class="lbl" for="e-name">성명 <span class="req">*</span></label>
+          <input class="inp" id="e-name" type="text" autocomplete="off" placeholder="예: 박한성"></div>
+        <div class="field"><label class="lbl" for="e-no">사번</label>
+          <input class="inp" id="e-no" type="text" autocomplete="off" placeholder="예: 0001"></div>
+        <div class="field"><label class="lbl" for="e-dept">부서</label>
+          <input class="inp" id="e-dept" type="text" list="dept-list" autocomplete="off" placeholder="예: 물류팀"></div>
+        <div class="field"><label class="lbl" for="e-rank">직급</label>
+          <input class="inp" id="e-rank" type="text" list="rank-list" autocomplete="off" placeholder="예: 팀장"></div>
+        <div class="field"><label class="lbl" for="e-hire">입사일</label>
+          <input class="inp" id="e-hire" type="date"></div>
+        <div class="field"><label class="lbl" for="e-status-f">상태</label>
+          <select class="inp" id="e-status-f">
+            <option value="재직">재직</option><option value="휴직">휴직</option><option value="퇴직">퇴직</option>
+          </select></div>
+        <div class="field"><label class="lbl" for="e-emptype">고용형태</label>
+          <select class="inp" id="e-emptype">
+            <option value="정규">정규 (정규직)</option><option value="계약">계약직</option><option value="일용">일용직</option>
+          </select></div>
+        <div class="field"><label class="lbl" for="e-worktype">근무유형</label>
+          <select class="inp" id="e-worktype"></select></div>
+        <div class="field"><label class="lbl" for="e-phone">연락처</label>
+          <input class="inp" id="e-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></div>
+        <div class="field"><label class="lbl" for="e-birth">생년월일 (증명서용)</label>
+          <input class="inp" id="e-birth" type="date"></div>
+      </div>
+
+      <div class="sec-title">급여 기준 (월)</div>
+      <div class="grid2">
+        <div class="field"><label class="lbl" for="e-base">기본급</label>
+          <input class="inp money" id="e-base" type="text" inputmode="numeric" placeholder="예: 3200000"></div>
+        <div class="field"><label class="lbl" for="e-meal">식대 (비과세)</label>
+          <input class="inp money" id="e-meal" type="text" inputmode="numeric" placeholder="예: 200000"></div>
+        <div class="field"><label class="lbl" for="e-dep">부양가족 수 (본인 포함)</label>
+          <input class="inp" id="e-dep" type="number" min="1" max="10" step="1" value="1"></div>
+        <div class="field"><label class="lbl" for="e-rrn">주민등록번호 (선택)</label>
+          <input class="inp" id="e-rrn" type="text" inputmode="numeric" autocomplete="off" placeholder="증명서에 넣을 때만"></div>
+      </div>
+
+      <div class="field" style="margin-top:2px"><label class="lbl" for="e-memo">메모</label>
+        <textarea class="inp" id="e-memo" placeholder="특이사항·자격증·차량번호 등"></textarea></div>
+
+      <div class="card softcard" id="emp-leave-box" style="margin:12px 0">
+        <h2>📅 연차</h2>
+        <div id="emp-leave"></div>
+        <div class="grid2" style="margin-top:9px">
+          <div class="field" style="margin:0"><label class="lbl" for="e-leave-adj">연차 조정 (±일)</label>
+            <input class="inp" id="e-leave-adj" type="number" step="0.5" placeholder="예: -1 또는 2"></div>
+          <div class="field" style="margin:0"><label class="lbl" for="e-leave-note">조정 사유</label>
+            <input class="inp" id="e-leave-note" type="text" placeholder="예: 이월 2일"></div>
+        </div>
+      </div>
+
+      <div class="sec-title">인사 히스토리 <span class="mini">부서·직급·급여가 바뀌면 자동으로 남습니다</span></div>
+      <div id="emp-hist" class="hist"></div>
+
+      <div class="sec-title">증명서</div>
+      <div class="row">
+        <button class="btn soft" id="btn-cert-work" type="button">재직증명서</button>
+        <button class="btn soft" id="btn-cert-career" type="button">경력증명서</button>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn gray" id="emp-del" type="button">삭제</button>
+      <button class="btn" id="emp-save" type="button">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 근태 기록 ══════════ -->
+<div class="mask" id="modal-att" hidden>
+  <div class="sheet" style="max-width:520px">
+    <div class="sheet-head"><b id="att-title">근태 기록</b><span class="sp"></span>
+      <button class="btn sm gray" id="att-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+      <div class="field"><label class="lbl" for="a-type">구분</label>
+        <select class="inp" id="a-type">
+          <option value="normal">정상 근무</option>
+          <option value="annual">연차 (1일)</option>
+          <option value="half_am">반차 (오전)</option>
+          <option value="half_pm">반차 (오후)</option>
+          <option value="late">지각</option>
+          <option value="early">조퇴</option>
+          <option value="out">외근·출장</option>
+          <option value="holiday">휴일 근무</option>
+          <option value="absent">결근</option>
+          <option value="sick">병가·휴직</option>
+        </select></div>
+      <div class="grid2">
+        <div class="field"><label class="lbl" for="a-in">출근</label>
+          <input class="inp" id="a-in" type="time"></div>
+        <div class="field"><label class="lbl" for="a-out">퇴근</label>
+          <input class="inp" id="a-out" type="time"></div>
+      </div>
+      <div class="field"><label class="lbl" for="a-note">비고</label>
+        <input class="inp" id="a-note" type="text" placeholder="예: 거래처 방문"></div>
+      <p class="note" id="a-calc"></p>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn danger" id="att-del" type="button">삭제</button>
+      <button class="btn" id="att-save" type="button">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 급여명세서 ══════════ -->
+<div class="mask" id="modal-payslip" hidden>
+  <div class="sheet" style="max-width:720px">
+    <div class="sheet-head"><b id="ps-title">급여명세서</b><span class="sp"></span>
+      <button class="btn sm gray" id="ps-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+      <div id="ps-preview" class="paper-preview"></div>
+      <div class="card softcard" style="margin-top:10px">
+        <h2>급여 조정 (이 달만)</h2>
+        <div class="grid3">
+          <div class="field" style="margin:0"><label class="lbl" for="ps-bonus">상여·수당 추가</label>
+            <input class="inp money" id="ps-bonus" type="text" inputmode="numeric" placeholder="0"></div>
+          <div class="field" style="margin:0"><label class="lbl" for="ps-ded">공제 추가</label>
+            <input class="inp money" id="ps-ded" type="text" inputmode="numeric" placeholder="0"></div>
+          <div class="field" style="margin:0"><label class="lbl" for="ps-tax">소득세 수기</label>
+            <input class="inp money" id="ps-tax" type="text" inputmode="numeric" placeholder="비우면 자동"></div>
+        </div>
+        <div class="field" style="margin-top:8px"><label class="lbl" for="ps-memo">메모</label>
+          <input class="inp" id="ps-memo" type="text" placeholder="예: 12월 상여 포함"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn soft" id="ps-apply" type="button">조정 저장</button>
+          <button class="btn gray" id="ps-reset" type="button">조정 지우기</button>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn gray" id="ps-copy" type="button">카톡용 글 복사</button>
+      <button class="btn" id="ps-print" type="button">A4 인쇄 / PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 증명서 ══════════ -->
+<div class="mask" id="modal-cert" hidden>
+  <div class="sheet" style="max-width:760px">
+    <div class="sheet-head"><b id="cert-title">증명서</b><span class="sp"></span>
+      <button class="btn sm gray" id="cert-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+      <div class="grid2">
+        <div class="field"><label class="lbl" for="cert-use">용도</label>
+          <input class="inp" id="cert-use" type="text" placeholder="예: 관공서 제출용"></div>
+        <div class="field"><label class="lbl" for="cert-date">발급일</label>
+          <input class="inp" id="cert-date" type="date"></div>
+      </div>
+      <div id="cert-preview" class="paper-preview"></div>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn" id="cert-print" type="button">A4 인쇄 / PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 설정 ══════════ -->
+<div class="mask" id="modal-set" hidden>
+  <div class="sheet" style="max-width:820px">
+    <div class="sheet-head"><b>설정</b><span class="sp"></span>
+      <button class="btn sm gray" id="set-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+
+      <div class="card softcard" style="margin:0 0 10px">
+        <h2>🏢 회사 정보 <span class="mini">증명서·급여명세서에 나옵니다</span></h2>
+        <div class="grid2">
+          <div class="field"><label class="lbl" for="s-com">회사명</label><input class="inp" id="s-com" type="text"></div>
+          <div class="field"><label class="lbl" for="s-ceo">대표</label><input class="inp" id="s-ceo" type="text"></div>
+          <div class="field"><label class="lbl" for="s-biz">사업자등록번호</label><input class="inp" id="s-biz" type="text" inputmode="numeric"></div>
+          <div class="field"><label class="lbl" for="s-tel">전화</label><input class="inp" id="s-tel" type="tel"></div>
+        </div>
+        <div class="field"><label class="lbl" for="s-addr">주소</label><input class="inp" id="s-addr" type="text"></div>
+      </div>
+
+      <div class="card softcard" style="margin:0 0 10px">
+        <h2>⏰ 근무 템플릿</h2>
+        <p class="sub">직원 정보의 <b>근무유형</b>에서 고릅니다. 근무일은 자동 채우기에 쓰입니다.</p>
+        <div id="set-tpl-list"></div>
+        <div class="row" style="margin-top:8px"><button class="btn soft sm" id="btn-tpl-add" type="button">＋ 템플릿 추가</button></div>
+      </div>
+
+      <div class="card softcard" style="margin:0 0 10px">
+        <h2>💰 급여 계산 기준</h2>
+        <div class="grid3">
+          <div class="field"><label class="lbl" for="s-hours">월 소정근로시간</label><input class="inp" id="s-hours" type="number" min="1" step="1"></div>
+          <div class="field"><label class="lbl" for="s-meallim">식대 비과세 한도(월)</label><input class="inp money" id="s-meallim" type="text" inputmode="numeric"></div>
+          <div class="field"><label class="lbl" for="s-taxmode">소득세</label>
+            <select class="inp" id="s-taxmode">
+              <option value="auto">자동 (간이세액 근사)</option>
+              <option value="rate">요율로 계산</option>
+            </select></div>
+        </div>
+        <div class="field" id="s-taxrate-wrap" hidden><label class="lbl" for="s-taxrate">소득세 요율(%)</label>
+          <input class="inp" id="s-taxrate" type="number" step="0.01" min="0"></div>
+        <div class="grid3" style="margin-top:8px">
+          <div class="field"><label class="lbl" for="s-np">국민연금(%)</label><input class="inp" id="s-np" type="number" step="0.001"></div>
+          <div class="field"><label class="lbl" for="s-hi">건강보험(%)</label><input class="inp" id="s-hi" type="number" step="0.001"></div>
+          <div class="field"><label class="lbl" for="s-ltc">장기요양(건강보험의 %)</label><input class="inp" id="s-ltc" type="number" step="0.01"></div>
+          <div class="field"><label class="lbl" for="s-eiw">고용보험 근로자(%)</label><input class="inp" id="s-eiw" type="number" step="0.001"></div>
+          <div class="field"><label class="lbl" for="s-eie">고용보험 사업주(%)</label><input class="inp" id="s-eie" type="number" step="0.001"></div>
+          <div class="field"><label class="lbl" for="s-eis">고용안정·직능 사업주(%)</label><input class="inp" id="s-eis" type="number" step="0.001"></div>
+        </div>
+        <p class="note">요율을 바꾸면 <b>자동 계산식</b> 항목(국민연금·건강보험·장기요양·고용보험)의 식이 함께 바뀝니다.</p>
+      </div>
+
+      <div class="card softcard" style="margin:0 0 10px">
+        <h2>🧮 지급·공제 항목과 계산식</h2>
+        <p class="sub">계산식에는 <b>{기본급} {식대} {통상시급} {근무일수} {연장시간} {야간시간} {휴일시간} {결근일수} {지각분} {조퇴분} {과세급여} {소득세} {건강보험} {자동소득세}</b> 같은 값을 쓸 수 있습니다. (＋ － × ÷ 는 + - * /)</p>
+        <div class="tblwrap">
+          <table class="mini-table" id="set-items"></table>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn soft sm" id="btn-item-add" type="button">＋ 항목 추가</button></div>
+      </div>
+
+      <div class="card softcard" style="margin:0 0 10px">
+        <h2>☁️ 암호화 동기화</h2>
+        <p class="sub">인사·근태·급여 자료는 이 기기에서 AES-256-GCM으로 잠가 보관하고, 구글 시트에는 암호문만 올립니다.</p>
+        <div class="row">
+          <button class="btn soft" id="set-sync" type="button">지금 동기화</button>
+          <button class="btn gray" id="set-pull" type="button">시트에서 새로 받기</button>
+        </div>
+        <p class="note" id="set-sync-note"></p>
+      </div>
+
+      <div class="card softcard" style="margin:0 0 10px">
+        <h2>🔑 자료 비밀번호</h2>
+        <p class="sub">다른 기기·직원이 처음 열 때 한 번 필요합니다. 포털에 한 번 로그인한 기기는 묻지 않습니다.</p>
+        <div class="row">
+          <button class="btn soft" id="set-pw" type="button">비밀번호 보기</button>
+          <button class="btn gray" id="set-pw-copy" type="button">복사</button>
+        </div>
+        <p class="note" id="set-pw-out" style="word-break:break-all"></p>
+      </div>
+
+      <div class="card softcard" style="margin:0">
+        <h2>🧪 예시·초기화</h2>
+        <p class="sub">예시는 (주)경덕농수산 직원 3명과 이번 달 근태를 넣어 계산을 바로 확인할 수 있게 합니다.</p>
+        <div class="row">
+          <button class="btn soft" id="set-demo" type="button">✨ 예시 불러오기</button>
+          <button class="btn gray" id="set-demo-clear" type="button">예시만 지우기</button>
+          <button class="btn danger" id="set-all-clear" type="button">전체 지우기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 확인 창 -->
+<div class="mask center" id="modal-ask" hidden>
+  <div class="sheet" style="max-width:420px;border-radius:16px">
+    <div class="sheet-head"><b id="ask-title">확인</b><span class="sp"></span></div>
+    <div class="sheet-body"><p id="ask-body" style="margin:0;font-size:13.5px;line-height:1.6;color:var(--ink2)"></p></div>
+    <div class="sheet-foot">
+      <button class="btn gray" id="ask-no" type="button">취소</button>
+      <button class="btn" id="ask-yes" type="button">확인</button>
+    </div>
+  </div>
+</div>
+
+<datalist id="dept-list"></datalist>
+<datalist id="rank-list"></datalist>
+
+<div id="print-area"></div>
+<div id="toast" class="toast"></div>
+
+<script src="/sec.js"></script>
+<script src="kdrm.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
