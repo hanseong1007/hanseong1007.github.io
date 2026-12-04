@@ -14,7 +14,7 @@
   var esc = CD.esc, won = CD.won, n = CD.num;
 
   var API_HOST = 'https://kdw-portal.pages.dev';
-  var MAX_OFFER_FETCH = 10;      /* 첫 화면에서 판매처까지 미리 받아 볼 상품 수 */
+  var MAX_OFFER_FETCH = 16;      /* 첫 화면에 보이는 상품은 모두 판매처 가격까지 미리 받아 둔다 */
 
   var S = {
     q: '',
@@ -26,7 +26,8 @@
     page: 0,
     hasMore: false,
     open: {},              /* 판매처 펼친 상품 */
-    seq: 0
+    seq: 0,
+    pending: 0             /* 판매처 가격을 기다리는 상품 수 */
   };
 
   function apiBase() {
@@ -123,7 +124,7 @@
     var gain = best ? cardGain(item, best) : 0;
     var priceLine;
     if (best) {
-      priceLine = '<div class="sr-amount"><b>' + CD.fmtNum(best.pay) + '</b><span>원</span></div>' +
+      priceLine = '<div class="sr-amount"><b>' + CD.fmtNum(best.pay) + '</b><span>원</span><i class="sr-cap">실결제</i></div>' +
         '<div class="sr-mall">' + esc(best.store) + '</div>';
     } else {
       priceLine = '<div class="sr-amount"><b>' + CD.fmtNum(n(item.price)) + '</b><span>원</span></div>' +
@@ -245,7 +246,8 @@
       '<span class="sr-sort">' +
       '<button type="button" data-act="srch-sort" data-id="pay" class="' + (S.sort === 'pay' ? 'on' : '') + '">실결제순</button>' +
       '<button type="button" data-act="srch-sort" data-id="price" class="' + (S.sort === 'price' ? 'on' : '') + '">판매가순</button>' +
-      '</span></div>';
+      '</span>' +
+      '<button class="sr-x" type="button" data-act="srch-clear" title="검색 결과 접기">✕</button></div>';
     h += list.map(function (it, i) { return cardHTML(it, i); }).join('');
     if (S.loading) h += skeletonHTML(2);
     if (S.hasMore && !S.loading) {
@@ -296,6 +298,19 @@
     paintItem(item);
   }
 
+  /* 앞쪽 상품의 판매처 가격을 받고, 다 받으면 그때 실결제 최저가순으로 한 번 정렬 */
+  function fetchBatch(items) {
+    var todo = items.filter(function (it) { return it.src === 'enuri' && !it.offers; }).slice(0, MAX_OFFER_FETCH);
+    if (!todo.length) return;
+    S.pending = todo.length;
+    todo.forEach(function (it) {
+      loadOffers(it).then(function () {
+        S.pending -= 1;
+        if (S.pending <= 0 && S.sort === 'pay') render();
+      });
+    });
+  }
+
   async function run(q, more) {
     q = String(q || '').trim();
     if (!q) { CD.UI.toast('상품 이름을 적어 주세요'); return; }
@@ -333,8 +348,7 @@
       render();
 
       /* 보이는 앞쪽 상품은 판매처 가격까지 미리 받아 카드 할인을 계산한다 */
-      var targets = S.items.filter(function (it) { return it.src === 'enuri' && !it.offers; }).slice(0, MAX_OFFER_FETCH);
-      targets.forEach(function (it) { loadOffers(it); });
+      fetchBatch(S.items);
     } catch (e) {
       if (myseq !== S.seq) return;
       S.loading = false;

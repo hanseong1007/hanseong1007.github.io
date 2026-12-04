@@ -160,12 +160,15 @@ export async function onRequestGet(context) {
   }
 
   if (!out.items.length) {
-    return json({
-      ok: false,
-      q,
-      error: out.warnings.length ? '검색 서버가 잠시 응답하지 않았어요' : '검색 결과가 없어요',
-      warnings: out.warnings
-    }, 502, 0);
+    if (out.warnings.length) {
+      return json({
+        ok: false,
+        q,
+        error: '검색 서버가 잠시 응답하지 않았어요',
+        warnings: out.warnings
+      }, 502, 0);
+    }
+    return json({ ok: true, q, sources: [], items: [], total: 0, warnings: [] }, 200, 120);
   }
 
   return json(out, 200, 300);

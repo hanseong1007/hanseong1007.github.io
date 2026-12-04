@@ -348,3 +348,5 @@ main{padding:12px 14px 8px}
   .sr-name{font-size:12.8px}
   .sr-offer .m{width:62px}
 }
+.sr-cap{font-style:normal; font-size:10px; font-weight:700; color:var(--faint); background:#eef2f8; border-radius:5px; padding:1px 5px; margin-left:2px; align-self:center}
+.sr-head-bar .sr-x{width:26px; height:26px; border-radius:8px; background:#eef2f8; color:var(--sub); font-size:12px; font-weight:700; display:grid; place-items:center}
