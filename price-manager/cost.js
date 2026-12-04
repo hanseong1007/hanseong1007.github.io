@@ -283,7 +283,7 @@
       else unitSel = '<select data-u="' + i + '"><option value="g"' + (l.u !== 'kg' ? ' selected' : '') + '>g</option>' +
         '<option value="kg"' + (l.u === 'kg' ? ' selected' : '') + '>kg</option></select>';
       return '<div class="rline' + (m ? '' : ' miss') + '" data-i="' + i + '">' +
-        '<div class="rl-top"><b>' + (m ? esc(m.nm) : '자재를 골라 주세요') + '</b>' +
+        '<div class="rl-top"><b>' + (m ? esc(m.nm) : (l.matId ? '지워진 자재 · 다시 골라 주세요' : '자재를 골라 주세요')) + '</b>' +
         (m ? '<span class="tag gray">' + esc(m.kind || '원물') + '</span>' : '') +
         '<button class="rm" type="button" data-rm="' + i + '" aria-label="빼기">✕</button></div>' +
         '<div class="rl-in"><input data-v="' + i + '" type="text" inputmode="decimal" value="' + (l.v == null ? '' : l.v) + '">' +
