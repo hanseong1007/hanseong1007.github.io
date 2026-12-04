@@ -10,7 +10,7 @@
 <meta name="description" content="내 카드·멤버십 할인까지 계산한 상품별 실결제 최저가 비교 — 개인용 암호화 앱">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231d3f8f'/%3E%3Crect x='11' y='19' width='42' height='27' rx='5' fill='white'/%3E%3Crect x='11' y='25' width='42' height='6' fill='%23f2a20c'/%3E%3Crect x='39' y='37' width='9' height='5' rx='2.5' fill='%231d3f8f'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 </head>
 <body>
 
@@ -48,8 +48,26 @@
   </header>
 
   <main>
-    <!-- 홈 -->
+    <!-- 홈 = 상품 검색 -->
     <section class="view" id="v-home">
+      <div class="searchbox">
+        <div class="sb-row">
+          <input id="qInput" type="search" inputmode="search" enterkeyhint="search" autocomplete="off"
+                 placeholder="상품 이름만 적어 보세요" aria-label="상품 검색">
+          <button class="btn primary sb-btn" type="button" id="btnSearch">검색</button>
+        </div>
+        <div class="chips" id="qChips">
+          <button type="button" data-q="신라면">신라면</button>
+          <button type="button" data-q="위닉스 제습기">제습기</button>
+          <button type="button" data-q="에어팟 프로">에어팟</button>
+          <button type="button" data-q="삼성 노트북">노트북</button>
+          <button type="button" data-q="무선청소기">무선청소기</button>
+        </div>
+        <div class="card-line tiny" id="cardLine"></div>
+      </div>
+      <div id="searchResults"></div>
+
+      <div id="homePanel">
       <div id="homeWelcome"></div>
       <div class="hero">
         <div class="label">지금까지 아낀 돈</div>
@@ -62,6 +80,7 @@
       <div id="homeGoals"></div>
       <div id="homeProducts"></div>
       <div id="homeBuys"></div>
+      </div>
     </section>
 
     <!-- 상품 -->
@@ -124,8 +143,8 @@
   </main>
 
   <nav class="tabs" id="tabs">
-    <button type="button" data-go="home" class="on"><span class="ti">🏠</span>홈</button>
-    <button type="button" data-go="products"><span class="ti">🛒</span>상품</button>
+    <button type="button" data-go="home" class="on"><span class="ti">🔍</span>검색</button>
+    <button type="button" data-go="products"><span class="ti">🛒</span>비교함</button>
     <button type="button" data-go="cards"><span class="ti">💳</span>카드</button>
     <button type="button" data-go="calc"><span class="ti">⚡</span>계산기</button>
     <button type="button" data-go="set"><span class="ti">⚙️</span>설정</button>
@@ -135,11 +154,12 @@
 <div id="modalRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=3" defer></script>
-<script src="js/data.js?v=3" defer></script>
-<script src="js/import.js?v=3" defer></script>
-<script src="js/sync.js?v=3" defer></script>
-<script src="js/ui.js?v=3" defer></script>
-<script src="js/app.js?v=3" defer></script>
+<script src="js/core.js?v=4" defer></script>
+<script src="js/data.js?v=4" defer></script>
+<script src="js/import.js?v=4" defer></script>
+<script src="js/sync.js?v=4" defer></script>
+<script src="js/ui.js?v=4" defer></script>
+<script src="js/search.js?v=4" defer></script>
+<script src="js/app.js?v=4" defer></script>
 </body>
 </html>

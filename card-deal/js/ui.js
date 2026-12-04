@@ -26,6 +26,7 @@
       this.view = VIEWS.indexOf(ui.view) >= 0 ? ui.view : 'home';
       if (!this.calcRows.length) this.calcRows = [newCalcRow('A'), newCalcRow('B')];
       this.bind();
+      try { if (global.CD.Search && CD.Search.init) CD.Search.init(); } catch (e) { console.warn('search', e); }
       this.go(this.view, true);
       this.renderAll();
     },
@@ -105,6 +106,7 @@
       this.renderCards();
       this.renderCalc();
       this.renderSettings();
+      try { if (CD.Search) { CD.Search.setCardLine(); CD.Search.render(); } } catch (e) {}
       if (this.detailPid && document.querySelector('#modalRoot .backdrop')) this.refreshDetail();
     },
 
@@ -163,22 +165,22 @@
       setHTML('hProducts', st.products + '개');
 
       var empty = !s.cards.length && !s.products.length;
-      var hero = document.querySelector('#v-home > .hero');
+      var hero = document.querySelector('#v-home > #homePanel > .hero');
       if (hero) hero.hidden = empty;
       if (empty) {
         setHTML('homeWelcome',
           '<div class="card" style="border:1px solid #cdd9f6">' +
-          '<div class="card-head"><h2>👋 처음 오셨네요</h2></div>' +
-          '<p class="muted" style="font-size:13px;line-height:1.75">같은 상품이라도 <b>어느 몰에서 어떤 카드로 사느냐</b>에 따라 실제 결제금액이 달라요. ' +
-          '카드·멤버십 한도까지 계산해 가장 싼 조합을 찾아 드립니다.</p>' +
+          '<div class="card-head"><h2>👋 이렇게 쓰면 돼요</h2></div>' +
+          '<p class="muted" style="font-size:13px;line-height:1.75">위 검색창에 <b>상품 이름만</b> 적으면 인터넷에서 실제로 파는 곳을 찾아와요. ' +
+          '어느 몰에서 <b>내 카드</b>로 사야 실제 결제금액이 가장 낮은지 계산해 줄게요.</p>' +
           '<ol class="steps" style="margin-top:10px">' +
-          '<li><b>내 카드</b>를 넣어요 — 할인율·월 한도·전월실적</li>' +
-          '<li><b>상품</b>마다 판매처 몇 곳의 가격을 적어요</li>' +
-          '<li>가장 싼 <b>몰 + 카드 조합</b>으로 사고, 아낀 돈을 모아 봐요</li>' +
+          '<li>검색창에 <b>삼성 노트북</b>처럼 적기</li>' +
+          '<li><b>내 카드</b>를 넣으면 할인·한도까지 계산해 <b>실결제 최저가</b>로 줄을 세워요</li>' +
+          '<li>마음에 드는 건 <b>바로가기 ↗</b>로 사고, <b>비교함</b>에 담아 두고 봐요</li>' +
           '</ol>' +
           '<button class="btn gold big" type="button" data-act="sample" style="margin-top:12px">✨ 예시로 먼저 해 보기</button>' +
           '<button class="btn primary big" type="button" data-act="add-card" style="margin-top:8px">💳 내 카드 넣기</button>' +
-          '<p class="tiny" style="margin-top:10px">예시는 카드 3장(신한·삼성·국민)과 상품 2개예요. 언제든 지울 수 있습니다.</p>' +
+          '<p class="tiny" style="margin-top:10px">예시는 카드 3장(신한·삼성·국민)이에요. 언제든 지울 수 있습니다.</p>' +
           '</div>');
       } else {
         setHTML('homeWelcome', '');
@@ -335,6 +337,7 @@
       var inf = CD.Sync.info();
       var lockOn = !!CD.Store.lockRec;
       var key = I.getKey();
+      var nv = { id: String((s.settings && s.settings.naverId) || ''), sec: String((s.settings && s.settings.naverSecret) || '') };
       var st = D.stats(s);
       var html = '';
 
@@ -377,6 +380,17 @@
         '<button class="btn sm" type="button" data-act="ai-test">연결 확인</button>' +
         (key ? '<button class="btn sm danger" type="button" data-act="ai-clear">키 지우기</button>' : '') +
         '</div></form></div>';
+
+      html += '<div class="card"><div class="card-head"><h2>🔎 실시간 검색</h2><span class="badge ' + (nv ? 'save' : '') + '">' + (nv ? '네이버 연결됨' : '기본 검색') + '</span></div>' +
+        '<p class="tiny" style="margin-bottom:10px">키 없이도 <b>에누리</b>에서 11번가·G마켓·옥션·롯데ON 등 실제 판매 가격을 찾아옵니다. ' +
+        '<b>네이버 검색 API</b> 키(무료, 하루 2만5천건)를 넣으면 <b>쿠팡·스마트스토어</b>까지 함께 찾고, 내 카드 할인까지 계산해요.</p>' +
+        '<form data-form="naverkey" autocomplete="off">' +
+        '<div class="two"><label class="field"><span>네이버 Client ID</span><input name="nid" value="' + esc(nv.id) + '" placeholder="선택 · developers.naver.com" autocomplete="off"></label>' +
+        '<label class="field"><span>Client Secret</span><input name="nsec" type="password" value="' + esc(nv.sec) + '" placeholder="선택" autocomplete="off"></label></div>' +
+        '<div class="row"><button class="btn sm primary" type="submit">키 저장</button>' +
+        (nv.id ? '<button class="btn sm danger" type="button" data-act="naver-clear">키 지우기</button>' : '') +
+        '</div></form>' +
+        '<p class="tiny" style="margin-top:8px">검색어는 어느 사이트에도 저장되지 않고, 네이버 키는 이 기기 안에 암호문으로만 넣혀 있어요.</p></div>';
 
       html += '<div class="card"><div class="card-head"><h2>💾 자료</h2></div>' +
         '<div class="set-item"><div class="si">📦</div><div class="st"><b>암호화 백업</b><span>암호를 걸어 파일로 내려받고, 다른 기기에서 되살려요</span></div></div>' +
@@ -439,12 +453,22 @@
         case 'gs-download': this.downloadGs(); break;
         case 'ai-test': this.testAI(); break;
         case 'ai-clear': this.clearAI(); break;
+        case 'naver-clear':
+          s.settings = s.settings || {};
+          s.settings.naverId = '';
+          s.settings.naverSecret = '';
+          CD.Store.saveNow();
+          this.renderSettings();
+          this.toast('네이버 검색 키를 지웠어요');
+          break;
         case 'backup': this.openBackup(); break;
         case 'calc-add': this.addCalcRow(); break;
         case 'calc-del': this.calcRows.splice(Number(id), 1); this.renderCalc(); break;
         case 'calc-reset': this.calcRows = [newCalcRow('A'), newCalcRow('B')]; this.renderCalc(); break;
         case 'calc-save': this.calcToProduct(); break;
-        default: break;
+        default:
+          if (act.indexOf('srch-') === 0 && CD.Search) { CD.Search.onAct(act, id, btn, ev); }
+          break;
       }
     },
 
@@ -1143,6 +1167,19 @@
           I.setKey(k, '');
           this.renderSettings();
           this.toast('키를 저장했어요 — 연결 확인을 눌러 보세요');
+          return;
+        }
+        if (kind === 'naverkey') {
+          var nid = f.elements.nid.value.trim();
+          var nsec = f.elements.nsec.value.trim();
+          s.settings = s.settings || {};
+          s.settings.naverId = nid;
+          s.settings.naverSecret = nsec;
+          CD.Store.saveNow();
+          this.closeSheet();
+          this.renderSettings();
+          if (CD.Search) CD.Search.setCardLine();
+          this.toast(nid && nsec ? '네이버 검색 키를 저장했어요 — 쿠팡·네이버도 함께 찾아요' : '네이버 검색 키를 지웠어요');
           return;
         }
         if (kind === 'backup') {
