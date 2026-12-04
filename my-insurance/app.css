@@ -261,6 +261,7 @@ main{max-width:1180px;margin:0 auto;padding:14px 14px 20px}
 /* ---------- 데스크톱 ---------- */
 @media (min-width:760px){
   body{font-size:15.5px}
+  .top{padding-left:24px;padding-right:24px}
   main{padding:20px 24px 32px}
   .pgrid{grid-template-columns:repeat(3,1fr);gap:10px}
   .hero{padding:24px 26px}
