@@ -173,8 +173,8 @@
     h += '<button class="btn sm" type="button" data-act="srch-offers" data-id="' + esc(item.id) + '">' +
       (offerCount ? '판매처 ' + offerCount + '곳' : '판매처 보기') + '</button>';
     h += '<button class="btn sm" type="button" data-act="srch-add" data-id="' + esc(item.id) + '">＋ 비교함</button>';
-    h += '<button class="btn sm ghost" type="button" data-act="srch-target" data-id="' + esc(item.id) + '" title="목표가 정하고 담기">🎯</button>';
     h += '</div>';
+    h += '<button class="sr-fav" type="button" data-act="srch-target" data-id="' + esc(item.id) + '" title="목표가 정하고 비교함에 담기">🎯</button>';
     h += '<div class="sr-offers" data-id="' + esc(item.id) + '"' + (open ? '' : ' hidden') + '>' + offersHTML(item) + '</div>';
     h += '</article>';
     return h;
