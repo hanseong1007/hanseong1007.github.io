@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b2545">
+<meta name="format-detection" content="telephone=no">
+<title>우리 가족 보험 보장분석 — 25개 기둥 한눈에</title>
+<meta name="description" content="보험증권 PDF·사진을 올리면 25개 핵심 보장을 한눈에 정리. 실비 1~5세대 판별, 운전자보험 담보 점검, 가족별 합산, 인쇄·이미지 저장. 서버 전송 없는 무료 보장분석.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230b2545'/%3E%3Cpath d='M32 11l15 6v13c0 10-6.4 17.6-15 21-8.6-3.4-15-11-15-21V17z' fill='%230ea5a4'/%3E%3Cpath d='M25 31l5 5 10-10' stroke='white' stroke-width='4.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<!-- 잠금 화면 -->
+<div class="lock" id="lockScreen" hidden>
+  <div class="lock-box">
+    <div class="big">🔒</div>
+    <h1>우리 가족 보험 보장분석</h1>
+    <p>이 기기에 정한 PIN 을 넣어 주세요</p>
+    <div class="pin-dots" id="pinDots"></div>
+    <div class="pin-pad" id="pinPad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="del" class="wide">지우기</button><button data-k="0">0</button><button data-k="ok" class="wide">열기</button>
+    </div>
+    <div class="lock-msg" id="lockMsg"></div>
+    <div class="lock-help">PIN 을 잊었다면 <button id="lockReset" type="button">잠긴 자료를 지우고 새로 시작</button></div>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <div class="logo">🛡️</div>
+      <div class="brand">
+        <h1>우리 가족 보험 보장분석</h1>
+        <p id="subTitle">내 폰 안에서만 · 서버로 보내지 않아요</p>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnSync" title="구글 시트 동기화" aria-label="구글 시트 동기화">☁️</button>
+        <button class="icon-btn" id="btnLockNow" title="잠그기" aria-label="잠그기">🔒</button>
+        <button class="icon-btn" id="btnSet" title="설정" aria-label="설정">⚙️</button>
+      </div>
+    </div>
+    <div class="fam" id="famTabs"></div>
+  </header>
+
+  <main>
+    <section class="view" id="v-home"></section>
+    <section class="view" id="v-policy" hidden></section>
+    <section class="view" id="v-silbi" hidden></section>
+    <section class="view" id="v-drive" hidden></section>
+    <section class="view" id="v-report" hidden></section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-go="home" class="on"><span class="ti">🛡️</span>보장</button>
+    <button data-go="policy"><span class="ti">📄</span>증권</button>
+    <button data-go="silbi"><span class="ti">💊</span>실비</button>
+    <button data-go="drive"><span class="ti">🚗</span>운전자</button>
+    <button data-go="report"><span class="ti">📊</span>리포트</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/core.js?v=1" defer></script>
+<script src="js/data.js?v=1" defer></script>
+<script src="js/parse.js?v=1" defer></script>
+<script src="js/extract.js?v=1" defer></script>
+<script src="js/ai.js?v=1" defer></script>
+<script src="js/sync.js?v=1" defer></script>
+<script src="js/export.js?v=1" defer></script>
+<script src="js/ui.js?v=1" defer></script>
+<script src="js/app.js?v=1" defer></script>
+</body>
+</html>
