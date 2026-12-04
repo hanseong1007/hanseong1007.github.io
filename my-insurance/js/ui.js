@@ -28,9 +28,11 @@
     var root = el('modalRoot');
     var wrap = document.createElement('div');
     wrap.className = 'backdrop';
-    wrap.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>';
+    wrap.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><button class="close" data-close aria-label="닫기">✕</button>' + html + '</div>';
     wrap.addEventListener('click', function (e) { if (e.target === wrap) closeSheet(); });
     root.appendChild(wrap);
+    var xb = wrap.querySelector('[data-close]');
+    if (xb) xb.onclick = closeSheet;
     sheetStack.push(wrap);
     document.body.style.overflow = 'hidden';
     var sheet = wrap.firstElementChild;
@@ -731,10 +733,17 @@
       '<div class="card"><div class="card-head"><h2>가입 전 체크리스트</h2><span class="tiny">' + Object.keys(m.driveChecks || {}).filter(function (k) { return m.driveChecks[k]; }).length + '/' + MI.DRIVE_CHECKS.length + '</span></div>' + checks + '</div>' +
       '<div class="card"><div class="card-head"><h2>운전자보험 변천사</h2><span class="tiny">2009 → 지금</span></div><div class="tl">' + tl + '</div>' +
       '<div class="note" style="margin-top:6px">같은 이름의 담보라도 가입 시기와 보험사에 따라 한도·지급 조건이 달라요. 꼭 내 증권의 특약을 확인하세요.</div></div>' +
-      '<div class="card"><div class="card-head"><h2>이럴 때 유리해요</h2></div><div class="tiny" style="line-height:1.65">' +
-      '· 자동차보험은 <b>대인·대물 배상</b>만 해요. 형사합의금·벌금·변호사비는 운전자보험이 메워요.<br>' +
+      '<div class="card"><div class="card-head"><h2>운전자보험, 이렇게 보세요</h2></div>' +
+      '<div style="display:grid;gap:10px">' +
+      '<div><div class="tiny" style="font-weight:800;color:#0f7a3d">좋은 점</div>' +
+      '<div class="tiny">· 자동차보험은 대인·대물 배상만 해요. 형사합의금·벌금·변호사비는 운전자보험이 메워요.<br>' +
       '· 운전을 거의 안 해도 가족이 운전한다면 한 건 있어야 안심이에요.<br>' +
-      '· 보험료가 부담되면 교통사고처리지원금·변호사선임비용만이라도 담으세요.</div></div>';
+      '· 보험료가 부담되면 교통사고처리지원금·변호사선임비용만이라도 담으세요.</div></div>' +
+      '<div><div class="tiny" style="font-weight:800;color:#b42318">아쉬운 점</div>' +
+      '<div class="tiny">· 한도 경쟁이 심해 필요보다 큰 금액을 권유받기 쉬워요.<br>' +
+      '· 음주·무면허·땛소니 사고는 보상하지 않을 수 있어요.<br>' +
+      '· 같은 담보라도 가입 시기·보험사에 따라 자기부담금과 지급 조건이 달라요.</div></div>' +
+      '</div></div>';
 
     $$('#v-drive [data-dk]').forEach(function (b) {
       b.onclick = function () { driveCoverSheet(b.dataset.dk); };

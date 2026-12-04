@@ -235,11 +235,12 @@ main{max-width:1180px;margin:0 auto;padding:14px 14px 20px}
 
 /* ---------- 모달 ---------- */
 .backdrop{position:fixed;inset:0;background:rgba(8,20,38,.5);z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:0;animation:fade .15s}
-.sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:up .2s ease}
+.sheet{position:relative;background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));animation:up .2s ease}
+.sheet h3{padding-right:28px}
 @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 .sheet h3{font-size:16px;font-weight:900;margin-bottom:4px}
 .sheet .sub{font-size:12px;color:var(--muted);margin-bottom:12px}
-.sheet .close{position:absolute;right:14px;top:12px;font-size:18px;color:#93a0b2}
+.sheet .close{position:absolute;right:12px;top:12px;font-size:15px;color:#93a0b2;width:30px;height:30px;border-radius:50%;background:#f1f4f8;display:grid;place-items:center}
 .field{margin-bottom:12px}
 .field label{display:block;font-size:12px;font-weight:800;color:var(--ink2);margin-bottom:5px}
 .field input,.field select,.field textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:#fbfcfe;outline:none}
