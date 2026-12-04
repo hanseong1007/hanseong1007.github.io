@@ -134,6 +134,16 @@
   .guide{font-size:13px;color:var(--ink2);line-height:1.75;margin:0;padding-left:18px}
   .guide li{margin:2px 0}
   .guide b{color:var(--brand-dark)}
+  /* 교회포털에서 들어왔을 때만 보이는 돌아가기 버튼 */
+  .portalhome{display:none}
+  html.from-church .toprow{display:flex;justify-content:flex-end;margin:0 0 -4px}
+  html.from-church .portalhome{
+    display:inline-flex;align-items:center;gap:6px;
+    background:#fff;border:1px solid var(--line);border-radius:999px;
+    padding:9px 15px;font-size:13.5px;font-weight:800;color:var(--brand-dark);
+    text-decoration:none;box-shadow:var(--shadow);white-space:nowrap
+  }
+  html.from-church .portalhome:active{transform:translateY(1px)}
   footer{text-align:center;color:var(--muted);font-size:12px;padding:6px 0 26px}
   .err{background:#fdecea;border:1px solid #f2c6c1;color:#8f2f28;border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:12px;display:none}
   .err.on{display:block}
@@ -148,8 +158,20 @@
 </style>
 </head>
 <body>
+<script>
+  /* 포털에서 들어왔을 때만 '🏠 교회포털' 버튼을 보여 준다 (그리기 전에 판단해 깜박임 없이) */
+  (function () {
+    var from = '';
+    try { from = new URLSearchParams(location.search).get('from') || ''; } catch (e) {}
+    if (from === 'church' || from === 'portal') document.documentElement.classList.add('from-church');
+  })();
+</script>
 
 <div class="wrap">
+  <div class="toprow">
+    <!-- 포털에서 들어왔을 때(?from=church)만 보입니다 -->
+    <a class="portalhome" id="portalHome" href="https://hanseong1007.github.io/church-ledger/portal/?stay=1" title="교회 통합포털로 돌아가기"><span aria-hidden="true">🏠</span> 교회포털</a>
+  </div>
   <header class="hero">
     <div class="badge">무료 · 설치 없이 · 파일은 내 기기 안에서만</div>
     <h1><span class="emoji">🖼️</span> PPTX 이미지 변환</h1>
