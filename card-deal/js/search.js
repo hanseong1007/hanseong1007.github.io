@@ -107,6 +107,9 @@
         var pb = b.offers && b.offers.length ? b.offers[0].total : n(b.price);
         return pa - pb;
       });
+    } else if (S.sort === 'rec') {
+      /* 추천순 = 에누리가 보여 준 순서 그대로 */
+      return list;
     } else {
       list.sort(function (a, b) {
         var ba = bestOf(a), bb = bestOf(b);
@@ -138,7 +141,9 @@
           '적용 → ' + (best.cardCash ? '−' + won(best.cardCash) : '적립 ' + won(best.cardPoint)) +
           (best.cardLimited ? ' <span class="warn">한도 적용</span>' : '') + '</div>');
       } else {
-        lines.push('<div class="sr-line">카드 없이 · ' + (item.offers ? '여러 카드로 더 내려가요' : '카드 계산 중') + '</div>');
+        var noCard = (CD.Store.state.cards || []).filter(function (c) { return c && c.active !== false; }).length === 0;
+        lines.push('<div class="sr-line">' +
+          (noCard ? '카드를 넣으면 여기서 더 내려가요' : '카드 없이 · 지금은 카드 혜택이 더 없어요') + '</div>');
       }
       lines.push('<div class="sr-sub">판매가 ' + won(best.offerPrice) +
         (best.offerShip ? ' + 배송 ' + won(best.offerShip) : ' · 무료배송') +
@@ -246,6 +251,7 @@
       '<span class="sr-sort">' +
       '<button type="button" data-act="srch-sort" data-id="pay" class="' + (S.sort === 'pay' ? 'on' : '') + '">실결제순</button>' +
       '<button type="button" data-act="srch-sort" data-id="price" class="' + (S.sort === 'price' ? 'on' : '') + '">판매가순</button>' +
+      '<button type="button" data-act="srch-sort" data-id="rec" class="' + (S.sort === 'rec' ? 'on' : '') + '">추천순</button>' +
       '</span>' +
       '<button class="sr-x" type="button" data-act="srch-clear" title="검색 결과 접기">✕</button></div>';
     h += list.map(function (it, i) { return cardHTML(it, i); }).join('');
@@ -412,7 +418,10 @@
     var item = byId(id);
     switch (act) {
       case 'srch-sort':
-        S.sort = id === 'price' ? 'price' : 'pay';
+        S.sort = id === 'price' ? 'price' : (id === 'rec' ? 'rec' : 'pay');
+        var ui = CD.readJSON(CD.LS.ui, {}) || {};
+        ui.sort = S.sort;
+        CD.writeJSON(CD.LS.ui, ui);
         render();
         break;
       case 'srch-open':
@@ -517,6 +526,8 @@
   function init() {
     bindForm();
     bindShopLinks();
+    var ui = CD.readJSON(CD.LS.ui, {}) || {};
+    if (ui.sort === 'price' || ui.sort === 'rec' || ui.sort === 'pay') S.sort = ui.sort;
     setCardLine();
   }
 
