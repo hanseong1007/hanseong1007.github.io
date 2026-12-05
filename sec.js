@@ -17,7 +17,8 @@
   var TICK_MS = 20 * 1000;
 
   var MENU_LABEL = { order:'발주화면', worklog:'업무일지', attendance:'근태·연차', hr:'인사·근태·급여', parcel:'택배주소출력',
-                     coupang:'쿠팡택배', price:'상품단가', shop:'쇼핑몰', raw:'원물정보', prod:'생산일지' };
+                     coupang:'쿠팡택배', price:'상품단가', shop:'쇼핑몰', raw:'원물정보', prod:'생산일지',
+                     capture:'AI 발주 인식', exec:'경영 대시보드' };
 
   function ls(k, v) { try { if (v === undefined) return win.localStorage.getItem(k); win.localStorage.setItem(k, v); } catch (e) { return null; } }
   function lrm(k) { try { win.localStorage.removeItem(k); } catch (e) {} }

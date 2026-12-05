@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#132a44">
+<meta name="format-detection" content="telephone=no">
+<title>경영 대시보드 — 매출·미수금·결재·원가</title>
+<meta name="description" content="경덕농수산 경영 대시보드 — 이번 달 매출·입금률, 거래처별 미수금과 연체(D+3), 업무일지 결재 대기, 단가표 원가율, 소비기한 임박 원물, AI 발주 인식 건수를 한 화면에. AI 경영 비서와 A4 보고서·CSV.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23132a44'/%3E%3Crect x='14' y='34' width='8' height='16' rx='2' fill='%237fb2e0'/%3E%3Crect x='28' y='24' width='8' height='26' rx='2' fill='%23c9a227'/%3E%3Crect x='42' y='16' width='8' height='34' rx='2' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app">
+  <header class="top">
+    <div class="top-row">
+      <div class="logo" aria-hidden="true">📊</div>
+      <div class="brand">
+        <h1>경영 대시보드</h1>
+        <p>매출 · 미수금 · 결재 · 원가 한눈에</p>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnSync" type="button" title="구글 시트 동기화" aria-label="구글 시트 동기화">☁️</button>
+        <button class="icon-btn" id="btnRefreshCap" type="button" title="AI 발주 인식 자료 다시 불러오기" aria-label="AI 발주 인식 자료 다시 불러오기">🔄</button>
+        <a class="icon-btn" href="../?stay=1" title="경덕 통합포털로 돌아가기" aria-label="경덕 통합포털로 돌아가기">🏠</a>
+      </div>
+    </div>
+    <div class="monthbar" id="monthbar">
+      <button type="button" id="mPrev" aria-label="지난달">‹</button>
+      <span id="monthLabel">2026년 12월</span>
+      <button type="button" id="mNext" aria-label="다음달">›</button>
+      <button type="button" class="today" id="mToday">이번 달</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ═══════ 요약 ═══════ -->
+    <section class="view" id="v-summary">
+      <div class="hero">
+        <div class="label">미수금 총액 (모든 거래처)</div>
+        <div class="amount" id="heroRecv">0<small>원</small></div>
+        <div class="hero-grid">
+          <div><div class="k">이번 달 매출</div><div class="v gold" id="heroSales">0원</div></div>
+          <div><div class="k">입금률</div><div class="v" id="heroRate">0%</div></div>
+          <div><div class="k">연체 D+3</div><div class="v warn" id="heroOver">0건</div></div>
+        </div>
+      </div>
+
+      <div class="kpis" id="kpiGrid"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>📈 월별 매출·입금</h2><span class="more" id="trendNote"></span></div>
+        <div class="chart" id="trendChart"></div>
+        <div class="legend2"><span><i style="background:#1d4370"></i>매출</span><span><i style="background:#4fa383"></i>입금</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>💰 미수금 많은 거래처</h2><button class="more" data-go="rec" type="button">전체 보기 ›</button></div>
+        <div id="topRecv"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>⏰ 연체 (D+3 이상)</h2><button class="more" data-go="rec" type="button">정산하기 ›</button></div>
+        <div id="overList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>🤖 AI 발주 인식</h2><a class="more" href="../ai-capture/?stay=1">열기 ›</a></div>
+        <div id="capBox" class="tiny">불러오는 중…</div>
+      </div>
+    </section>
+
+    <!-- ═══════ 미수금 ═══════ -->
+    <section class="view" id="v-rec" hidden>
+      <div class="card">
+        <div class="card-head"><h2>🧾 거래처 정산</h2><span class="more" id="recNote"></span></div>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn sm primary" id="btnAddCharge" type="button">＋ 매출(청구) 등록</button>
+          <button class="btn sm ok" id="btnAddPay" type="button">＋ 입금 등록</button>
+          <button class="btn sm line" id="btnRecCsv" type="button">CSV</button>
+          <button class="btn sm line" id="btnRecXlsx" type="button">엑셀</button>
+        </div>
+        <div class="searchbar row" style="margin-bottom:10px">
+          <input class="inp" id="recSearch" type="search" placeholder="거래처 검색" autocomplete="off" style="flex:1">
+          <button class="chip on" data-k="all" type="button" id="fAll">전체</button>
+          <button class="chip" data-k="due" type="button">미수만</button>
+          <button class="chip" data-k="over" type="button">연체만</button>
+        </div>
+        <div class="plist" id="recList"></div>
+      </div>
+    </section>
+
+    <!-- ═══════ AI 비서 ═══════ -->
+    <section class="view" id="v-ai" hidden>
+      <div class="card">
+        <div class="card-head"><h2>💬 AI 경영 비서</h2><span class="more" id="aiMode">무료 규칙 엔진</span></div>
+        <div class="chat" id="chatLog"></div>
+        <div class="filters" id="chatChips">
+          <button class="chip" data-q="미수금 제일 많은 거래처 알려줘" type="button">미수금 순위</button>
+          <button class="chip" data-q="3일 이상 연체된 곳은?" type="button">연체</button>
+          <button class="chip" data-q="이번 달 매출과 입금률은?" type="button">매출·입금률</button>
+          <button class="chip" data-q="이번 달 발주 건수와 원가율" type="button">발주·원가</button>
+          <button class="chip" data-q="소비기한 임박한 원물" type="button">소비기한</button>
+          <button class="chip" data-q="결재 대기 몇 건이야?" type="button">결재</button>
+        </div>
+        <form class="chatbar" id="chatForm" autocomplete="off">
+          <input id="chatInput" placeholder="예) 미수금 제일 많은 거래처 알려줘" aria-label="비서에게 묻기">
+          <button type="submit" aria-label="보내기">↑</button>
+        </form>
+        <div class="tiny" style="margin-top:8px">숫자는 이 기기의 장부에서 바로 계산합니다. Gemini 키를 넣으면 규칙에 없는 질문도 답합니다(집계 요약만 전송).</div>
+      </div>
+    </section>
+
+    <!-- ═══════ 보고서 ═══════ -->
+    <section class="view" id="v-rep" hidden>
+      <div class="card">
+        <div class="card-head"><h2>📄 A4 경영 보고서</h2><span class="more" id="repPeriod">이번 달</span></div>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn sm primary" id="btnRepPrint" type="button">🖨️ A4 인쇄</button>
+          <button class="btn sm line" id="btnRepCsv" type="button">CSV 내려받기</button>
+          <button class="btn sm line" id="btnRepXlsx" type="button">엑셀</button>
+        </div>
+        <div id="repPreview"></div>
+      </div>
+    </section>
+
+    <!-- ═══════ 설정 ═══════ -->
+    <section class="view" id="v-set" hidden>
+      <div class="card">
+        <div class="card-head"><h2>✨ AI 비서 키 (선택)</h2><span class="more" id="aiKeyLbl">무료 모드</span></div>
+        <label class="fld" for="gemKey">Gemini 무료 API 키 (AQ.… · AIza…)</label>
+        <input class="inp" id="gemKey" type="password" placeholder="자유 질문까지 답하게 하려면 키를 넣으세요" autocomplete="off">
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm primary" id="btnSaveKey" type="button">저장</button>
+          <button class="btn sm line" id="btnTestKey" type="button">연결 확인</button>
+          <button class="btn sm danger" id="btnClearKey" type="button">키 지우기</button>
+        </div>
+        <div class="tiny" id="keyNote" style="margin-top:8px">키 없이도 미수금·매출·연체·원가 질문은 전부 무료로 답합니다. 키는 이 기기에만 암호화 저장됩니다.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>🔗 AI 발주 인식 연동</h2><span class="more" id="linkLbl">켜짐</span></div>
+        <div class="setrow">
+          <div class="k"><b>명세서→미수금, 발주서→발주·원가</b><span>같은 기기의 ai-capture 문서를 읽어 자동으로 잡습니다</span></div>
+          <button class="sw on" id="swLink" type="button" aria-label="AI 발주 인식 연동"><i></i></button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm soft" id="btnImport" type="button">지금 불러오기</button>
+          <a class="btn sm line" href="../ai-capture/?stay=1">인식 앱 열기</a>
+        </div>
+        <div class="tiny" id="impNote" style="margin-top:7px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>🏢 거래처</h2><span class="more" id="ptCount">0곳</span></div>
+        <div class="row" style="margin-bottom:8px">
+          <input class="inp" id="ptSearch" type="search" placeholder="거래처 검색" autocomplete="off" style="flex:1">
+          <button class="btn sm" id="btnAddPartner" type="button">＋ 거래처</button>
+        </div>
+        <div id="ptList" style="max-height:260px;overflow:auto"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>🏷️ 소비기한 임박 원물</h2><button class="more" id="btnAddExp" type="button">＋ 추가</button></div>
+        <div class="tiny" style="margin-bottom:8px">원물정보 앱의 소비기한을 여기에 적어 두면 대시보드·비서가 D-day로 알려 줍니다.</div>
+        <div id="expList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>📝 업무일지 결재 대기</h2><span class="more">직접 입력</span></div>
+        <div class="setrow">
+          <div class="k"><b id="apprLbl">0건</b><span>업무일지 앱의 결재 대기 건수 (자료가 암호로 잠겨 있어 직접 적습니다)</span></div>
+          <button class="btn xs line" id="btnAppr" type="button">숫자 입력</button>
+        </div>
+        <a class="btn sm line" href="../worklog-app/" style="margin-top:8px">업무일지 열기</a>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>☁️ 구글 시트 암호화 동기화</h2><span class="more" id="syncStateLbl">꺼짐</span></div>
+        <div class="tiny" style="margin-bottom:8px">여러 기기에서 같은 장부를 보려면 구글 시트에 <b>암호문만</b> 올립니다. 거래처·금액은 시트에 평문으로 남지 않습니다.</div>
+        <div class="syncbox">
+          <div class="st" id="syncStatus">연결되지 않았습니다</div>
+          <label class="fld" for="syncUrl">Apps Script 웹앱 주소 (/exec)</label>
+          <input class="inp" id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+          <label class="fld" for="syncKey" style="margin-top:8px">동기화 암호키 (6자 이상 · 다른 기기와 같게)</label>
+          <input class="inp" id="syncKey" type="password" placeholder="나만 아는 암호키" autocomplete="off">
+          <div class="row" style="margin-top:8px">
+            <button class="btn sm primary" id="btnSyncConnect" type="button">연결</button>
+            <button class="btn sm line" id="btnSyncNow" type="button">지금 동기화</button>
+            <button class="btn sm danger" id="btnSyncOff" type="button">해제</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn sm line" id="btnSyncCode" type="button">시트 코드 복사</button>
+            <button class="btn sm line" id="btnSyncCodeDl" type="button">시트 코드 파일</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>🔒 보안·기기</h2></div>
+        <div class="setrow"><div class="k"><b id="whoName">-</b><span id="whoId">포털 계정</span></div><span class="chip" id="whoRole">직원</span></div>
+        <div class="setrow"><div class="k"><b>기기 저장</b><span>AES-256-GCM 암호문만 남깁니다(평문 저장 없음)</span></div><span class="chip">암호화</span></div>
+        <div class="setrow"><div class="k"><b>이 기기 자료 지우기</b><span>장부·거래처·설정을 지웁니다(되돌릴 수 없음)</span></div><button class="btn xs danger" id="btnWipe" type="button">지우기</button></div>
+        <div class="tiny" style="margin-top:8px">청구 <b id="setChN">0</b>건 · 입금 <b id="setPyN">0</b>건 · 거래처 <b id="setPtN">0</b>곳 · 마지막 저장 <span id="lastSaved">-</span></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" id="tabs" aria-label="화면 이동">
+    <button type="button" data-go="summary" class="on"><span class="ti">📊</span>요약</button>
+    <button type="button" data-go="rec"><span class="ti">💰</span>미수금</button>
+    <button type="button" data-go="ai"><span class="ti">💬</span>비서</button>
+    <button type="button" data-go="rep"><span class="ti">📄</span>보고서</button>
+    <button type="button" data-go="set"><span class="ti">⚙️</span>설정</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="printArea"></div>
+
+<script src="/sec.js"></script>
+<script src="/kd-appkit.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="js/data.js?v=1"></script>
+<script src="js/query.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
