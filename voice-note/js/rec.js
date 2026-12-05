@@ -20,6 +20,7 @@
     startedAt: 0, dur: 0, timer: null,
     sr: null, sttStop: true, sttFatal: false, sttErrRun: 0, restarts: 0,
     finals: '', level: 0, lastErr: '',
+    interim: '', lastHeard: 0, wdN: 0, wd: null,
     audio: null, blob: null, url: '', replaying: false, pendingBmT: 0, wake: null
   };
 
@@ -104,6 +105,8 @@
     paintStatus();
     var start = $('#recPlay');
     if (start) start.onclick = function () { st.running ? stop() : startRecFlow(); };
+    var push = $('#recAttachPush'); if (push) push.onclick = pushToNote;
+    var see = $('#recAttachSee'); if (see) see.onclick = seeNote;
     var bm = $('#recBm'); if (bm) bm.onclick = startBookmark;
     var bms = $('#recBmSave'); if (bms) bms.onclick = saveBookmark;
     var bmc = $('#recBmCancel'); if (bmc) bmc.onclick = hideBmEdit;
@@ -135,7 +138,8 @@
     if (st.audio) { try { st.audio.pause(); } catch (e) {} st.audio = null; }
     if (st.url) { try { URL.revokeObjectURL(st.url); } catch (e) {} st.url = ''; }
     st.blob = null; st.note = null; st.opts = null;
-    st.finals = '';
+    st.finals = ''; st.interim = '';
+    clearWatchdog();
     if (!silent) paintStatus();
   }
 
@@ -158,6 +162,7 @@
     });
     try { localStorage.setItem(MODE_KEY, st.mode); } catch (e) {}
     paintHint(c);
+    updateAttach();
     if (!quiet && st.running) {
       stop();
       setStatus('idle', '방식을 바꿨습니다. 다시 시작해 주세요.');
@@ -179,6 +184,46 @@
       b.title = ok ? '' : hintFor(m, c);
     });
     paintHint(c);
+  }
+
+  function listeningText() {
+    return st.mode === 'listen'
+      ? '🔁 녹음을 들려주며 받아쓰는 중… (소리를 크게)'
+      : '🎤 듣는 중… 말하면 글로 적습니다.';
+  }
+
+  /* ── 받아쓴 글이 노트에 들어갔는지 바로 보여 준다 ────────────────────── */
+  function updateAttach() {
+    var box = $('#recAttach');
+    if (!box) return;
+    box.hidden = (st.mode === 'rec');
+    if (box.hidden) return;
+    var info = $('#recAttachInfo');
+    var n = st.note ? String(st.note.text || '').trim().length : 0;
+    var pend = String(st.interim || '').trim().length;
+    if (info) {
+      info.innerHTML = (n ? '📝 노트에 <b>' + n.toLocaleString('ko-KR') + '자</b>' : '📝 아직 노트에 글이 없습니다') +
+        (pend ? ' · 마지막 말 <b>' + pend + '자</b> 남음'
+          : (st.running ? ' · 말한 내용이 바로 들어갑니다' : ''));
+    }
+    var push = $('#recAttachPush');
+    if (push) push.classList.toggle('on', !!pend);
+  }
+  function pushToNote() {
+    var t = String(st.interim || '').trim();
+    if (t) {
+      finalizeInterim();
+      U.toast('📝 노트에 ' + t.length.toLocaleString('ko-KR') + '자를 넣었습니다');
+      return;
+    }
+    var n = st.note ? String(st.note.text || '').trim().length : 0;
+    U.toast(n ? '이미 노트에 ' + n.toLocaleString('ko-KR') + '자가 들어가 있습니다' : '아직 노트에 넣을 말이 없습니다');
+    seeNote();
+  }
+  function seeNote() {
+    if (st.opts && st.opts.onSee) { st.opts.onSee(); return; }
+    var t = $('#nText');
+    if (t) t.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
   function paintHint(c) {
@@ -252,6 +297,9 @@
     keepAwake(true);
     paintLive('');
     setLevel(0);
+    updateAttach();
+    /* 누르는 즉시 화면이 바뀌어야 '반응이 없다'고 느끼지 않습니다. */
+    setStatus('listening', sttWanted ? '🎤 마이크 준비 중… 잠시만요' : '● 녹음 준비 중… 잠시만요');
     var btn = $('#recPlay');
     if (btn) { btn.classList.add('stop'); btn.textContent = '■'; btn.setAttribute('aria-label', '멈춤'); }
     if ($('#recClock')) $('#recClock').textContent = '0:00';
@@ -271,15 +319,11 @@
       setStatus('listening', '● 녹음 중… 소리를 이 기기에 저장합니다.');
     } else {
       startStt();
-      if (mode === 'listen') {
-        if (st.audio) {
-          try { st.audio.currentTime = 0; st.audio.playbackRate = rate(); st.audio.play(); } catch (e) {}
-          st.replaying = true;
-          paintPlay(true);
-        }
-        setStatus('listening', '🔁 녹음을 들려주며 받아쓰는 중… (소리를 크게)');
-      } else {
-        setStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
+      armWatchdog();
+      if (mode === 'listen' && st.audio) {
+        try { st.audio.currentTime = 0; st.audio.playbackRate = rate(); st.audio.play(); } catch (e) {}
+        st.replaying = true;
+        paintPlay(true);
       }
     }
     if (st.opts && st.opts.onState) st.opts.onState(true);
@@ -290,6 +334,7 @@
     if (st.startedAt) st.dur = Math.max(st.dur, (Date.now() - st.startedAt) / 1000);
     st.running = false;
     st.sttStop = true;
+    clearWatchdog();
     keepAwake(false);
     if (st.timer) { clearInterval(st.timer); st.timer = null; }
     stopStt();
@@ -301,8 +346,11 @@
     st.replaying = false;
     paintPlay(false);
     if (st.opts && st.opts.onState) st.opts.onState(false);
+    updateAttach();
+    var nx = st.note ? String(st.note.text || '').trim().length : 0;
     setStatus('idle', '멈췄습니다. ' + clock(st.dur) + ' 동안 ' +
-      (st.mode === 'rec' ? '녹음했습니다.' : '받아쓰기했습니다.'));
+      (st.mode === 'rec' ? '녹음했습니다.' : '받아쓰기했습니다.') +
+      (nx ? ' · 노트에 ' + nx.toLocaleString('ko-KR') + '자' : ''));
   }
 
   /* ── 녹음 ───────────────────────────────────────────────────────────── */
@@ -518,6 +566,7 @@
   function startStt() {
     var c = caps();
     st.sttStop = false;
+    st.lastHeard = Date.now();
     if (c.stt === 'native') return startNativeStt();
     var SR = g.SpeechRecognition || g.webkitSpeechRecognition;
     if (!SR) {
@@ -529,9 +578,15 @@
     sr.continuous = true;
     sr.interimResults = true;
     sr.maxAlternatives = 1;
-    sr.onstart = function () { if (!st.sttStop && !st.lastErr) setStatus('listening', '🎤 듣는 중…'); };
-    sr.onaudiostart = function () { if (!st.sttStop && !st.lastErr) setStatus('listening', '🎤 듣는 중…'); };
-    sr.onspeechstart = function () { setLevel(65); };
+    sr.onstart = function () {
+      st.lastHeard = Date.now(); st.wdN = 0;
+      if (!st.sttStop && !st.lastErr) setStatus('listening', listeningText());
+    };
+    sr.onaudiostart = function () {
+      st.lastHeard = Date.now();
+      if (!st.sttStop && !st.lastErr) setStatus('listening', listeningText());
+    };
+    sr.onspeechstart = function () { st.lastHeard = Date.now(); setLevel(65); };
     sr.onspeechend = function () { setLevel(0); };
     sr.onresult = function (e) {
       var inter = '';
@@ -540,13 +595,15 @@
         if (r.isFinal) addFinal(r[0].transcript);
         else inter += r[0].transcript;
       }
-      st.sttErrRun = 0; st.lastErr = '';
+      st.sttErrRun = 0; st.lastErr = ''; st.lastHeard = Date.now(); st.wdN = 0;
+      st.interim = inter;
+      if (inter) setStatus('listening', '🎤 듣는 중…');
       drawLive(inter);
     };
     sr.onerror = function (e) {
       if (st.sttStop) return;
       var err = (e && e.error) || '';
-      st.sttErrRun++;
+      st.sttErrRun++; st.lastHeard = Date.now();
       if (err === 'no-speech') { if (!st.lastErr) setStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)'); return; }
       if (err === 'aborted') return;
       var msg = WEB_ERR[err];
@@ -554,10 +611,13 @@
       sttFailed(msg, err === 'not-allowed' || err === 'service-not-allowed' || err === 'language-not-supported');
     };
     sr.onend = function () {
+      /* 끝나기 직전에 잡힌 임시 문장을 잃지 않게 확정한다 */
+      if (st.interim) finalizeInterim();
       if (st.sttStop || st.sttFatal || !st.running) return;
       if (st.restarts >= 400) { setStatus('error', '받아쓰기가 자꾸 끊깁니다. 멈춘 뒤 다시 시작해 주세요.'); return; }
       st.restarts++;
-      var wait = st.sttErrRun > 3 ? 1500 : 350;
+      /* 끊기자마자 다시 붙는다 — 기다리는 동안 들어온 말이 사라지지 않도록 */
+      var wait = st.sttErrRun > 2 ? 600 : 140;
       setTimeout(function () {
         if (!st.sttStop && !st.sttFatal && st.running) { try { sr.start(); } catch (e) {} }
       }, wait);
@@ -567,6 +627,8 @@
   }
 
   function stopStt() {
+    /* 아직 final 이 안 된 임시 문장도 버리지 않고 노트로 넘긴다 */
+    if (st.interim) finalizeInterim();
     st.sttStop = true;
     if (st.sr) {
       try { st.sr.stop(); } catch (e) {}
@@ -585,28 +647,34 @@
       if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return; } }
       if (!o || !o.type) return;
       if (o.type === 'partial') {
-        st.sttErrRun = 0; st.lastErr = '';
+        st.sttErrRun = 0; st.lastErr = ''; st.lastHeard = Date.now(); st.wdN = 0;
+        st.interim = o.text || '';
         setStatus('listening', '🎤 듣는 중…');
         drawLive(o.text || '');
       } else if (o.type === 'final') {
-        st.sttErrRun = 0; st.lastErr = '';
+        st.sttErrRun = 0; st.lastErr = ''; st.lastHeard = Date.now(); st.wdN = 0;
+        st.interim = '';
         addFinal(o.text || '');
         drawLive('');
         setStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
       } else if (o.type === 'level') {
         var v = +o.text;
+        st.lastHeard = Date.now();
         setLevel(isFinite(v) ? Math.round(Math.max(0, Math.min(1, (v + 2) / 12)) * 100) : 0);
       } else if (o.type === 'error') {
         if (st.sttStop) return;
         var code = +o.code || 0;
-        st.sttErrRun++;
+        st.sttErrRun++; st.lastHeard = Date.now();
         var msg = o.text || NATIVE_ERR[code] || '';
         sttFailed(msg, code === 9 || code === 12 || code === 13);
       } else if (o.type === 'end') {
+        /* 세션이 끝나며 남은 임시 문장을 버리지 않는다 */
+        if (st.interim) finalizeInterim();
         if (st.sttStop || st.sttFatal || !st.running) return;
         if (st.restarts >= 400) { setStatus('error', '받아쓰기가 자꾸 끊깁니다. 멈춘 뒤 다시 시작해 주세요.'); return; }
         st.restarts++;
-        var wait = st.sttErrRun > 3 ? 1500 : 400;
+        /* 앱은 말이 끊기면 세션이 끝나므로, 곧바로 다시 붙어야 다음 말을 놓치지 않는다 */
+        var wait = st.sttErrRun > 2 ? 600 : 150;
         setTimeout(function () {
           if (!st.sttStop && !st.sttFatal && st.running) {
             try { appBridge().startSpeech(); } catch (e) {}
@@ -627,6 +695,7 @@
     if (!f && !t) { paintLive(''); return; }
     b.innerHTML = f + (t ? (f ? ' ' : '') + t : '');
     b.scrollTop = b.scrollHeight;
+    updateAttach(); /* 아직 안 넣은 마지막 말도 바로 알려 준다 */
   }
 
   /* 확정된 문장 → 앱(노트)으로 넘긴다 */
@@ -635,6 +704,40 @@
     if (!txt) return;
     st.finals = (st.finals ? st.finals + '\n' : '') + txt;
     if (st.opts && st.opts.onText) st.opts.onText(txt);
+    updateAttach();
+  }
+
+  /* 임시(interim) 문장을 확정해 노트로 넘긴다 — 세션이 끊겨도 마지막 말이 남는다 */
+  function finalizeInterim() {
+    var t = String(st.interim || '').trim();
+    st.interim = '';
+    if (!t) { updateAttach(); return; }
+    addFinal(t);
+    drawLive('');
+  }
+
+  /* ── 반응이 없을 때 스스로 다시 붙이는 지킴이 ─────────────────────────── */
+  function clearWatchdog() { if (st.wd) { clearTimeout(st.wd); st.wd = null; } }
+  function armWatchdog() {
+    clearWatchdog();
+    if (!st.running) return;
+    st.wd = setTimeout(watchdog, 7000);
+  }
+  function watchdog() {
+    st.wd = null;
+    if (!st.running || st.sttStop || st.sttFatal || st.mode === 'rec') return;
+    if (Date.now() - st.lastHeard < 6500) { st.wd = setTimeout(watchdog, 4000); return; }
+    st.wdN++;
+    if (st.wdN > 2) {
+      setStatus('error', '마이크가 응답하지 않습니다. ‘멈춤’을 누른 뒤 다시 시작해 주세요.');
+      return;
+    }
+    setStatus('listening', '🎤 마이크에 다시 연결하는 중…');
+    var b = appBridge();
+    if (st.sr) { try { st.sr.abort(); } catch (e) {} try { st.sr.start(); } catch (e) {} }
+    else if (b && b.startSpeech) { try { b.startSpeech(); } catch (e) {} }
+    st.lastHeard = Date.now();
+    st.wd = setTimeout(watchdog, 7000);
   }
 
   /* ── 🔖 북마크 ───────────────────────────────────────────────────────── */
@@ -716,6 +819,7 @@
 
   g.Rec = {
     bind: bind, unbind: unbind, caps: caps,
+    updateAttach: updateAttach, finalizeInterim: finalizeInterim,
     isRecording: isRecording, start: startRecFlow, stop: stop,
     setMode: function (m) { selectMode(m, caps(), true); },
     refreshModes: refreshModes,

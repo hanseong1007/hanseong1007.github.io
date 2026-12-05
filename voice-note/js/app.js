@@ -4,7 +4,7 @@
 (function (g) {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var AI_LS = 'vn.aiMode';
   var RATE_LS = 'vn.rate';
 
@@ -88,6 +88,7 @@
     if (Rec.isRecording()) Rec.stop();
     flushSave();
     Rec.unbind(true);
+    if (g.Pen && g.Pen.unbind) g.Pen.unbind();
     cur = null;
     setTab('list');
     var v = $('#view');
@@ -137,6 +138,8 @@
               if (dur) badges += '<span class="badge au">🎙 ' + dur + '</span>';
               if (chars) badges += '<span class="badge">✍️ ' + chars.toLocaleString('ko-KR') + '자</span>';
               if (bms) badges += '<span class="badge bm">🔖 ' + bms + '</span>';
+              var ink = (it.pages || []).reduce(function (a, p) { return a + ((p && p.s) ? p.s.length : 0); }, 0);
+              if (ink) badges += '<span class="badge pn">🖊 ' + (it.pages || []).length + '쪽</span>';
               if (it.ai && it.ai.text) badges += '<span class="badge ai">✨ AI</span>';
               var prev = (it.text || '').trim().split('\n').filter(function (l) { return l; })[0] || '아직 받아쓴 글이 없습니다';
               return '<div class="item" data-id="' + U.esc(it.id) + '">' +
@@ -210,6 +213,12 @@
       '<div class="rec-status" id="recStatus" hidden><span class="dot"></span><span id="recStatusTxt"></span>' +
       '<span class="lvl" id="recLvl" hidden><i></i></span></div>' +
       '<div class="live" id="recLive"></div>' +
+      '<div class="rec-attach" id="recAttach" hidden>' +
+      '<span class="tiny" id="recAttachInfo">📝 아직 노트에 글이 없습니다</span>' +
+      '<span class="grow"></span>' +
+      '<button class="kb-mini" id="recAttachPush">📝 노트에 넣기</button>' +
+      '<button class="kb-mini" id="recAttachSee">👀 보기</button>' +
+      '</div>' +
       '<div class="recbar">' +
       '<button class="recbtn" id="recPlay" aria-label="시작">●</button>' +
       '<div class="clock" id="recClock">0:00</div>' +
@@ -248,7 +257,7 @@
       '<span class="grow"></span><span class="tiny muted" id="pInfo"></span></div>' +
       '</div>' +
 
-      '<div class="card">' +
+      '<div class="card" id="nCard">' +
       '<h3>✍️ 받아쓴 글</h3>' +
       '<textarea class="editor-ta" id="nText" placeholder="받아쓰기 결과가 여기에 쌓입니다. 직접 고쳐 쓸 수도 있습니다.">' + U.esc(n.text || '') + '</textarea>' +
       '<div class="foot"><span class="tiny muted" id="nCount">' + (n.text || '').trim().length.toLocaleString('ko-KR') + '자</span>' +
@@ -260,6 +269,8 @@
       '<button class="kb-mini" id="tTxt">⬇ .txt 저장</button>' +
       '<button class="kb-mini" id="tShare">🔗 공유</button>' +
       '</div></div>' +
+
+      penCardHtml() +
 
       aiCardHtml(n) +
 
@@ -276,6 +287,7 @@
     ta.addEventListener('input', function () {
       cur.text = this.value;
       $('#nCount').textContent = this.value.trim().length.toLocaleString('ko-KR') + '자';
+      syncPenText();
       autosave();
     });
 
@@ -305,11 +317,20 @@
         }
         var c = $('#nCount');
         if (c) c.textContent = cur.text.trim().length.toLocaleString('ko-KR') + '자';
+        if (g.Pen && g.Pen.refreshText) g.Pen.refreshText();
         autosave();
       },
       onSave: function () { saveNote(cur).then(function () { markSaved('저장했습니다 ' + hms()); }); },
+      onSee: scrollTextCard,
       onState: function () {}
     });
+
+    /* 손글씨 필기 (쪽 추가 · 상하 이동) */
+    if (g.Pen && g.Pen.bind) {
+      g.Pen.bind(n, {
+        onSave: function () { autosave(); }
+      });
+    }
 
     var savedRate = +(localStorage.getItem(RATE_LS) || 1);
     var rb = $('.rate[data-rate="' + savedRate + '"]');
@@ -324,6 +345,48 @@
       });
     });
     if (!n._savedOnce) { n._savedOnce = 1; }
+  }
+
+  /* ── 손글씨 필기 카드 ────────────────────────────────────────────────── */
+  function penCardHtml() {
+    return '<div class="card" id="penCard">' +
+      '<div class="row"><h3 style="margin:0">🖊 손글씨 필기</h3><span class="grow"></span>' +
+      '<span class="tiny muted" id="penPageLabel">1쪽 · 손글씨</span></div>' +
+      '<div class="txt-note" id="penTxtNote">' +
+      '<div class="txt-note-head"><span class="ttl">📝 받아쓴 글</span>' +
+      '<span class="tiny muted" id="penTxtCount">0자</span><span class="grow"></span>' +
+      '<button class="kb-mini" id="penTxtFold">접기</button></div>' +
+      '<div class="txt-note-body" id="penTxtBody"></div>' +
+      '<button class="linkbtn tiny mt8" id="penTxtGo">✍️ 받아쓴 글 쓰러 가기 ↑</button>' +
+      '</div>' +
+      '<div class="pen-tools">' +
+      '<button class="kb-mini on" id="penPen" title="펜으로 쓰기">🖊 펜</button>' +
+      '<button class="kb-mini" id="penErase" title="지우개">🩹 지우개</button>' +
+      '<button class="kb-mini" id="penUndo" title="되돌리기" disabled>↶ 되돌리기</button>' +
+      '<button class="kb-mini" id="penUp" title="위로">▲</button>' +
+      '<button class="kb-mini" id="penDown" title="아래로">▼</button>' +
+      '<button class="kb-mini" id="penPan" title="한 손가락으로 위아래 이동">✋ 이동</button>' +
+      '</div>' +
+      '<div class="pen-hint">두 손가락으로 위아래로 밀면 쪽이 넘어갑니다. [✋ 이동]을 켜도 됩니다.</div>' +
+      '<div class="pen-pages" id="penPages"></div>' +
+      '<div class="page-foot" id="penFoot">' +
+      '<button class="kb-mini" id="penPrev">‹ 이전 쪽</button>' +
+      '<span class="tiny muted" id="penPageNow">1 / 1</span>' +
+      '<button class="kb-mini" id="penNext">다음 쪽 ›</button>' +
+      '</div>' +
+      '<button class="add-page-big" id="penAddPage">＋ 새 페이지 추가</button>' +
+      '</div>';
+  }
+
+  function syncPenText() { if (g.Pen && g.Pen.refreshText) g.Pen.refreshText(); }
+
+  function scrollTextCard() {
+    var card = $('#nCard');
+    if (!card) return;
+    card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    card.classList.remove('flash');
+    void card.offsetWidth;
+    card.classList.add('flash');
   }
 
   /* ── 교정 · 문단 ─────────────────────────────────────────────────────── */
@@ -350,6 +413,7 @@
     if (t) t.value = out;
     var c = $('#nCount');
     if (c) c.textContent = out.trim().length.toLocaleString('ko-KR') + '자';
+    syncPenText();
     autosave();
     U.toast(what === 'terms' ? '✍️ 낱말을 바르게 고쳤습니다' : '¶ 문단을 정리했습니다');
   }
@@ -426,6 +490,7 @@
     $('#aiAppend').onclick = function () {
       cur.text = (cur.text || '') + Clova.block(txt, mode);
       var t = $('#nText'); if (t) t.value = cur.text;
+      syncPenText();
       autosave();
       U.toast('글 끝에 넣었습니다');
     };
@@ -434,6 +499,7 @@
       cur.text = Clova.block(txt, mode).trim();
       var t = $('#nText'); if (t) t.value = cur.text;
       var c = $('#nCount'); if (c) c.textContent = cur.text.length.toLocaleString('ko-KR') + '자';
+      syncPenText();
       autosave();
       U.toast('AI 정리로 바꿨습니다');
     };
@@ -492,6 +558,13 @@
     lines.push('## ✍️ 받아쓴 글');
     lines.push('');
     lines.push((n.text || '').trim() || '(내용 없음)');
+    var inkPages = (n.pages || []).filter(function (p) { return p && p.s && p.s.length; });
+    if (inkPages.length) {
+      lines.push('');
+      lines.push('## 🖊 손글씨 ' + (n.pages || []).length + '쪽');
+      lines.push('');
+      lines.push('(손글씨 그림은 앱 안에서만 보입니다 — 이 글에는 옮기지 않았습니다)');
+    }
     return lines.join('\n');
   }
 
@@ -566,6 +639,7 @@
     if (Rec.isRecording()) Rec.stop();
     flushSave();
     Rec.unbind(true);
+    if (g.Pen && g.Pen.unbind) g.Pen.unbind();
     cur = null;
     setTab('set');
     var has = Clova.hasKey();
@@ -605,6 +679,10 @@
       '받아쓰기: 브라우저·기기의 음성인식(무료) · AI 정리: Google Gemini 무료 등급(선택)<br>' +
       '녹음·받아쓰기는 서버로 보내지 않습니다. AI 정리를 켤 때만 받아쓴 글이 구글에 전송됩니다.<br>' +
       '설교·회의·강의·일상 메모 어디에나 쓰세요.</div>' +
+      '<div class="small muted" style="line-height:1.75;margin-top:8px;border-top:1px solid var(--line);padding-top:8px">' +
+      '· <b>📝 받아쓰기 → 노트</b> — 확정된 말은 「받아쓴 글」에 바로 들어가고, 아직 안 들어간 마지막 말은 <b>[📝 노트에 넣기]</b>로 붙입니다.<br>' +
+      '· <b>🖊 손글씨</b> — 손으로 쓰거나 밑줄을 긋고, <b>＋ 새 페이지 추가</b>로 쪽을 더합니다. 두 손가락·✋ 이동·▲▼로 위아래로 넘깁니다.<br>' +
+      '· <b>앱(APK)은 새로 받지 않아도 됩니다</b> — 앱을 완전히 껐다 켜면 최신 웹앱이 그대로 열립니다.</div>' +
       '<button class="btn ghost block mt8" id="sInstall">📲 홈 화면에 앱으로 추가</button>' +
       '<a class="btn line block mt8" href="apk/voice-note-1.0.0.apk" download="AI-보이스노트-1.0.0.apk">📱 안드로이드 앱(APK) 내려받기</a></div>';
 
