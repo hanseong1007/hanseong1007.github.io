@@ -219,6 +219,9 @@
     var ro = isReadOnlyHr();
     [$('#btn-emp-new'), $('#btn-demo'), $('#btn-pay-calc'), $('#btn-set'), $('#emp-save'), $('#emp-del')]
       .forEach(function (b) { if (b) b.hidden = ro; });
+    /* 일반 직원에게는 🧾 세금 탭을 보이지 않게 — 인사·근태·급여 3개만 (2026-12-05) */
+    $$('#tabs button[data-tab="tax"]').forEach(function (b) { b.hidden = ro; });
+    if (ro && tab === 'tax') setTab('hr');
     var box = $('#ps-adj-box'); if (box) box.hidden = ro;
     /* 조회 전용에서는 안내 버튼이 혼자 남아 줄을 다 채우지 않게 */
     var lh = $('#btn-leave-help'); if (lh) lh.style.flex = ro ? '0 0 auto' : '';
@@ -599,6 +602,8 @@
     $('#tax-year-label').textContent = d.getFullYear() + '년';
   }
   function setTab(t) {
+    /* 전체 열람 권한이 없는 직원은 세금 탭으로 갈 수 없다 (주소·콘솔로 불러도 인사로 돌린다) */
+    if (t === 'tax' && !canViewAllHr()) t = 'hr';
     tab = t;
     $$('#tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
     ['hr', 'att', 'pay', 'tax'].forEach(function (k) { $('#view-' + k).hidden = (k !== t); });
@@ -1017,6 +1022,13 @@
     return t;
   }
   function renderTax() {
+    /* 전체 열람 권한이 없는 직원에게는 세금 자료를 그리지 않는다 (2026-12-05) */
+    if (!canViewAllHr()) {
+      ['#tax-month-box', '#tax-year-table', '#tax-emp-table'].forEach(function (sel) {
+        var el = $(sel); if (el) el.innerHTML = '';
+      });
+      return;
+    }
     var ym = taxMonth;
     var t = taxSummary(ym);
     var rows = [
@@ -2210,7 +2222,8 @@
     openCert: openCert, openPayslip: openPayslip, ledgerHtmlOf: function (ym) { return ledgerHtml(ym); },
     state: function () { return { tab: tab, emps: emps().length, viewEmps: viewEmps().length, atts: atts().length, setting: setting, month: payMonth, canViewAll: canViewAllHr(), me: me }; },
     todayCalc: function (emp, rec) { return dayCalc(emp, rec); },
-    canViewAllHr: canViewAllHr, viewEmps: viewEmps, myEmps: myEmps,
+    canViewAllHr: canViewAllHr, viewEmps: viewEmps, myEmps: myEmps, setTab: setTab,
+    tabButton: function (t) { var b = $('#tabs button[data-tab="' + t + '"]'); return b ? { hidden: b.hidden, display: getComputedStyle(b).display } : null; },
     picked: function () { return pickedPayEmps().map(function (e) { return e.name; }); },
     savePayImages: savePayImages, pngName: pngNameOf, zipStore: zipStore
   };
