@@ -133,6 +133,8 @@
       push(bytes);
       str('\nendstream\nendobj\n');
     }
+    /* PDF 파일 머리글 — 이게 없으면 일부 뷰어(어도비·아이폰 미리보기)가 열지 못한다 */
+    push(new TextEncoder().encode('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n'));
 
     var pageIds = [], contentIds = [], imageIds = [], id = 3;
     pages.forEach(function () { pageIds.push(id++); contentIds.push(id++); imageIds.push(id++); });

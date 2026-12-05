@@ -168,7 +168,7 @@
         <button class="btn gray" id="btn-pay-pdf" type="button">📥 PDF 저장</button>
         <button class="btn gray" id="btn-pay-calc" type="button">다시 계산</button>
       </div>
-      <p class="note">근태 기록과 직원 급여 기준으로 <b>자동 계산</b>됩니다. 계산식·요율은 <b>⚙ 설정</b>에서 바꿀 수 있고, 직원 이름을 누르면 급여명세서가 열립니다.</p>
+      <p class="note" id="pay-note">근태 기록과 직원 급여 기준으로 <b>자동 계산</b>됩니다. 계산식·요율은 <b>⚙ 설정</b>에서 바꿀 수 있고, 직원 이름을 누르면 급여명세서가 열립니다.</p>
 
       <div class="imgbar" id="pay-imgbar">
         <div class="imgbar-hd">
@@ -376,7 +376,7 @@
       <button class="btn sm gray" id="ps-close" type="button">닫기</button></div>
     <div class="sheet-body">
       <div id="ps-preview" class="paper-preview"></div>
-      <div class="card softcard" style="margin-top:10px">
+      <div class="card softcard" id="ps-adj-box" style="margin-top:10px">
         <h2>급여 조정 (이 달만)</h2>
         <div class="grid2">
           <div class="field" style="margin:0"><label class="lbl" for="ps-paydate">지급일</label>

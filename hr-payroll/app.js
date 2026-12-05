@@ -211,12 +211,29 @@
     myEmps().forEach(function (e) { mine[e.id] = 1; });
     return list.filter(function (e) { return mine[e.id]; });
   }
+  /* 조회 전용 — 전체 열람 권한이 없는 직원은 인사·급여를 보기만 한다 (2026-12-05) */
+  function isReadOnlyHr() { return !canViewAllHr(); }
+  /* 권한에 따라 화면 버튼을 숨긴다
+     일반 직원: ＋ 직원 추가 · 예시 · 직원 저장/삭제 · 다시 계산 · 급여 조정 · ⚙ 설정 */
+  function paintPerms() {
+    var ro = isReadOnlyHr();
+    [$('#btn-emp-new'), $('#btn-demo'), $('#btn-pay-calc'), $('#btn-set'), $('#emp-save'), $('#emp-del')]
+      .forEach(function (b) { if (b) b.hidden = ro; });
+    var box = $('#ps-adj-box'); if (box) box.hidden = ro;
+    /* 조회 전용에서는 안내 버튼이 혼자 남아 줄을 다 채우지 않게 */
+    var lh = $('#btn-leave-help'); if (lh) lh.style.flex = ro ? '0 0 auto' : '';
+    var pn = $('#pay-note');
+    if (pn) pn.innerHTML = ro
+      ? '근태 기록과 직원 급여 기준으로 <b>자동 계산</b>됩니다. 직원 이름을 누르면 급여명세서가 열립니다.'
+      : '근태 기록과 직원 급여 기준으로 <b>자동 계산</b>됩니다. 계산식·요율은 <b>⚙ 설정</b>에서 바꿀 수 있고, 직원 이름을 누르면 급여명세서가 열립니다.';
+  }
   function paintScope() {
     var b = $('#scope-banner'); if (!b) return;
+    paintPerms();
     if (canViewAllHr()) { b.hidden = true; b.textContent = ''; return; }
     var who = (me && (me.name || me.userId)) || '';
     b.hidden = false;
-    b.textContent = '🔒 본인 자료만 보입니다' + (who ? ' · 로그인: ' + who : '') +
+    b.textContent = '🔒 본인 자료만 보입니다 · 인사·급여는 조회 전용' + (who ? ' · 로그인: ' + who : '') +
       (myEmps().length ? '' : ' · 이 계정과 연결된 직원 정보가 없습니다. 관리자에게 사번·성명 확인을 요청해 주세요.');
   }
 
@@ -1120,7 +1137,15 @@
       return '<option value="' + esc(t.id) + '">' + esc(t.name + ' (' + t.in + '~' + t.out + ', 휴게 ' + t.breakMin + '분)') + '</option>';
     }).join('');
     $('#e-worktype').value = e ? (e.workType || 'tpl-basic') : 'tpl-basic';
-    $('#emp-del').hidden = !e;
+    /* 조회 전용 계정: 칸은 읽기만, 저장·삭제 버튼은 숨김 (증명서 발급은 그대로) */
+    var ro = isReadOnlyHr();
+    $('#emp-del').hidden = !e || ro;
+    $('#emp-save').hidden = ro;
+    var foot = $('#emp-save') && $('#emp-save').parentNode;
+    if (foot) foot.hidden = ro;
+    $$('#modal-emp .sheet-body .inp').forEach(function (f) {
+      if (f.tagName === 'SELECT') f.disabled = ro; else f.readOnly = ro;
+    });
     $('#emp-leave').innerHTML = e ? leaveBox(e) : '<p class="mini">입사일을 넣으면 연차가 자동으로 계산됩니다.</p>';
     $('#emp-hist').innerHTML = e ? histBox(e.id) : '<p class="mini">저장하면 여기에 이력이 쌓입니다.</p>';
     $('#modal-emp').hidden = false;
@@ -1149,6 +1174,7 @@
     return { dept: '부서', rank: '직급', basePay: '기본급', carPay: '자가운전보조금', mealPay: '식대', workType: '근무유형', empType: '고용형태', status: '상태', name: '성명', joined: '입사' }[f] || f;
   }
   function saveEmp() {
+    if (isReadOnlyHr()) { toast('조회 전용입니다 · 직원 정보는 관리자만 고칠 수 있습니다', true); return; }
     var name = $('#e-name').value.trim();
     if (!name) { toast('성명을 넣어 주세요', true); $('#e-name').focus(); return; }
     var old = editId ? empById(editId) : null;
@@ -1204,6 +1230,7 @@
   }
   function deleteEmp() {
     if (!editId) return;
+    if (isReadOnlyHr()) { toast('조회 전용입니다 · 직원 삭제는 관리자만 할 수 있습니다', true); return; }
     var e = empById(editId);
     confirmAsk('직원 삭제', '<b>' + esc(e.name) + '</b> 직원과 이 직원의 근태·급여 조정 기록을 지웁니다.<br>지운 기록은 되살릴 수 없습니다.', '삭제').then(function (ok) {
       if (!ok) return;
@@ -1334,6 +1361,8 @@
     var autoDates = leaveDatesText(leaveInfo(e, ym));
     $('#ps-leave-dates').placeholder = autoDates || '근태에 연차 기록 없음';
     $('#ps-leave-hint').textContent = '근태 자동: ' + (autoDates || '이 달 연차·반차 기록 없음');
+    var adjBox = $('#ps-adj-box');
+    if (adjBox) adjBox.hidden = isReadOnlyHr();
     renderPsPreview();
     $('#modal-payslip').hidden = false;
   }
@@ -1450,6 +1479,7 @@
   }
   function applyAdj() {
     if (!psEmpId) return;
+    if (isReadOnlyHr()) { toast('조회 전용입니다 · 급여 조정은 관리자만 할 수 있습니다', true); return; }
     var e = empById(psEmpId);
     var old = adjOf(psEmpId, psMonth);
     var pd = ($('#ps-paydate').value || '').trim();
@@ -1586,6 +1616,7 @@
 
   /* ══════════ 설정 ══════════ */
   function openSet() {
+    if (isReadOnlyHr()) { toast('조회 전용입니다 · 설정은 관리자만 바꿀 수 있습니다', true); return; }
     var co = setting.company || {};
     $('#s-com').value = co.name || '';
     $('#s-ceo').value = co.ceo || '';
@@ -1673,6 +1704,7 @@
 
   /* ══════════ 예시 ══════════ */
   function loadDemo() {
+    if (isReadOnlyHr()) { toast('조회 전용입니다 · 예시는 관리자만 넣을 수 있습니다', true); return; }
     var exist = emps().filter(function (e) { return /^emp-demo/.test(e.id); });
     var body = '예시 직원 3명(박한성·박복심·고경덕)과 ' + fmtMonth(thisMonth()) + ' 근태를 넣습니다.<br>' +
       '급여액은 <b>예시 숫자</b>이고, 실제 급여 자료가 있으면 <b>전체 지우기</b>로 정리할 수 있습니다.';
@@ -1897,7 +1929,7 @@
   });
 
   /* 인사 */
-  $('#btn-emp-new').onclick = function () { openEmp(null); };
+  $('#btn-emp-new').onclick = function () { if (isReadOnlyHr()) return; openEmp(null); };
   $('#btn-demo').onclick = loadDemo;
   $('#btn-leave-help').onclick = function () { var b = $('#leave-help'); b.hidden = !b.hidden; if (!b.hidden) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   $('#emp-q').addEventListener('input', renderHr);
@@ -2009,7 +2041,7 @@
   /* 설정 */
   $('#btn-set').onclick = function () { if (setting) openSet(); };
   $('#set-close').onclick = function () { $('#modal-set').hidden = true; };
-  $('#who-chip').onclick = function () { if (setting) openSet(); };
+  $('#who-chip').onclick = function () { if (setting && canViewAllHr()) openSet(); };
   $('#btn-portal').onclick = function (e) { e.preventDefault(); K.goPortal(); };
   $('#btn-gate-portal').onclick = K.goPortal;
   $('#btn-gate-retry').onclick = function () { location.reload(); };
