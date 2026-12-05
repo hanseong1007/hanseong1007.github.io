@@ -68,6 +68,8 @@
     <button type="button" data-tab="tax">🧾 세금</button>
   </nav>
 
+  <p class="scope-banner" id="scope-banner" hidden></p>
+
   <!-- ══════════ 인사 ══════════ -->
   <section id="view-hr">
     <div class="stats" id="hr-stats"></div>
@@ -167,6 +169,31 @@
         <button class="btn gray" id="btn-pay-calc" type="button">다시 계산</button>
       </div>
       <p class="note">근태 기록과 직원 급여 기준으로 <b>자동 계산</b>됩니다. 계산식·요율은 <b>⚙ 설정</b>에서 바꿀 수 있고, 직원 이름을 누르면 급여명세서가 열립니다.</p>
+
+      <div class="imgbar" id="pay-imgbar">
+        <div class="imgbar-hd">
+          <label class="chk"><input type="checkbox" id="pay-all-card" aria-label="전체 선택"> 전체 선택</label>
+          <span class="pickcnt" id="pay-picked">0명 선택</span>
+        </div>
+        <div class="row" style="margin-top:9px">
+          <button class="btn soft js-pay-img" type="button" disabled>🖼️ 이미지 일괄저장</button>
+        </div>
+        <div class="grid2" style="margin-top:9px">
+          <div class="field" id="pay-folder-field" style="margin:0">
+            <label class="lbl" for="pay-folder">저장 폴더·압축 파일 이름</label>
+            <input class="inp" id="pay-folder" type="text" autocomplete="off" placeholder="예: 급여명세서_2026-12">
+          </div>
+          <div class="field" id="pay-mode-field" style="margin:0">
+            <label class="lbl" for="pay-img-mode">휴대폰 저장 방식</label>
+            <select class="inp" id="pay-img-mode">
+              <option value="zip">ZIP 한 파일로 묶어 저장</option>
+              <option value="png">PNG 하나씩 차례로 저장</option>
+            </select>
+          </div>
+        </div>
+        <p class="note" id="pay-img-note"></p>
+        <p class="note msg" id="pay-img-msg" style="min-height:16px"></p>
+      </div>
     </div>
 
     <div class="tblwrap" id="pay-table-wrap">
@@ -177,6 +204,9 @@
     <div class="card" style="margin-top:12px">
       <h2>합계</h2>
       <div id="pay-total"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn soft js-pay-img" type="button" disabled>🖼️ 이미지 일괄저장</button>
+      </div>
     </div>
   </section>
 

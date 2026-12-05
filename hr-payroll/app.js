@@ -76,6 +76,7 @@
   var tab = 'hr', attView = 'table';  var attMonth = '', attEmp = '';
   var payMonth = '', taxMonth = '';
   var editId = null, attCell = null, psEmpId = '', psMonth = '', certKind = 'work', certEmpId = '';
+  var payPicked = {};   /* 급여 탭에서 이미지로 저장할 직원 (empId → 1) */
   var printCleanup = null;
 
   /* ══════════ 작은 도구 ══════════ */
@@ -174,6 +175,49 @@
     return emps().slice().sort(function (a, b) {
       return st(a) - st(b) || String(a.dept || '').localeCompare(String(b.dept || '')) || String(a.name || '').localeCompare(String(b.name || ''));
     });
+  }
+
+  /* ══════════ 열람 권한 ══════════
+     관리자(role=admin·아이디 phs7604) · 본부장(chief·박복심/0002) · 대표(ceo·고경덕/0003) ·
+     박한성(0001)은 인사·근태·급여·세금 탭에서 전체 직원 자료를 보고,
+     그 밖의 직원 계정은 자기 자료만 본다. (2026-12-05) */
+  var VIEW_ALL_IDS = ['phs7604', '0001', '0002', '0003'];
+  var VIEW_ALL_NAMES = ['박한성', '박복심', '고경덕'];
+  function whoOf(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase(); }
+  function canViewAllHr() {
+    if (!me) return false;
+    var role = String(me.role || '').toLowerCase();
+    var appr = String(me.apprRole || '').toLowerCase();
+    var id = whoOf(me.userId), nm = whoOf(me.name);
+    if (role === 'admin' || appr === 'chief' || appr === 'ceo' || appr === 'all') return true;
+    if (VIEW_ALL_IDS.indexOf(id) >= 0) return true;
+    if (nm && VIEW_ALL_NAMES.indexOf(nm) >= 0) return true;
+    return false;
+  }
+  /* 로그인 계정에 해당하는 직원 기록 — 사번 또는 성명이 같으면 본인으로 본다 */
+  function myEmps() {
+    if (!me) return [];
+    var id = whoOf(me.userId), nm = whoOf(me.name);
+    return emps().filter(function (e) {
+      var en = whoOf(e.name), eno = whoOf(e.no);
+      return (!!id && (id === eno || id === en)) || (!!nm && nm === en);
+    });
+  }
+  /* 화면에 보여 줄 직원 — 권한이 있으면 전부, 없으면 본인만 */
+  function viewEmps() {
+    var list = sortedEmps();
+    if (canViewAllHr()) return list;
+    var mine = {};
+    myEmps().forEach(function (e) { mine[e.id] = 1; });
+    return list.filter(function (e) { return mine[e.id]; });
+  }
+  function paintScope() {
+    var b = $('#scope-banner'); if (!b) return;
+    if (canViewAllHr()) { b.hidden = true; b.textContent = ''; return; }
+    var who = (me && (me.name || me.userId)) || '';
+    b.hidden = false;
+    b.textContent = '🔒 본인 자료만 보입니다' + (who ? ' · 로그인: ' + who : '') +
+      (myEmps().length ? '' : ' · 이 계정과 연결된 직원 정보가 없습니다. 관리자에게 사번·성명 확인을 요청해 주세요.');
   }
 
   /* ══════════ 연차 ══════════ */
@@ -530,6 +574,7 @@
     $('#att-month').value = attMonth;
     $('#pay-month').value = payMonth;
     $('#tax-month').value = taxMonth;
+    paintScope();
     fillEmpSelects();
     renderDatalists();
     renderHr(); renderAtt(); renderPay(); renderTax();
@@ -544,7 +589,7 @@
 
   /* ── 인사 ── */
   function renderHr() {
-    var list = sortedEmps();
+    var list = viewEmps();
     var active = list.filter(function (e) { return e.status === '재직'; });
     var leave = list.filter(function (e) { return e.status === '휴직'; });
     var m = thisMonth();
@@ -586,7 +631,7 @@
   /* ── 근태 ── */
   function renderAtt() {
     var ym = attMonth, days = monthDays(ym);
-    var list = sortedEmps().filter(function (e) { return attEmp ? e.id === attEmp : e.status !== '퇴직'; });
+    var list = viewEmps().filter(function (e) { return attEmp ? e.id === attEmp : e.status !== '퇴직'; });
     var head = '<thead><tr><th class="nm">직원</th>';
     for (var d = 1; d <= days; d++) {
       var w = wdOf(dateOf(ym, d));
@@ -622,7 +667,7 @@
   }
   function renderAttCal() {
     var ym = attMonth, days = monthDays(ym);
-    var e = attEmp ? empById(attEmp) : sortedEmps()[0];
+    var e = attEmp ? empById(attEmp) : viewEmps()[0];
     $('#att-cal-name').textContent = e ? (e.name + ' · ' + fmtMonth(ym)) : fmtMonth(ym);
     if (!e) { $('#att-cal').innerHTML = '<p class="mini">직원을 먼저 등록해 주세요.</p>'; return; }
     var first = wdOf(dateOf(ym, 1));
@@ -640,7 +685,7 @@
   }
   function renderAttSum() {
     var ym = attMonth;
-    var list = attEmp ? [empById(attEmp)].filter(Boolean) : sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var list = attEmp ? [empById(attEmp)].filter(Boolean) : viewEmps().filter(function (e) { return e.status !== '퇴직'; });
     var total = { workDays: 0, workedMin: 0, totalMin: 0, otMin: 0, nightMin: 0, holMin: 0, lateMin: 0, earlyMin: 0, absentDays: 0, annualDays: 0, halfDays: 0, leaveUsed: 0 };
     list.forEach(function (e) {
       var a = monthAgg(e.id, ym);
@@ -662,16 +707,44 @@
     }).join('') + '</div>';
   }
 
+  /* ── 체크박스(이미지 일괄저장할 직원) ── */
+  function pickedPayEmps() {
+    return viewEmps().filter(function (e) { return e.status !== '퇴직' && payPicked[e.id]; });
+  }
+  function paintPick() {
+    $$('.pay-pick').forEach(function (b) { b.checked = !!payPicked[b.getAttribute('data-pay')]; });
+    var total = $$('#pay-table tbody .pay-pick').length;
+    var n = pickedPayEmps().length;
+    ['#pay-all-card', '#pay-table .pay-all'].forEach(function (sel) {
+      var box = $(sel); if (!box) return;
+      box.checked = total > 0 && n >= total;
+      box.indeterminate = n > 0 && n < total;
+    });
+    var cnt = $('#pay-picked'); if (cnt) cnt.textContent = n + '명 선택';
+    $$('.js-pay-img').forEach(function (b) { b.disabled = n === 0; });
+  }
+  function setPickAll(on) {
+    $$('#pay-table tbody .pay-pick').forEach(function (b) {
+      var id = b.getAttribute('data-pay');
+      if (on) payPicked[id] = 1; else delete payPicked[id];
+    });
+    paintPick();
+  }
+
   /* ── 급여 ── */
   function renderPay() {
     var ym = payMonth;
     var q = ($('#pay-q') && $('#pay-q').value || '').trim();
-    var list = sortedEmps().filter(function (e) {
+    var list = viewEmps().filter(function (e) {
       if (e.status === '퇴직') return false;
       if (q && !K.matchQuery(e.name + ' ' + (e.dept || ''), q)) return false;
       return true;
     });
-    var head = '<thead><tr><th>성명</th><th>근무</th><th>기본급</th><th>자가운전</th><th>식대</th><th>연장</th><th>야간</th><th>휴일</th><th>상여</th>' +
+    var alive = {};
+    list.forEach(function (e) { alive[e.id] = 1; });
+    Object.keys(payPicked).forEach(function (id) { if (!alive[id]) delete payPicked[id]; });
+
+    var head = '<thead><tr><th class="chk"><input type="checkbox" class="pay-all" aria-label="전체 선택"></th><th>성명</th><th>근무</th><th>기본급</th><th>자가운전</th><th>식대</th><th>연장</th><th>야간</th><th>휴일</th><th>상여</th>' +
       '<th>지급계</th><th>4대보험</th><th>소득세</th><th>주민세</th><th>공제계</th><th>실수령</th></tr></thead>';
     var body = '', cards = '', sum = { gross: 0, ded: 0, net: 0, base: 0, car: 0, meal: 0, ot: 0, ins: 0, tax: 0 };
     list.forEach(function (e) {
@@ -680,6 +753,7 @@
       sum.base += amtOf(c, 'P001'); sum.car += amtOf(c, 'P010'); sum.meal += amtOf(c, 'P002'); sum.ot += amtOf(c, 'P003');
       sum.ins += insuranceTotal(c); sum.tax += amtOf(c, 'D005') + amtOf(c, 'D006');
       body += '<tr data-pay="' + esc(e.id) + '">' +
+        '<td class="chk"><input type="checkbox" class="pay-pick" data-pay="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' 선택"></td>' +
         '<td class="nm">' + esc(e.name) + '<span class="sub2">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></td>' +
         '<td>' + c.agg.workDays + '일</td>' +
         '<td>' + won(amtOf(c, 'P001')) + '</td>' +
@@ -696,7 +770,8 @@
         '<td>' + won(c.ded) + '</td>' +
         '<td class="net">' + won(c.net) + '</td></tr>';
       cards += '<div class="item pay-card" data-pay="' + esc(e.id) + '">' +
-        '<div class="tx"><div class="hd"><b>' + esc(e.name) + '</b>' +
+        '<div class="tx"><div class="hd"><input type="checkbox" class="pay-pick" data-pay="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' 선택">' +
+        '<b>' + esc(e.name) + '</b>' +
         '<span class="badge gray">' + c.agg.workDays + '일 근무</span><span class="sp"></span>' +
         '<span class="mini">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></div>' +
         '<div class="paynums">' +
@@ -705,8 +780,8 @@
         '<div class="net"><i>실수령</i><b>' + won(c.net) + '</b></div>' +
         '</div></div></div>';
     });
-    if (!list.length) body = '<tr><td colspan="15" style="padding:24px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
-    else body += '<tr class="total"><td>합계</td><td></td><td>' + won(sum.base) + '</td><td>' + won(sum.car) + '</td><td>' + won(sum.meal) + '</td><td>' + won(sum.ot) +
+    if (!list.length) body = '<tr><td colspan="16" style="padding:24px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
+    else body += '<tr class="total"><td class="chk"></td><td>합계</td><td></td><td>' + won(sum.base) + '</td><td>' + won(sum.car) + '</td><td>' + won(sum.meal) + '</td><td>' + won(sum.ot) +
       '</td><td></td><td></td><td></td><td>' + won(sum.gross) + '</td><td>' + won(sum.ins) + '</td><td>' + won(sum.tax) +
       '</td><td></td><td>' + won(sum.ded) + '</td><td class="net">' + won(sum.net) + '</td></tr>';
     $('#pay-table').innerHTML = head + '<tbody>' + body + '</tbody>';
@@ -715,11 +790,191 @@
       '<dt>총 지급</dt><dd><b>' + won(sum.gross) + '원</b></dd>' +
       '<dt>총 공제</dt><dd><b>' + won(sum.ded) + '원</b></dd>' +
       '<dt>총 실수령</dt><dd><b style="color:var(--brand-dark);font-size:15px">' + won(sum.net) + '원</b></dd></div>';
+    if ($('#pay-folder')) {
+      var fv = String($('#pay-folder').value || '').trim();
+      if (!fv || /^급여명세서_\d{4}-\d{2}$/.test(fv)) $('#pay-folder').value = '급여명세서_' + ym;
+    }
+    paintPayImgNote();
+    paintPick();
+  }
+
+  /* ══════════ 급여명세서 이미지(PNG) 일괄 저장 ══════════
+     PC 브라우저: 폴더를 골라(showDirectoryPicker) 그 폴더에 PNG 로 바로 저장
+     휴대폰·앱(미지원): 폴더를 고를 수 없으므로 ZIP 한 파일 또는 PNG 하나씩 내려받기 */
+  function canPickDir() { return typeof window.showDirectoryPicker === 'function'; }
+  function safeName(s) { return String(s == null ? '' : s).replace(/[\\\/:*?"<>|\r\n\t]/g, '').trim() || '직원'; }
+  function payImgFolder() {
+    var v = (($('#pay-folder') || {}).value || '').trim();
+    return safeName(v || ('급여명세서_' + payMonth));
+  }
+  function pngNameOf(e, ym) { return '급여명세서_' + safeName(e.name) + '_' + ym + '.png'; }
+  function payImgMsg(t) { var el = $('#pay-img-msg'); if (el) el.textContent = t || ''; }
+  function paintPayImgNote() {
+    var el = $('#pay-img-note'); if (!el) return;
+    var pc = canPickDir();
+    /* PC 는 폴더 선택 창에서 폴더를 고르므로 이름 칸을 숨긴다. 휴대폰은 이름 칸·방식 칸을 쓴다. */
+    if ($('#pay-mode-field')) $('#pay-mode-field').hidden = pc;
+    if ($('#pay-folder-field')) $('#pay-folder-field').hidden = pc;
+    el.innerHTML = pc
+      ? 'PC 브라우저: <b>🖼️ 이미지 일괄저장</b>을 누르고 <b>저장할 폴더</b>를 고르면, 체크한 직원의 급여명세서가 <b>PNG 파일</b>로 그 폴더에 바로 저장됩니다. (폴더 선택을 취소하면 저장하지 않습니다)'
+      : '휴대폰·앱: 운영체제 제한으로 저장 폴더를 직접 고를 수 없습니다. 위 이름의 <b>ZIP 한 파일</b>로 묶어 <b>다운로드 폴더</b>에 저장하거나(추천), <b>PNG 하나씩</b> 차례로 내려받습니다.';
+  }
+  function canvasPng(canvas) {
+    return new Promise(function (res, rej) {
+      if (!canvas || !canvas.toBlob) return rej(new Error('그림을 PNG로 만들 수 없습니다'));
+      canvas.toBlob(function (b) { b ? res(b) : rej(new Error('PNG를 만들지 못했습니다')); }, 'image/png');
+    });
+  }
+  function renderSlipPng(e, ym) {
+    return window.KDWPDF.render(payslipHtml(e, ym, {}), {}).then(canvasPng);
+  }
+  function downloadBlob(blob, name) {
+    var a = document.createElement('a');
+    var url = URL.createObjectURL(blob);
+    a.href = url; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+  }
+  function downloadPngs(files) {
+    var i = 0;
+    return new Promise(function (res) {
+      (function next() {
+        if (i >= files.length) { res(true); return; }
+        var f = files[i++];
+        downloadBlob(new Blob([f.u8], { type: 'image/png' }), f.name);
+        setTimeout(next, 420);
+      })();
+    });
+  }
+
+  /* ── 아주 작은 ZIP 만들기 (압축 없이 묶기 · 한글 파일명) ── */
+  var CRC_TABLE = null;
+  function crcTable() {
+    if (CRC_TABLE) return CRC_TABLE;
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    CRC_TABLE = t; return t;
+  }
+  function crc32(u8) {
+    var t = crcTable(), c = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files) {
+    var enc = new TextEncoder(), now = new Date();
+    var tm = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+    var dt = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+    var parts = [], central = [], off = 0;
+    files.forEach(function (f) {
+      var nm = enc.encode(f.name), data = f.u8, crc = crc32(data);
+      var lh = new Uint8Array(30 + nm.length), dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+      dv.setUint16(8, 0, true); dv.setUint16(10, tm, true); dv.setUint16(12, dt, true);
+      dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+      dv.setUint16(26, nm.length, true); dv.setUint16(28, 0, true);
+      lh.set(nm, 30);
+      parts.push(lh, data);
+      var ch = new Uint8Array(46 + nm.length), cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, tm, true); cv.setUint16(14, dt, true);
+      cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nm.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, off, true);
+      ch.set(nm, 46);
+      central.push(ch);
+      off += lh.length + data.length;
+    });
+    var csize = central.reduce(function (n, c) { return n + c.length; }, 0);
+    var eo = new Uint8Array(22), ev = new DataView(eo.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+    ev.setUint32(12, csize, true); ev.setUint32(16, off, true);
+    var all = parts.concat(central, [eo]);
+    var total = all.reduce(function (n, c) { return n + c.length; }, 0);
+    var out = new Uint8Array(total), at = 0;
+    all.forEach(function (c) { out.set(c, at); at += c.length; });
+    return new Blob([out], { type: 'application/zip' });
+  }
+
+  function savePayImages() {
+    if (!window.KDWPDF || !window.KDWPDF.render) { toast('그림 저장 도구를 불러오지 못했습니다', true); return; }
+    var ym = payMonth;
+    var list = pickedPayEmps();
+    if (!list.length) { toast('이미지로 저장할 직원을 먼저 체크해 주세요', true); return; }
+    var folder = payImgFolder();
+    var btns = $$('.js-pay-img');
+    btns.forEach(function (b) { b.disabled = true; });
+    function done() { btns.forEach(function (b) { b.disabled = !!($('#pay-picked') && pickedPayEmps().length === 0); }); paintPick(); }
+    function fail(err) {
+      done();
+      if (err && err.name === 'AbortError') { payImgMsg('폴더 선택을 취소했습니다 · 저장하지 않았습니다'); toast('폴더 선택을 취소했습니다'); return; }
+      var msg = '이미지를 저장하지 못했습니다 · ' + K.errText(err);
+      payImgMsg(msg); toast(msg, true);
+    }
+
+    var dir = null;
+    var start = Promise.resolve();
+    if (canPickDir()) {
+      payImgMsg('저장할 폴더를 고르는 중…');
+      start = window.showDirectoryPicker({ id: 'kdw-payslip-png', mode: 'readwrite' }).then(function (d) { dir = d; }, function (err) {
+        if (err && err.name === 'AbortError') throw err;
+        dir = null;   /* 브라우저가 폴더를 열어 주지 못하면 ZIP 으로 */
+      });
+    }
+
+    start.then(function () {
+      var files = [];
+      var chain = Promise.resolve();
+      list.forEach(function (e, i) {
+        chain = chain.then(function () {
+          payImgMsg('저장 중 (' + (i + 1) + '/' + list.length + ')… ' + e.name);
+          return renderSlipPng(e, ym).then(function (blob) {
+            var name = pngNameOf(e, ym);
+            if (dir) {
+              return dir.getFileHandle(name, { create: true })
+                .then(function (fh) { return fh.createWritable(); })
+                .then(function (w) { return w.write(blob).then(function () { return w.close(); }); })
+                .then(function () { return null; });
+            }
+            return blob.arrayBuffer().then(function (ab) {
+              files.push({ name: name, u8: new Uint8Array(ab), size: blob.size });
+              return null;
+            });
+          });
+        });
+      });
+      return chain.then(function () { return files; });
+    }).then(function (files) {
+      if (dir) {
+        var dn = dir.name ? (' · ' + dir.name) : '';
+        payImgMsg('✅ ' + list.length + '개 PNG를 선택한 폴더에 저장했습니다' + dn);
+        toast(list.length + '개 PNG를 폴더에 저장했습니다');
+        done(); return;
+      }
+      var mode = (($('#pay-img-mode') || {}).value) || 'zip';
+      if (mode === 'png') {
+        payImgMsg('PNG ' + files.length + '개를 차례로 내려받는 중…');
+        return downloadPngs(files).then(function () {
+          payImgMsg('✅ PNG ' + files.length + '개를 내려받았습니다 (다운로드 폴더)');
+          toast('PNG ' + files.length + '개를 내려받았습니다');
+          done();
+        });
+      }
+      var blob = zipStore(files);
+      downloadBlob(blob, folder + '.zip');
+      payImgMsg('✅ ' + folder + '.zip · ' + files.length + '개 (' + Math.max(1, Math.round(blob.size / 1024)) + 'KB)를 내려받았습니다');
+      toast(folder + '.zip 을 내려받았습니다');
+      done();
+    }).catch(fail);
   }
 
   /* ── 세금 ── */
   function taxSummary(ym) {
-    var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var list = viewEmps().filter(function (e) { return e.status !== '퇴직'; });
     var p = (setting.pay) || DEF_SET().pay;
     var r = p.rates || {};
     var t = {
@@ -790,7 +1045,7 @@
   function yearEmpRows(year) {
     var limitYm = thisMonth();
     var out = [];
-    sortedEmps().filter(function (e) { return e.status !== '퇴직'; }).forEach(function (e) {
+    viewEmps().filter(function (e) { return e.status !== '퇴직'; }).forEach(function (e) {
       var t = { emp: e, gross: 0, exempt: 0, taxable: 0, incomeTax: 0, localTax: 0, ins: 0, net: 0 };
       for (var m = 1; m <= 12; m++) {
         var ym = year + '-' + pad2(m);
@@ -821,7 +1076,8 @@
   }
 
   function fillEmpSelects() {
-    var list = sortedEmps();
+    var list = viewEmps();
+    if (attEmp && !list.some(function (e) { return e.id === attEmp; })) attEmp = '';
     var cur = $('#att-emp').value;
     $('#att-emp').innerHTML = '<option value="">전체 직원</option>' + list.map(function (e) {
       return '<option value="' + esc(e.id) + '">' + esc(e.name + (e.dept ? ' · ' + e.dept : '')) + '</option>';
@@ -1012,7 +1268,7 @@
   }
   function fillMonth() {
     var ym = attMonth;
-    var list = attEmp ? [empById(attEmp)].filter(Boolean) : sortedEmps().filter(function (e) { return e.status === '재직'; });
+    var list = attEmp ? [empById(attEmp)].filter(Boolean) : viewEmps().filter(function (e) { return e.status === '재직'; });
     confirmAsk('평일 정상 근무 채우기', fmtMonth(ym) + ' 평일(월~금)에 <b>' + list.length + '명</b>의 정상 근무를 채웁니다.<br>이미 기록이 있는 날은 건드리지 않습니다.', '채우기').then(function (ok) {
       if (!ok) return;
       var n = 0;
@@ -1032,7 +1288,7 @@
     });
   }
   function clearMonth() {
-    var list = attEmp ? [empById(attEmp)].filter(Boolean) : sortedEmps();
+    var list = attEmp ? [empById(attEmp)].filter(Boolean) : viewEmps();
     confirmAsk('이 달 기록 지우기', fmtMonth(attMonth) + ' <b>' + (attEmp ? empById(attEmp).name : '전체 직원') + '</b>의 근태 기록을 모두 지웁니다.<br>되살릴 수 없습니다.', '지우기').then(function (ok) {
       if (!ok) return;
       var ids = {};
@@ -1511,7 +1767,7 @@
   /* ══════════ 내보내기 · 인쇄 ══════════ */
   function payrollCsv() {
     var ym = payMonth;
-    var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var list = viewEmps().filter(function (e) { return e.status !== '퇴직'; });
     var rows = [['귀속월', '성명', '사번', '부서', '직급', '근무일수', '기본급', '자가운전보조금', '식대', '연장근로수당', '야간근로수당', '휴일근로수당', '상여', '지급계', '국민연금', '건강보험', '장기요양', '고용보험', '소득세', '주민세', '공제계', '실수령']];
     list.forEach(function (e) {
       var c = calcPay(e, ym);
@@ -1558,7 +1814,7 @@
     downloadFile('지급명세서요약_' + year + '.csv', csvText(rows));
   }
   function ledgerHtml(ym) {
-    var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
+    var list = viewEmps().filter(function (e) { return e.status !== '퇴직'; });
     var co = setting.company || {};
     var tot = { gross: 0, ded: 0, net: 0 };
     var body = list.map(function (e, i) {
@@ -1632,7 +1888,7 @@
     var b = e.target.closest('[data-v]'); if (!b) return;
     var v = b.getAttribute('data-v');
     if (v === 'cal' && !attEmp) {
-      var first = sortedEmps().filter(function (x) { return x.status !== '퇴직'; })[0];
+      var first = viewEmps().filter(function (x) { return x.status !== '퇴직'; })[0];
       if (first) { attEmp = first.id; $('#att-emp').value = first.id; }
     }
     setAttView(v);
@@ -1687,13 +1943,29 @@
   $('#btn-pay-print').onclick = function () { printHtml(ledgerHtml(payMonth), true); };
   $('#btn-pay-pdf').onclick = function () { savePdf(ledgerHtml(payMonth), fileName('급여대장', payMonth), true); };
   $('#pay-table').addEventListener('click', function (e) {
+    if (e.target.closest('input')) return;
     var tr = e.target.closest('[data-pay]'); if (!tr) return;
     openPayslip(tr.getAttribute('data-pay'), payMonth);
   });
   $('#pay-cards').addEventListener('click', function (e) {
+    if (e.target.closest('input')) return;
     var tr = e.target.closest('[data-pay]'); if (!tr) return;
     openPayslip(tr.getAttribute('data-pay'), payMonth);
   });
+  function onPayPick(e) {
+    var b = e.target;
+    if (!b || !b.classList || !b.classList.contains('pay-pick')) return;
+    var id = b.getAttribute('data-pay');
+    if (b.checked) payPicked[id] = 1; else delete payPicked[id];
+    paintPick();
+  }
+  $('#pay-table').addEventListener('change', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('pay-all')) { setPickAll(!!e.target.checked); return; }
+    onPayPick(e);
+  });
+  $('#pay-cards').addEventListener('change', onPayPick);
+  if ($('#pay-all-card')) $('#pay-all-card').addEventListener('change', function () { setPickAll(!!this.checked); });
+  $$('.js-pay-img').forEach(function (b) { b.addEventListener('click', savePayImages); });
   $('#ps-close').onclick = function () { $('#modal-payslip').hidden = true; };
   $('#ps-apply').onclick = applyAdj;
   $('#ps-paydate').addEventListener('change', renderPsPreview);
@@ -1903,8 +2175,11 @@
     leave: function (empId, ym) { var e = empById(empId); return e ? leaveInfo(e, ym) : null; },
     payslipHtml: payslipHtml, ledgerHtml: ledgerHtml, certHtml: certHtml, taxSummary: taxSummary,
     openCert: openCert, openPayslip: openPayslip, ledgerHtmlOf: function (ym) { return ledgerHtml(ym); },
-    state: function () { return { tab: tab, emps: emps().length, atts: atts().length, setting: setting, month: payMonth }; },
-    todayCalc: function (emp, rec) { return dayCalc(emp, rec); }
+    state: function () { return { tab: tab, emps: emps().length, viewEmps: viewEmps().length, atts: atts().length, setting: setting, month: payMonth, canViewAll: canViewAllHr(), me: me }; },
+    todayCalc: function (emp, rec) { return dayCalc(emp, rec); },
+    canViewAllHr: canViewAllHr, viewEmps: viewEmps, myEmps: myEmps,
+    picked: function () { return pickedPayEmps().map(function (e) { return e.name; }); },
+    savePayImages: savePayImages, pngName: pngNameOf, zipStore: zipStore
   };
 
   boot();

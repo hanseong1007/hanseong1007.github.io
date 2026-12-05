@@ -183,6 +183,18 @@ table{border-collapse:collapse;width:100%}
 .pay-table tr.total td{background:#f2f8f5;font-weight:800;border-top:2px solid var(--brand-line)}
 .pay-table td.net{font-weight:800;color:var(--brand-dark);background:#fbfdfc}
 .pay-table .sub2{display:block;font-size:10.5px;color:var(--muted);font-weight:600}
+.pay-table th.chk,.pay-table td.chk{width:34px;min-width:34px;text-align:center;padding-left:6px;padding-right:0}
+.pay-table td.chk input{width:17px;height:17px;vertical-align:middle}
+
+/* 급여 이미지 일괄저장 */
+.imgbar{margin-top:12px;padding:10px 11px;background:#f7faf8;border:1px solid var(--line2);border-radius:12px}
+.imgbar-hd{display:flex;align-items:center;gap:9px}
+.imgbar .chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:var(--ink2)}
+.imgbar .chk input{width:17px;height:17px}
+.imgbar .pickcnt{margin-left:auto;font-size:12px;font-weight:800;color:var(--brand-dark)}
+.imgbar #pay-img-msg{color:var(--brand-dark);font-weight:700}
+.pay-card .hd .pay-pick{width:17px;height:17px;flex:0 0 auto;margin-right:1px}
+.scope-banner{margin:10px 0 0;padding:9px 11px;background:#fff8e8;border:1px solid #f0dca8;border-radius:10px;font-size:12px;font-weight:700;color:#8a6212;line-height:1.55}
 
 /* 표 — 설정 항목 */
 .mini-table{min-width:720px;font-size:12px}
