@@ -252,14 +252,13 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.7; resize: ver
 /* ── 받아쓰기 → 노트 첨부 · 손글씨 필기 (2026-12-05) ─────────────────── */
 /* 받아쓰기 패널의 '노트에 N자' 표시와 [📝 노트에 넣기]·[👀 보기] */
 .rec-attach {
-  display: flex; align-items: center; gap: 6px; margin-top: 8px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 8px;
   padding: 6px 8px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line);
 }
 .rec-attach[hidden] { display: none; }
-.rec-attach .tiny {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4;
-}
+.rec-attach .tiny { flex: 1 1 100%; min-width: 0; line-height: 1.45; word-break: keep-all; }
 .rec-attach .tiny b { color: var(--brand); }
+.rec-attach .ra-btns { display: flex; gap: 6px; margin-left: auto; }
 .rec-attach .kb-mini { flex: 0 0 auto; white-space: nowrap; }
 #recAttachPush.on { background: var(--brand); color: #fff; }
 

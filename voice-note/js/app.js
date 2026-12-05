@@ -215,9 +215,9 @@
       '<div class="live" id="recLive"></div>' +
       '<div class="rec-attach" id="recAttach" hidden>' +
       '<span class="tiny" id="recAttachInfo">📝 아직 노트에 글이 없습니다</span>' +
-      '<span class="grow"></span>' +
+      '<span class="ra-btns">' +
       '<button class="kb-mini" id="recAttachPush">📝 노트에 넣기</button>' +
-      '<button class="kb-mini" id="recAttachSee">👀 보기</button>' +
+      '<button class="kb-mini" id="recAttachSee">👀 보기</button></span>' +
       '</div>' +
       '<div class="recbar">' +
       '<button class="recbtn" id="recPlay" aria-label="시작">●</button>' +
