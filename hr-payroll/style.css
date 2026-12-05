@@ -86,7 +86,8 @@ textarea.inp{height:auto;min-height:64px;padding:9px 11px;line-height:1.5;resize
 .sheet-head .sp{flex:1}
 .sheet-body{overflow:auto;padding:12px;flex:1;-webkit-overflow-scrolling:touch}
 .sheet-foot{background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(10px + var(--safe-b));display:flex;gap:8px}
-.sheet-foot .btn{flex:1}
+.sheet-foot .btn{flex:1;min-width:0;white-space:nowrap;font-size:13.5px;padding:0 10px}
+@media(max-width:430px){.sheet-foot{gap:6px;padding-left:8px;padding-right:8px}.sheet-foot .btn{font-size:12.5px;padding:0 7px}}
 .toast{position:fixed;left:50%;bottom:calc(20px + var(--safe-b));transform:translate(-50%,20px);background:#14231d;color:#fff;
        padding:11px 16px;border-radius:12px;font-size:13.5px;font-weight:700;z-index:90;opacity:0;pointer-events:none;transition:.18s;max-width:88vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
@@ -284,33 +285,73 @@ table{border-collapse:collapse;width:100%}
 .pslip .ps-t .netv{background:#dcecf7;font-weight:800;font-size:10pt}
 .pslip .ps-t tr.memo td{height:18mm;vertical-align:top;text-align:left;line-height:1.5}
 .pslip .ps-t tr.memo td:first-child{background:#f6f6f6;font-weight:800;vertical-align:middle;text-align:center}
+/* 증명서 인적사항 표 — 라벨/값이 칸 안에서 어긋나지 않게 */
+.pdoc .ct-t{width:100%;border-collapse:collapse;table-layout:fixed;margin:11px 0 6px;font-size:10pt}
+.pdoc .ct-t col.k{width:19%}
+.pdoc .ct-t col.v{width:31%}
+.pdoc .ct-t th,.pdoc .ct-t td{border:1px solid #333;padding:5px 6px;font-size:10pt;line-height:1.45;vertical-align:middle;word-break:keep-all;overflow-wrap:break-word}
+.pdoc .ct-t th{background:#f4f5f4;font-weight:800;text-align:center;white-space:nowrap;letter-spacing:.5px}
+.pdoc .ct-t td{text-align:left;padding-left:9px;font-weight:700;color:#111}
+.pdoc .ct-t td.l{padding-left:9px}
+.pdoc .ct-t td b{font-weight:800}
+
 @media(max-width:560px){
   .paper-preview{padding:6px}
-  .paper-preview .pslip{font-size:7.2pt}
-  .paper-preview .pslip .ps-t{font-size:7.2pt}
-  .paper-preview .pslip .ps-t th,.paper-preview .pslip .ps-t td{padding:.9mm 1mm;height:5.2mm}
+  .paper-preview .pdoc{padding:8mm 6mm}
+  .paper-preview .pdoc.pslip{padding:0}
+  .paper-preview .pdoc .ph .co{font-size:10pt}
+  .paper-preview .pdoc .ph .tg{font-size:8pt}
+  .paper-preview .pdoc h3{font-size:15pt;letter-spacing:5px;margin:10px 0 12px}
+  .paper-preview .pdoc .ct-t{font-size:8.2pt;margin:9px 0 4px}
+  .paper-preview .pdoc .ct-t th,.paper-preview .pdoc .ct-t td{padding:3px 3px;font-size:8.2pt;line-height:1.4}
+  .paper-preview .pdoc .ct-t td{padding-left:6px}
+  .paper-preview .pdoc .body{font-size:9.5pt;line-height:1.75;margin:10px 0}
+  .paper-preview .pdoc .sign{font-size:9.5pt;line-height:1.75;margin-top:12px}
+  .paper-preview .pdoc .sign .seal{width:15mm;height:15mm;line-height:12mm;font-size:7pt;margin-left:4px}
+  .paper-preview .pdoc .foot{font-size:8pt;margin-top:12px}
+
+  .paper-preview .pslip{font-size:6.8pt}
+  .paper-preview .pslip .ps-t{font-size:6.8pt}
+  .paper-preview .pslip .ps-t th,.paper-preview .pslip .ps-t td{padding:.7mm .6mm;font-size:6.8pt;height:4.6mm;line-height:1.25;word-break:keep-all}
+  .paper-preview .pslip .ps-t col.c1,.paper-preview .pslip .ps-t col.c3{width:24%}
+  .paper-preview .pslip .ps-t col.c2,.paper-preview .pslip .ps-t col.c4{width:26%}
+  .paper-preview .pslip .ps-info col.c1,.paper-preview .pslip .ps-info col.c3{width:15%}
+  .paper-preview .pslip .ps-info col.c2,.paper-preview .pslip .ps-info col.c4{width:35%}
   .paper-preview .pslip .ps-top{padding:3.5mm 2.5mm 2.5mm}
-  .paper-preview .pslip .ps-ttl{font-size:15pt;letter-spacing:5px;margin-left:5px}
+  .paper-preview .pslip .ps-ttl{font-size:14pt;letter-spacing:4px;margin-left:4px}
   .paper-preview .pslip .ps-sub{margin-top:2.5mm}
   .paper-preview .pslip .ps-brand{font-size:8pt}
   .paper-preview .pslip .ps-emblem{width:5.5mm;height:5.5mm}
-  .paper-preview .pslip .ps-yymm{font-size:7pt}
-  .paper-preview .pslip .ps-t tr.bar td{font-size:7.6pt;letter-spacing:1px;height:5mm}
+  .paper-preview .pslip .ps-yymm{font-size:6.8pt}
+  .paper-preview .pslip .ps-t tr.bar td{font-size:7.2pt;letter-spacing:1px;height:4.6mm;padding:.7mm .6mm}
   .paper-preview .pslip .ps-t tr.memo td{height:12mm}
-  .paper-preview .pslip .ps-t .num{padding-right:1.2mm}
-  .paper-preview .pslip .ps-t .netv{font-size:8.4pt}
+  .paper-preview .pslip .ps-t .num{padding-right:.9mm}
+  .paper-preview .pslip .ps-t .small{font-size:6.2pt}
+  .paper-preview .pslip .ps-t .netv{font-size:7.4pt}
 }
+
+/* PDF 저장용 화면 밖 지면 — 화면에 보이지 않게 두고 그림으로 그린다 */
+.kdw-export-stage{position:absolute !important;left:-20000px !important;top:0 !important;background:#fff !important;
+  box-sizing:border-box;z-index:-1;pointer-events:none}
+.kdw-export-stage.is-pad{padding:12mm 12mm 12mm}
+.kdw-export-stage .pdoc{margin:0 !important;max-width:none !important;border-radius:0 !important;box-shadow:none !important;width:auto}
+.kdw-export-stage .pdoc.pslip{width:100% !important;max-width:none !important}
 
 /* 인쇄 */
 #print-area{display:none}
 @media print{
   @page{size:A4 portrait;margin:12mm}
-  html,body{background:#fff !important}
-  body>*{display:none !important}
-  #print-area{display:block !important}
-  .pdoc{box-shadow:none;padding:0;max-width:none}
-  .pdoc table{page-break-inside:auto}
-  .pdoc tr{page-break-inside:avoid}
+  html,body{background:#fff !important;margin:0 !important;padding:0 !important;height:auto !important;min-height:0 !important;overflow:visible !important}
+  body>*:not(#print-area){display:none !important}
+  #print-area{display:block !important;position:static !important;width:100% !important;max-width:none !important;
+    height:auto !important;max-height:none !important;overflow:visible !important;margin:0 !important;padding:0 !important}
+  #toast,.mask,.topbar{display:none !important}
+  #print-area .pdoc{box-shadow:none !important;padding:0 !important;max-width:none !important;border-radius:0 !important;margin:0 !important;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print-area .pdoc.pslip{border:0 !important}
+  #print-area .pdoc table{page-break-inside:auto}
+  #print-area .pdoc tr,#print-area .pdoc .ct-t tr{page-break-inside:avoid}
+  #print-area .pdoc th,#print-area .pdoc td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 .tipcard{background:#fbfdfc}
 .tipcard h2{color:var(--brand-dark)}

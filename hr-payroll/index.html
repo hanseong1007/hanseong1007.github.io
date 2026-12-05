@@ -163,6 +163,7 @@
       <div class="row" style="margin-top:9px">
         <button class="btn soft" id="btn-pay-csv" type="button">CSV 내보내기</button>
         <button class="btn gray" id="btn-pay-print" type="button">급여대장 A4 인쇄</button>
+        <button class="btn gray" id="btn-pay-pdf" type="button">📥 PDF 저장</button>
         <button class="btn gray" id="btn-pay-calc" type="button">다시 계산</button>
       </div>
       <p class="note">근태 기록과 직원 급여 기준으로 <b>자동 계산</b>됩니다. 계산식·요율은 <b>⚙ 설정</b>에서 바꿀 수 있고, 직원 이름을 누르면 급여명세서가 열립니다.</p>
@@ -190,6 +191,7 @@
         <button class="btn soft" id="btn-tax-csv" type="button">월 원천세 CSV</button>
         <button class="btn gray" id="btn-tax-year-csv" type="button">연간 요약 CSV</button>
         <button class="btn gray" id="btn-tax-print" type="button">A4 인쇄</button>
+        <button class="btn gray" id="btn-tax-pdf" type="button">📥 PDF 저장</button>
       </div>
       <p class="note">원천세 신고서에 옮겨 적기 좋게 정리한 <b>참고 자료</b>입니다. 실제 신고는 홈택스에서 확인해 주세요.</p>
     </div>
@@ -371,7 +373,8 @@
     </div>
     <div class="sheet-foot">
       <button class="btn gray" id="ps-copy" type="button">카톡용 글 복사</button>
-      <button class="btn" id="ps-print" type="button">A4 인쇄 / PDF</button>
+      <button class="btn gray" id="ps-pdf" type="button">📥 PDF 저장</button>
+      <button class="btn" id="ps-print" type="button">🖨 A4 인쇄</button>
     </div>
   </div>
 </div>
@@ -391,7 +394,8 @@
       <div id="cert-preview" class="paper-preview"></div>
     </div>
     <div class="sheet-foot">
-      <button class="btn" id="cert-print" type="button">A4 인쇄 / PDF</button>
+      <button class="btn gray" id="cert-pdf" type="button">📥 PDF 저장</button>
+      <button class="btn" id="cert-print" type="button">🖨 A4 인쇄</button>
     </div>
   </div>
 </div>
@@ -513,6 +517,7 @@
 
 <script src="/sec.js"></script>
 <script src="kdrm.js"></script>
+<script src="exportdoc.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -76,6 +76,7 @@
   var tab = 'hr', attView = 'table';  var attMonth = '', attEmp = '';
   var payMonth = '', taxMonth = '';
   var editId = null, attCell = null, psEmpId = '', psMonth = '', certKind = 'work', certEmpId = '';
+  var printCleanup = null;
 
   /* ══════════ 작은 도구 ══════════ */
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -1255,37 +1256,75 @@
     var use = $('#cert-use').value || '';
     var isWork = certKind === 'work';
     var lv = leaveInfo(e);
-    var meta = '<div class="meta">' +
-      '<div><span>성　명</span> <b>' + esc(e.name) + '</b>' + (e.birth ? '　<span>생년월일</span> ' + esc(e.birth) : '') + '</div>' +
-      (e.rrn ? '<div><span>주민번호</span> ' + esc(e.rrn) + '</div>' : '') +
-      '<div><span>부　서</span> ' + esc(e.dept || '-') + '　<span>직　급</span> ' + esc(e.rank || '-') + '</div>' +
-      '<div><span>입사일</span> ' + fmtDateKo(e.hire) + (isWork ? '　<span>재직기간</span> ' + (lv.years ? lv.years + '년' : '1년 미만') : '') + '</div>' +
-      (e.empType ? '<div><span>고용형태</span> ' + esc(e.empType) + '　<span>담당업무</span> ' + esc(e.memo || '-') + '</div>' : '') +
-      '</div>';
+    var period = lv.years ? lv.years + '년' : '1년 미만';
+    var row = function (k1, v1, k2, v2) {
+      return '<tr><th>' + k1 + '</th><td>' + v1 + '</td><th>' + k2 + '</th><td>' + v2 + '</td></tr>';
+    };
+    var info = '<table class="ct-t"><colgroup><col class="k"><col class="v"><col class="k"><col class="v"></colgroup>' +
+      '<tr><th>용　도</th><td colspan="3" class="l">' + esc(use || '-') + '</td></tr>' +
+      row('성　명', '<b>' + esc(e.name) + '</b>', '생년월일', esc(e.birth || '-')) +
+      (e.rrn ? '<tr><th>주민번호</th><td colspan="3" class="l">' + esc(e.rrn) + '</td></tr>' : '') +
+      row('부　서', esc(e.dept || '-'), '직　급', esc(e.rank || '-')) +
+      row('입사일', fmtDateKo(e.hire), '재직기간', period) +
+      row('고용형태', esc(e.empType || '-'), '담당업무', esc(e.memo || '-')) +
+      '</table>';
     var body = isWork
       ? '<div class="body">위 사람은 ' + esc(co.name || '(주)경덕농수산') + '에 재직하고 있음을 증명합니다.</div>'
       : '<div class="body">위 사람은 ' + fmtDateKo(e.hire) + '부터 ' + fmtDateKo(today()) + '까지<br>' + esc(co.name || '(주)경덕농수산') + '에서 ' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '(으)로 근무하였음을 증명합니다.</div>';
-    return '<div class="pdoc">' +
+    return '<div class="pdoc ct">' +
       '<div class="ph"><div class="co">' + esc(co.name || '(주)경덕농수산') + '</div>' +
       (co.bizno ? '<div class="tg">사업자등록번호 ' + esc(co.bizno) + '</div>' : '') + '</div>' +
       '<h3>' + (isWork ? '재 직 증 명 서' : '경 력 증 명 서') + '</h3>' +
-      (use ? '<div class="meta"><div><span>용　도</span> ' + esc(use) + '</div></div>' : '') +
-      meta + body +
+      info + body +
       '<div class="sign">' + fmtDateKo(date) + '<br><br>' +
       '<b>' + esc(co.name || '(주)경덕농수산') + ' 대표이사 ' + esc(co.ceo || '') + '</b><span class="seal">(직인)</span></div>' +
       '<div class="foot">' + [co.addr, co.tel ? 'TEL ' + co.tel : ''].filter(Boolean).join(' · ') + '</div>' +
       '</div>';
   }
+  /* ══════════ 인쇄 · PDF ══════════ */
+  function clearPrintArea() {
+    var pa = $('#print-area');
+    if (pa) pa.innerHTML = '';
+    var st = document.getElementById('kdw-page-size');
+    if (st && st.parentNode) st.parentNode.removeChild(st);
+    if (printCleanup) { clearTimeout(printCleanup); printCleanup = null; }
+  }
+  /* 브라우저 인쇄 — #print-area 에 문서를 넣고 두 프레임 + 짧은 지연 뒤 인쇄한다.
+     안드로이드 앱은 인쇄가 비동기라 문서를 먼저 비우면 빈 종이가 나온다 → afterprint 또는 넉넉한 지연 뒤에만 지운다. */
   function printHtml(html, landscape) {
-    $('#print-area').innerHTML = html;
+    if (!html) return;
+    clearPrintArea();
+    var pa = $('#print-area');
+    pa.innerHTML = html;
     var st = document.createElement('style');
     st.id = 'kdw-page-size';
     st.textContent = '@page{size:A4 ' + (landscape ? 'landscape' : 'portrait') + ';margin:' + (landscape ? '10mm' : '12mm') + '}';
     document.head.appendChild(st);
-    setTimeout(function () {
-      window.print();
-      setTimeout(function () { $('#print-area').innerHTML = ''; st.remove(); }, 1200);
-    }, 80);
+    var fired = false;
+    function fire() {
+      if (fired) return;
+      fired = true;
+      try { window.print(); }
+      catch (e) { toast('인쇄 창을 열지 못했습니다 · 📥 PDF 저장을 눌러 주세요', true); }
+    }
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { setTimeout(fire, 60); });
+    });
+    printCleanup = setTimeout(clearPrintArea, 45000);
+  }
+  /* PDF 파일로 저장 — 인쇄가 막히는 앱·폰에서도 A4 그대로 나온다 */
+  function savePdf(html, pdfName, landscape) {
+    if (!html) { toast('저장할 문서가 없습니다', true); return; }
+    if (!window.KDWPDF) { toast('PDF 저장 도구를 불러오지 못했습니다', true); return; }
+    toast('PDF를 만드는 중입니다…');
+    window.KDWPDF.save(html, { name: pdfName, landscape: !!landscape }).then(function (r) {
+      toast('PDF를 저장했습니다 · ' + r.name);
+    }, function (e) {
+      toast('PDF를 만들지 못했습니다 · ' + K.errText(e), true);
+    });
+  }
+  function fileName(prefix, name, tail) {
+    return [prefix, name, tail].filter(Boolean).join('_').replace(/[\\\/:*?"<>|]/g, '');
   }
 
   /* ══════════ 설정 ══════════ */
@@ -1646,6 +1685,7 @@
   $('#btn-pay-calc').onclick = function () { renderPay(); toast('다시 계산했습니다'); };
   $('#btn-pay-csv').onclick = payrollCsv;
   $('#btn-pay-print').onclick = function () { printHtml(ledgerHtml(payMonth), true); };
+  $('#btn-pay-pdf').onclick = function () { savePdf(ledgerHtml(payMonth), fileName('급여대장', payMonth), true); };
   $('#pay-table').addEventListener('click', function (e) {
     var tr = e.target.closest('[data-pay]'); if (!tr) return;
     openPayslip(tr.getAttribute('data-pay'), payMonth);
@@ -1665,6 +1705,12 @@
     applyAdj();
   };
   $('#ps-print').onclick = function () { printHtml($('#ps-preview').innerHTML, false); };
+  $('#ps-pdf').onclick = function () {
+    var e = empById(psEmpId);
+    savePdf(payslipHtml(e, psMonth, { payDate: ($('#ps-paydate') || {}).value || '',
+      leaveDates: (($('#ps-leave-dates') || {}).value || '').trim() }),
+      fileName('급여명세서', e ? e.name : '', psMonth), false);
+  };
   $('#ps-copy').onclick = psCopyText;
 
   /* 세금 */
@@ -1673,11 +1719,18 @@
   $('#btn-tax-year-csv').onclick = taxYearCsv;
   $('#btn-tax-emp-csv').onclick = taxEmpCsv;
   $('#btn-tax-print').onclick = function () { printHtml(taxPrintHtml(taxMonth), false); };
+  $('#btn-tax-pdf').onclick = function () { savePdf(taxPrintHtml(taxMonth), fileName('원천세요약', taxMonth), false); };
   $('#btn-year-print').onclick = function () { printHtml(yearPrintHtml(), true); };
 
   /* 증명서 */
   $('#cert-close').onclick = function () { $('#modal-cert').hidden = true; };
   $('#cert-print').onclick = function () { printHtml($('#cert-preview').innerHTML, false); };
+  $('#cert-pdf').onclick = function () {
+    var e = empById(certEmpId);
+    var issued = ($('#cert-date') || {}).value || today();
+    savePdf(certHtml(), fileName(certKind === 'work' ? '재직증명서' : '경력증명서', e ? e.name : '', issued), false);
+  };
+  window.addEventListener('afterprint', clearPrintArea);
   ['#cert-use', '#cert-date'].forEach(function (s) { $(s).addEventListener('change', function () { $('#cert-preview').innerHTML = certHtml(); }); });
 
   /* 설정 */
@@ -1849,6 +1902,7 @@
     calcPay: function (empId, ym) { var e = empById(empId); return e ? calcPay(e, ym) : null; },
     leave: function (empId, ym) { var e = empById(empId); return e ? leaveInfo(e, ym) : null; },
     payslipHtml: payslipHtml, ledgerHtml: ledgerHtml, certHtml: certHtml, taxSummary: taxSummary,
+    openCert: openCert, openPayslip: openPayslip, ledgerHtmlOf: function (ym) { return ledgerHtml(ym); },
     state: function () { return { tab: tab, emps: emps().length, atts: atts().length, setting: setting, month: payMonth }; },
     todayCalc: function (emp, rec) { return dayCalc(emp, rec); }
   };
