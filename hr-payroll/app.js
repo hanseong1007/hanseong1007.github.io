@@ -713,12 +713,13 @@
   }
   function paintPick() {
     $$('.pay-pick').forEach(function (b) { b.checked = !!payPicked[b.getAttribute('data-pay')]; });
-    var total = $$('#pay-table tbody .pay-pick').length;
+    var rows = $$('#pay-table tbody .pay-pick');
     var n = pickedPayEmps().length;
+    var allOn = rows.length > 0 && rows.every(function (b) { return !!payPicked[b.getAttribute('data-pay')]; });
     ['#pay-all-card', '#pay-table .pay-all'].forEach(function (sel) {
       var box = $(sel); if (!box) return;
-      box.checked = total > 0 && n >= total;
-      box.indeterminate = n > 0 && n < total;
+      box.checked = allOn;
+      box.indeterminate = !allOn && rows.some(function (b) { return !!payPicked[b.getAttribute('data-pay')]; });
     });
     var cnt = $('#pay-picked'); if (cnt) cnt.textContent = n + '명 선택';
     $$('.js-pay-img').forEach(function (b) { b.disabled = n === 0; });
@@ -741,7 +742,7 @@
       return true;
     });
     var alive = {};
-    list.forEach(function (e) { alive[e.id] = 1; });
+    viewEmps().forEach(function (e) { if (e.status !== '퇴직') alive[e.id] = 1; });
     Object.keys(payPicked).forEach(function (id) { if (!alive[id]) delete payPicked[id]; });
 
     var head = '<thead><tr><th class="chk"><input type="checkbox" class="pay-all" aria-label="전체 선택"></th><th>성명</th><th>근무</th><th>기본급</th><th>자가운전</th><th>식대</th><th>연장</th><th>야간</th><th>휴일</th><th>상여</th>' +
