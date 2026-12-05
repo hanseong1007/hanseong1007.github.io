@@ -233,14 +233,15 @@
         var exists = null;
         (state.charges || []).forEach(function (c) { if (c.docId === pid) exists = c; });
         if (exists) {
-          if (exists.total !== (Number(d.total) || 0) || exists.date !== d.date) {
-            exists.total = Number(d.total) || 0;
-            exists.supply = Number(d.supply) || exists.total;
-            exists.vat = Number(d.vat) || 0;
-            exists.date = d.date || exists.date;
-            exists.due = d.due || exists.due;
-            exists.upd = Date.now();
-          }
+          if (exists.src !== 'capture') return;      /* 손으로 고친 장부는 건드리지 않는다 */
+          var ch = false;
+          if (exists.partner !== partner) { exists.partner = partner; ch = true; }
+          if (exists.total !== (Number(d.total) || 0)) { exists.total = Number(d.total) || 0; ch = true; }
+          if (exists.supply !== (Number(d.supply) || exists.total)) { exists.supply = Number(d.supply) || exists.total; ch = true; }
+          if (exists.vat !== (Number(d.vat) || 0)) { exists.vat = Number(d.vat) || 0; ch = true; }
+          if (d.date && exists.date !== d.date) { exists.date = d.date; ch = true; }
+          if (d.due && exists.due !== d.due) { exists.due = d.due; ch = true; }
+          if (ch) exists.upd = Date.now();
           return;
         }
         state.charges.push({
