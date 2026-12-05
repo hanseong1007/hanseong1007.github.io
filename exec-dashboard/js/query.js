@@ -116,6 +116,27 @@
       };
     }
 
+    /* 5-1) 거래처별 매출·비중 */
+    if (/(거래처별|거래처 마다|거래처마다|상위 거래처|매출 비중|비중)/.test(q) && /매출|판매|비중|순위|상위/.test(q)) {
+      var byP = {};
+      (state.charges || []).forEach(function (c) {
+        if (KD.monthOf(c.date) !== month) return;
+        byP[c.partner || '(거래처 없음)'] = (byP[c.partner || '(거래처 없음)'] || 0) + (Number(c.total) || 0);
+      });
+      var rank = Object.keys(byP).map(function (k) { return { name: k, amt: byP[k] }; })
+        .sort(function (a, b) { return b.amt - a.amt; });
+      if (!rank.length) return { text: KD.monthLabel(month) + '에는 아직 매출 기록이 없습니다.', kind: 'partner-sales' };
+      var tot = rank.reduce(function (a, r) { return a + r.amt; }, 0);
+      return {
+        text: KD.monthLabel(month) + ' 매출은 **' + won(tot) + '** · ' + rank.length + '곳입니다. 가장 큰 곳은 **' + rank[0].name + ' (' + won(rank[0].amt) + ', ' + Math.round(rank[0].amt / tot * 100) + '%)** 입니다.',
+        table: {
+          head: ['거래처', '매출', '비중'],
+          rows: rank.slice(0, 10).map(function (r) { return [r.name, won(r.amt), Math.round(r.amt / tot * 100) + '%']; })
+        },
+        kind: 'partner-sales'
+      };
+    }
+
     /* 6) 매출·입금률 */
     if (/매출|판매|입금률|수금|입금/.test(q)) {
       var trend = D.monthlyTrend(state, 6, month);

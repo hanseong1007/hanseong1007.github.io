@@ -115,7 +115,9 @@
       startDraft(doc, 'AI가 ' + doc.items.length + '개 품목을 읽었습니다');
     } catch (e) {
       KD.toast(String((e && e.message) || e), true);
-      if (!el('v-review').hidden === false) { /* 그대로 */ }
+      /* AI가 안 되면 무료 파서로 그대로 정리한다 */
+      var fb = P.parse(text, { source: 'text' });
+      if (fb.items.length) startDraft(fb, 'AI 대신 무료 분석으로 ' + fb.items.length + '개 품목을 정리했습니다');
     } finally {
       btn.disabled = false; btn.textContent = '✨ AI로 정밀 분석';
     }
@@ -126,12 +128,16 @@
     if (!U.lastImageUrl) { KD.toast('사진을 먼저 올려 주세요', true); return; }
     var btn = el('btnAiImage');
     btn.disabled = true; btn.textContent = '✨ AI가 사진을 읽는 중…';
+    var hint = el('rawText').value.trim().slice(0, 1500);
     try {
-      var hint = el('rawText').value.trim().slice(0, 1500);
       var doc = await AI.fromImage(state(), U.lastImageUrl, hint);
       startDraft(doc, 'AI가 사진에서 ' + doc.items.length + '개 품목을 읽었습니다');
     } catch (e) {
       KD.toast(String((e && e.message) || e), true);
+      if (hint) {
+        var fb = P.parse(hint, { source: 'image' });
+        if (fb.items.length) startDraft(fb, 'AI 대신 OCR 글자로 ' + fb.items.length + '개 품목을 정리했습니다');
+      }
     } finally {
       btn.disabled = false; btn.textContent = '✨ AI로 사진 정밀 판독 (Gemini 키)';
     }
