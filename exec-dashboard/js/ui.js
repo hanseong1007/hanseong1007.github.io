@@ -62,7 +62,9 @@
     /* 추이 */
     var trend = D.monthlyTrend(st, 6, U.month);
     var max = Math.max.apply(null, trend.map(function (t) { return Math.max(t.sales, t.paid); }).concat([1]));
-    el('trendChart').innerHTML = trend.map(function (t) {
+    if (!trend.some(function (t) { return t.sales || t.paid; })) {
+      el('trendChart').innerHTML = '<div class="empty" style="margin:auto;padding:24px">아직 매출·입금 기록이 없습니다.<br>미수금 화면에서 청구를 등록해 보세요.</div>';
+    } else el('trendChart').innerHTML = trend.map(function (t) {
       var hs = t.sales ? Math.max(4, Math.round(t.sales / max * 100)) : 2;
       var hp = t.paid ? Math.max(4, Math.round(t.paid / max * 100)) : 2;
       return '<div class="col"><div class="vl">' + (t.sales ? Math.round(t.sales / 10000) + '만' : '') + '</div>' +

@@ -97,7 +97,7 @@
       return {
         text: '미수금이 가장 많은 곳은 **' + rank[0].name + ' · ' + won(rank[0].balance) + '** 입니다. 전체 미수금은 ' + won(L.totals.balance) + '입니다.',
         table: {
-          head: ['거래처', '미수 잔액', '청구', '입금', '최장 경과'],
+          head: ['거래처', '미수 잔액', '청구', '입금', '경과'],
           rows: rank.map(function (p) { return [p.name, won(p.balance), won(p.chargeTotal), won(p.payTotal), p.oldest ? 'D+' + p.oldest : '-']; })
         },
         kind: 'rank'
