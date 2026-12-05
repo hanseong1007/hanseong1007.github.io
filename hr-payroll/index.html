@@ -257,6 +257,8 @@
       <div class="grid2">
         <div class="field"><label class="lbl" for="e-base">기본급</label>
           <input class="inp money" id="e-base" type="text" inputmode="numeric" placeholder="예: 3200000"></div>
+        <div class="field"><label class="lbl" for="e-car">자가운전보조금 (비과세)</label>
+          <input class="inp money" id="e-car" type="text" inputmode="numeric" placeholder="예: 200000"></div>
         <div class="field"><label class="lbl" for="e-meal">식대 (비과세)</label>
           <input class="inp money" id="e-meal" type="text" inputmode="numeric" placeholder="예: 200000"></div>
         <div class="field"><label class="lbl" for="e-dep">부양가족 수 (본인 포함)</label>
@@ -276,6 +278,8 @@
             <input class="inp" id="e-leave-adj" type="number" step="0.5" placeholder="예: -1 또는 2"></div>
           <div class="field" style="margin:0"><label class="lbl" for="e-leave-note">조정 사유</label>
             <input class="inp" id="e-leave-note" type="text" placeholder="예: 이월 2일"></div>
+          <div class="field" style="margin:0"><label class="lbl" for="e-leave-init">초기 기사용 연차(일)</label>
+            <input class="inp" id="e-leave-init" type="number" step="0.5" min="0" placeholder="예: 3"></div>
         </div>
       </div>
 
@@ -340,6 +344,13 @@
       <div id="ps-preview" class="paper-preview"></div>
       <div class="card softcard" style="margin-top:10px">
         <h2>급여 조정 (이 달만)</h2>
+        <div class="grid2">
+          <div class="field" style="margin:0"><label class="lbl" for="ps-paydate">지급일</label>
+            <input class="inp" id="ps-paydate" type="date"></div>
+          <div class="field" style="margin:0"><label class="lbl" for="ps-leave-dates">연차사용일자 (수기 보완)</label>
+            <input class="inp" id="ps-leave-dates" type="text" placeholder="비우면 근태에서 자동"></div>
+        </div>
+        <p class="note" id="ps-leave-hint" style="margin:2px 0 8px"></p>
         <div class="grid3">
           <div class="field" style="margin:0"><label class="lbl" for="ps-bonus">상여·수당 추가</label>
             <input class="inp money" id="ps-bonus" type="text" inputmode="numeric" placeholder="0"></div>
@@ -348,7 +359,7 @@
           <div class="field" style="margin:0"><label class="lbl" for="ps-tax">소득세 수기</label>
             <input class="inp money" id="ps-tax" type="text" inputmode="numeric" placeholder="비우면 자동"></div>
         </div>
-        <div class="field" style="margin-top:8px"><label class="lbl" for="ps-memo">메모</label>
+        <div class="field" style="margin-top:8px"><label class="lbl" for="ps-memo">비고 (명세서에 그대로 나갑니다)</label>
           <input class="inp" id="ps-memo" type="text" placeholder="예: 12월 상여 포함"></div>
         <div class="row" style="margin-top:8px">
           <button class="btn soft" id="ps-apply" type="button">조정 저장</button>
@@ -417,12 +428,13 @@
         <div class="grid3">
           <div class="field"><label class="lbl" for="s-hours">월 소정근로시간</label><input class="inp" id="s-hours" type="number" min="1" step="1"></div>
           <div class="field"><label class="lbl" for="s-meallim">식대 비과세 한도(월)</label><input class="inp money" id="s-meallim" type="text" inputmode="numeric"></div>
-          <div class="field"><label class="lbl" for="s-taxmode">소득세</label>
+          <div class="field"><label class="lbl" for="s-payday">급여 지급일 (다음 달 N일)</label><input class="inp" id="s-payday" type="number" min="1" max="31" step="1"></div>
+        </div>
+        <div class="field"><label class="lbl" for="s-taxmode">소득세</label>
             <select class="inp" id="s-taxmode">
               <option value="auto">자동 (간이세액 근사)</option>
               <option value="rate">요율로 계산</option>
             </select></div>
-        </div>
         <div class="field" id="s-taxrate-wrap" hidden><label class="lbl" for="s-taxrate">소득세 요율(%)</label>
           <input class="inp" id="s-taxrate" type="number" step="0.01" min="0"></div>
         <div class="grid3" style="margin-top:8px">

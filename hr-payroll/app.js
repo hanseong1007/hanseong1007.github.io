@@ -19,27 +19,37 @@
   ];
   var DEF_ITEMS = [
     { id: 'pi-base', code: 'P001', name: '기본급', type: 'pay', taxable: true, use: true, expr: '{기본급}', auto: 'base' },
+    { id: 'pi-car', code: 'P010', name: '자가운전보조금', type: 'pay', taxable: false, limit: 200000, use: true, expr: '{자가운전보조금}', auto: 'car' },
     { id: 'pi-meal', code: 'P002', name: '식대', type: 'pay', taxable: false, limit: 200000, use: true, expr: '{식대}', auto: 'meal' },
-    { id: 'pi-ot', code: 'P003', name: '연장수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{연장시간}*1.5', auto: 'ot' },
-    { id: 'pi-night', code: 'P004', name: '야간수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{야간시간}*0.5', auto: 'night' },
-    { id: 'pi-hol', code: 'P005', name: '휴일수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{휴일시간}*1.5', auto: 'hol' },
+    { id: 'pi-ot', code: 'P003', name: '연장근로수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{연장시간}*1.5', auto: 'ot' },
+    { id: 'pi-night', code: 'P004', name: '야간근로수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{야간시간}*0.5', auto: 'night' },
+    { id: 'pi-hol', code: 'P005', name: '휴일근로수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{휴일시간}*1.5', auto: 'hol' },
     { id: 'pi-annual', code: 'P006', name: '미사용연차수당', type: 'pay', taxable: true, use: false, expr: '{통상시급}*8*{미사용연차}', auto: 'annual' },
     { id: 'di-np', code: 'D001', name: '국민연금', type: 'deduct', use: true, expr: '{과세급여}*0.045', auto: 'np' },
     { id: 'di-hi', code: 'D002', name: '건강보험', type: 'deduct', use: true, expr: '{과세급여}*0.03545', auto: 'hi' },
     { id: 'di-ltc', code: 'D003', name: '장기요양보험', type: 'deduct', use: true, expr: '{건강보험}*0.1295', auto: 'ltc' },
     { id: 'di-ei', code: 'D004', name: '고용보험', type: 'deduct', use: true, expr: '{과세급여}*0.009', auto: 'eiw' },
     { id: 'di-tax', code: 'D005', name: '소득세', type: 'deduct', use: true, expr: '{자동소득세}', auto: 'tax' },
-    { id: 'di-ltax', code: 'D006', name: '지방소득세', type: 'deduct', use: true, expr: '{소득세}*0.1', auto: 'ltax' },
+    { id: 'di-ltax', code: 'D006', name: '주민세', type: 'deduct', use: true, expr: '{소득세}*0.1', auto: 'ltax' },
     { id: 'di-abs', code: 'D007', name: '결근공제', type: 'deduct', use: true, expr: '{통상시급}*8*{결근일수}', auto: 'abs' },
     { id: 'di-late', code: 'D008', name: '지각·조퇴공제', type: 'deduct', use: true, expr: '{통상시급}*({지각분}+{조퇴분})/60', auto: 'late' }
   ];
+  /* 계산방법 표에 쓰는 산출방법 문구 (요율 설정을 따라간다) */
+  var CALC_LABEL = {
+    np: function (r) { return '기준소득월액*' + pct(r.np) + '%'; },
+    hi: function (r) { return '과세대상임금*' + pct(r.hi) + '%'; },
+    ltc: function (r) { return '건강보험료*' + pct(r.ltc) + '%'; },
+    eiw: function (r) { return '과세대상임금*' + pct(r.eiw) + '%'; },
+    tax: function (r, p) { return String(p.taxMode) === 'rate' ? ('과세대상임금*' + pct(p.taxRate) + '%') : '간이세액표 적용'; },
+    ltax: function () { return '근로소득세*10%'; }
+  };
   var DEF_SET = function () {
     return {
       id: 'setting-hr', kind: 'set', v: 1,
       company: { name: '(주)경덕농수산', ceo: '고경덕', bizno: '', tel: '', addr: '' },
       templates: JSON.parse(JSON.stringify(DEF_TPL)),
       pay: {
-        monthHours: 209, mealLimit: 200000, taxMode: 'auto', taxRate: 3.5,
+        monthHours: 209, mealLimit: 200000, taxMode: 'auto', taxRate: 3.5, payDay: 5,
         rates: { np: 4.5, hi: 3.545, ltc: 12.95, eiw: 0.9, eie: 1.15, eis: 0.25 }
       },
       items: JSON.parse(JSON.stringify(DEF_ITEMS)),
@@ -166,12 +176,22 @@
   }
 
   /* ══════════ 연차 ══════════ */
-  function leaveInfo(emp) {
-    var t = today();
-    if (!emp || !emp.hire) return { granted: 0, used: 0, adj: 0, left: 0, basis: '입사일 없음', start: '', end: '', years: 0 };
-    var years = fullYears(emp.hire, t), granted, basis, start, end;
+  /* 급여월(ym) 기준 연차 — 인사(입사일·조정)와 근태 기록이 자동으로 이어진다
+     · 발생연차 = 입사일 기준 부여 + 수기 조정
+     · 금월 사용 = 그 달 연차 1.0 · 반차 0.5
+     · 누적 사용 = 그 해 1월 ~ 그 달 연차·반차 + 초기 기사용
+     · 잔여 = 발생 - 누적 */
+  function leaveInfo(emp, ym) {
+    ym = ym || thisMonth();
+    var y = +String(ym).slice(0, 4), mo = +String(ym).slice(5, 7) || 1;
+    var monthEnd = y + '-' + pad2(mo) + '-' + pad2(monthDays(ym));
+    if (!emp || !emp.hire) {
+      return { granted: 0, grantedBase: 0, used: 0, yearUsed: 0, monthUsed: 0, initUsed: 0, adj: 0, left: 0,
+        dates: [], basis: '입사일 없음', start: '', end: '', years: 0, ym: ym };
+    }
+    var years = fullYears(emp.hire, monthEnd), granted, basis, start, end;
     if (years < 1) {
-      granted = Math.min(11, fullMonths(emp.hire, t));
+      granted = Math.min(11, fullMonths(emp.hire, monthEnd));
       basis = '1년 미만 · 월 1일';
       start = emp.hire; end = addYears(emp.hire, 1);
     } else {
@@ -179,16 +199,35 @@
       basis = years + '년 근속 · ' + granted + '일';
       start = addYears(emp.hire, years); end = addYears(emp.hire, years + 1);
     }
-    var used = 0;
+    var adj = num(emp.leaveAdj), initUsed = num(emp.leaveUsedInit);
+    var yearStart = y + '-01-01';
+    var yearUsed = 0, monthUsed = 0, dates = [];
     atts().forEach(function (r) {
       if (r.empId !== emp.id) return;
-      if (r.date < start || r.date >= end) return;
-      if (r.type === 'annual') used += 1;
-      else if (r.type === 'half_am' || r.type === 'half_pm') used += 0.5;
+      var d = String(r.date || '');
+      var v = r.type === 'annual' ? 1 : (r.type === 'half_am' || r.type === 'half_pm' ? 0.5 : 0);
+      if (!v || d < yearStart || d > monthEnd) return;
+      yearUsed += v;
+      if (d.slice(0, 7) === ym) { monthUsed += v; dates.push({ date: d, type: r.type }); }
     });
-    var adj = num(emp.leaveAdj);
-    return { granted: granted, used: used, adj: adj, left: granted + adj - used, basis: basis, start: start, end: end, years: years };
+    dates.sort(function (a, b) { return a.date.localeCompare(b.date); });
+    var accum = yearUsed + initUsed;
+    var grantedTotal = granted + adj;
+    return {
+      granted: grantedTotal, grantedBase: granted, used: accum, yearUsed: yearUsed, monthUsed: monthUsed,
+      initUsed: initUsed, adj: adj, left: grantedTotal - accum, dates: dates,
+      basis: basis, start: start, end: end, years: years, ym: ym
+    };
   }
+  /* 연차사용일자 — 근태에서 자동으로 뽑아 15일 / 08일(오후) 형식으로 */
+  function leaveDateLabel(d) {
+    var day = +String(d.date).slice(8, 10);
+    return pad2(day) + '일' + (d.type === 'half_am' ? '(오전)' : (d.type === 'half_pm' ? '(오후)' : ''));
+  }
+  function leaveDatesText(lv) {
+    return (lv.dates || []).map(leaveDateLabel).join(', ');
+  }
+  function leaveDays(v) { return (Math.round(Number(v || 0) * 10) / 10).toFixed(1); }
 
   /* ══════════ 근태 계산 ══════════ */
   function overlap(a, b, c, d) { return Math.max(0, Math.min(b, d) - Math.max(a, c)); }
@@ -296,9 +335,10 @@
     var divisor = Number(p.monthHours) || 209;
     var basePay = num(emp.basePay);
     var hourly = divisor ? basePay / divisor : 0;
-    var leave = leaveInfo(emp);
+    var leave = leaveInfo(emp, ym);
     var tokens = {
-      '기본급': basePay, '식대': num(emp.mealPay), '통상시급': hourly,
+      '기본급': basePay, '자가운전보조금': num(emp.carPay), '식대': num(emp.mealPay), '통상시급': hourly,
+      '통상일급': hourly * 8,
       '근무일수': agg.workDays, '연장시간': agg.otMin / 60, '야간시간': agg.nightMin / 60,
       '휴일시간': agg.holMin / 60, '결근일수': agg.absentDays, '지각분': agg.lateMin,
       '조퇴분': agg.earlyMin, '연차일수': agg.leaveUsed, '미사용연차': Math.max(0, leave.left),
@@ -437,6 +477,9 @@
       store.put(setting);
     } else {
       setting = normalizeSetting(setting);
+      var migd = !!setting.__mig;
+      delete setting.__mig;
+      if (migd) setTimeout(function () { if (setting) store.put(setting); }, 0);
     }
     showGate(null);
     $('#app').hidden = false;
@@ -455,6 +498,21 @@
     s.pay.rates = Object.assign({}, d.pay.rates, (s.pay && s.pay.rates) || {});
     s.templates = Array.isArray(s.templates) && s.templates.length ? s.templates : d.templates;
     s.items = Array.isArray(s.items) && s.items.length ? s.items : d.items;
+    /* 옛 이름 → 새 이름 (이미 쓰던 설정도 명세서 양식과 같은 이름으로) */
+    var RENAME = { '연장수당': '연장근로수당', '야간수당': '야간근로수당', '휴일수당': '휴일근로수당', '지방소득세': '주민세' };
+    var changed = false;
+    s.items.forEach(function (it) {
+      if (it && RENAME[it.name]) { it.name = RENAME[it.name]; changed = true; }
+    });
+    /* 자가운전보조금(비과세) 항목이 없던 설정에는 기본급 다음에 넣어 준다 */
+    var hasCar = s.items.some(function (it) { return it.id === 'pi-car' || it.code === 'P010'; });
+    if (!hasCar) {
+      var carItem = JSON.parse(JSON.stringify(d.items.filter(function (it) { return it.id === 'pi-car'; })[0]));
+      var at = s.items.map(function (it) { return it.code; }).indexOf('P001');
+      s.items.splice(at >= 0 ? at + 1 : s.items.length, 0, carItem);
+      changed = true;
+    }
+    s.__mig = changed;
     return s;
   }
   function saveSetting() { if (setting && store) store.put(setting); }
@@ -606,18 +664,19 @@
       if (q && !K.matchQuery(e.name + ' ' + (e.dept || ''), q)) return false;
       return true;
     });
-    var head = '<thead><tr><th>성명</th><th>근무</th><th>기본급</th><th>식대</th><th>연장</th><th>야간</th><th>휴일</th><th>상여</th>' +
-      '<th>지급계</th><th>4대보험</th><th>소득세</th><th>지방세</th><th>공제계</th><th>실수령</th></tr></thead>';
-    var body = '', cards = '', sum = { gross: 0, ded: 0, net: 0, base: 0, meal: 0, ot: 0, ins: 0, tax: 0 };
+    var head = '<thead><tr><th>성명</th><th>근무</th><th>기본급</th><th>자가운전</th><th>식대</th><th>연장</th><th>야간</th><th>휴일</th><th>상여</th>' +
+      '<th>지급계</th><th>4대보험</th><th>소득세</th><th>주민세</th><th>공제계</th><th>실수령</th></tr></thead>';
+    var body = '', cards = '', sum = { gross: 0, ded: 0, net: 0, base: 0, car: 0, meal: 0, ot: 0, ins: 0, tax: 0 };
     list.forEach(function (e) {
       var c = calcPay(e, ym);
       sum.gross += c.gross; sum.ded += c.ded; sum.net += c.net;
-      sum.base += amtOf(c, 'P001'); sum.meal += amtOf(c, 'P002'); sum.ot += amtOf(c, 'P003');
+      sum.base += amtOf(c, 'P001'); sum.car += amtOf(c, 'P010'); sum.meal += amtOf(c, 'P002'); sum.ot += amtOf(c, 'P003');
       sum.ins += insuranceTotal(c); sum.tax += amtOf(c, 'D005') + amtOf(c, 'D006');
       body += '<tr data-pay="' + esc(e.id) + '">' +
         '<td class="nm">' + esc(e.name) + '<span class="sub2">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></td>' +
         '<td>' + c.agg.workDays + '일</td>' +
         '<td>' + won(amtOf(c, 'P001')) + '</td>' +
+        '<td>' + won(amtOf(c, 'P010')) + '</td>' +
         '<td>' + won(amtOf(c, 'P002')) + '</td>' +
         '<td>' + won(amtOf(c, 'P003')) + '</td>' +
         '<td>' + won(amtOf(c, 'P004')) + '</td>' +
@@ -639,8 +698,8 @@
         '<div class="net"><i>실수령</i><b>' + won(c.net) + '</b></div>' +
         '</div></div></div>';
     });
-    if (!list.length) body = '<tr><td colspan="14" style="padding:24px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
-    else body += '<tr class="total"><td>합계</td><td></td><td>' + won(sum.base) + '</td><td>' + won(sum.meal) + '</td><td>' + won(sum.ot) +
+    if (!list.length) body = '<tr><td colspan="15" style="padding:24px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
+    else body += '<tr class="total"><td>합계</td><td></td><td>' + won(sum.base) + '</td><td>' + won(sum.car) + '</td><td>' + won(sum.meal) + '</td><td>' + won(sum.ot) +
       '</td><td></td><td></td><td></td><td>' + won(sum.gross) + '</td><td>' + won(sum.ins) + '</td><td>' + won(sum.tax) +
       '</td><td></td><td>' + won(sum.ded) + '</td><td class="net">' + won(sum.net) + '</td></tr>';
     $('#pay-table').innerHTML = head + '<tbody>' + body + '</tbody>';
@@ -784,12 +843,14 @@
     $('#e-phone').value = e ? e.phone || '' : '';
     $('#e-birth').value = e ? e.birth || '' : '';
     $('#e-base').value = e ? won(e.basePay || 0) : '';
+    $('#e-car').value = e && e.carPay ? won(e.carPay) : '';
     $('#e-meal').value = e ? won(e.mealPay || 0) : '200,000';
     $('#e-dep').value = e ? (e.dependents || 1) : 1;
     $('#e-rrn').value = e ? e.rrn || '' : '';
     $('#e-memo').value = e ? e.memo || '' : '';
     $('#e-leave-adj').value = e && e.leaveAdj ? e.leaveAdj : '';
     $('#e-leave-note').value = e && e.leaveNote ? e.leaveNote : '';
+    $('#e-leave-init').value = e && e.leaveUsedInit ? e.leaveUsedInit : '';
     $('#e-worktype').innerHTML = (setting.templates || []).map(function (t) {
       return '<option value="' + esc(t.id) + '">' + esc(t.name + ' (' + t.in + '~' + t.out + ', 휴게 ' + t.breakMin + '분)') + '</option>';
     }).join('');
@@ -801,12 +862,13 @@
     setTimeout(function () { if (!e) $('#e-name').focus(); }, 120);
   }
   function leaveBox(e) {
-    var lv = leaveInfo(e);
+    var lv = leaveInfo(e, thisMonth());
     return '<div class="dl" style="margin:0">' +
-      '<dt>발생</dt><dd><b>' + lv.granted + '일</b> <span class="mini">' + esc(lv.basis) + '</span></dd>' +
-      '<dt>사용</dt><dd><b>' + (Math.round(lv.used * 10) / 10) + '일</b> <span class="mini">근태의 연차·반차 기록</span></dd>' +
-      (lv.adj ? '<dt>조정</dt><dd><b>' + (lv.adj > 0 ? '+' : '') + lv.adj + '일</b> <span class="mini">' + esc(e.leaveNote || '') + '</span></dd>' : '') +
-      '<dt>잔여</dt><dd><b style="color:var(--brand-dark);font-size:15px">' + (Math.round(lv.left * 10) / 10) + '일</b></dd>' +
+      '<dt>발생</dt><dd><b>' + leaveDays(lv.granted) + '일</b> <span class="mini">' + esc(lv.basis) +
+      (lv.adj ? ' · 조정 ' + (lv.adj > 0 ? '+' : '') + lv.adj + '일' : '') + '</span></dd>' +
+      '<dt>누적 사용</dt><dd><b>' + leaveDays(lv.used) + '일</b> <span class="mini">올해 1월~이번 달 연차·반차' +
+      (lv.initUsed ? ' · 초기 ' + leaveDays(lv.initUsed) + '일 포함' : '') + '</span></dd>' +
+      '<dt>잔여</dt><dd><b style="color:var(--brand-dark);font-size:15px">' + leaveDays(lv.left) + '일</b></dd>' +
       '<dt>부여 기간</dt><dd class="mini">' + fmtDate(lv.start) + ' ~ ' + fmtDate(addDays(lv.end, -1)) + '</dd></div>';
   }
   function histBox(id) {
@@ -819,7 +881,7 @@
     }).join('');
   }
   function fieldLabel(f) {
-    return { dept: '부서', rank: '직급', basePay: '기본급', mealPay: '식대', workType: '근무유형', empType: '고용형태', status: '상태', name: '성명', joined: '입사' }[f] || f;
+    return { dept: '부서', rank: '직급', basePay: '기본급', carPay: '자가운전보조금', mealPay: '식대', workType: '근무유형', empType: '고용형태', status: '상태', name: '성명', joined: '입사' }[f] || f;
   }
   function saveEmp() {
     var name = $('#e-name').value.trim();
@@ -838,19 +900,21 @@
       birth: $('#e-birth').value,
       rrn: $('#e-rrn').value.trim(),
       basePay: num($('#e-base').value),
+      carPay: num($('#e-car').value),
       mealPay: num($('#e-meal').value),
       dependents: Math.max(1, num($('#e-dep').value) || 1),
       memo: $('#e-memo').value.trim(),
       leaveAdj: num($('#e-leave-adj').value),
-      leaveNote: $('#e-leave-note').value.trim()
+      leaveNote: $('#e-leave-note').value.trim(),
+      leaveUsedInit: num($('#e-leave-init').value)
     };
     var id = old ? old.id : K.uid('emp');
     data.id = id;
     var changes = [];
     if (old) {
-      ['dept', 'rank', 'basePay', 'mealPay', 'workType', 'empType', 'status', 'name'].forEach(function (f) {
+      ['dept', 'rank', 'basePay', 'carPay', 'mealPay', 'workType', 'empType', 'status', 'name'].forEach(function (f) {
         var a = old[f], b = data[f];
-        if (f === 'basePay' || f === 'mealPay') { a = num(a); b = num(b); }
+        if (f === 'basePay' || f === 'mealPay' || f === 'carPay') { a = num(a); b = num(b); }
         if (String(a == null ? '' : a) !== String(b == null ? '' : b)) changes.push({ field: f, before: a, after: b });
       });
     }
@@ -972,6 +1036,23 @@
   }
 
   /* ══════════ 급여명세서 ══════════ */
+  var STD_DED = ['np', 'hi', 'ltc', 'eiw', 'tax', 'ltax'];
+  function itemAuto(code) {
+    var hit = (setting.items || []).filter(function (x) { return x.code === code; })[0];
+    return hit ? (hit.auto || '') : '';
+  }
+  /* 지급일 — 명세서에서 따로 정한 날이 있으면 그것, 없으면 설정의 지급일(다음 달 N일) */
+  function payDateOf(ym, adj) {
+    if (adj && adj.payDate) return adj.payDate;
+    var day = Number((setting.pay || {}).payDay) || 5;
+    var y = +String(ym).slice(0, 4), m = (+String(ym).slice(5, 7) || 1) + 1;
+    if (m > 12) { m = 1; y += 1; }
+    var dim = new Date(y, m, 0).getDate();
+    return y + '-' + pad2(m) + '-' + pad2(Math.min(day, dim));
+  }
+  function periodLabel(ym, payDate) {
+    return String(ym).slice(0, 4) + '년 ' + pad2(+String(ym).slice(5, 7)) + '월분 (지급일 : ' + payDate + ')';
+  }
   function openPayslip(empId, ym) {
     psEmpId = empId; psMonth = ym;
     var e = empById(empId);
@@ -982,56 +1063,144 @@
     $('#ps-ded').value = adj.extraDeduct ? won(adj.extraDeduct) : '';
     $('#ps-tax').value = adj.taxManual ? won(adj.taxManual) : '';
     $('#ps-memo').value = adj.memo || '';
-    $('#ps-preview').innerHTML = payslipHtml(e, ym);
+    $('#ps-paydate').value = payDateOf(ym, adj);
+    $('#ps-leave-dates').value = adj.leaveDates || '';
+    var autoDates = leaveDatesText(leaveInfo(e, ym));
+    $('#ps-leave-dates').placeholder = autoDates || '근태에 연차 기록 없음';
+    $('#ps-leave-hint').textContent = '근태 자동: ' + (autoDates || '이 달 연차·반차 기록 없음');
+    renderPsPreview();
     $('#modal-payslip').hidden = false;
   }
-  function payslipHtml(e, ym) {
+  function renderPsPreview() {
+    var e = empById(psEmpId); if (!e) return;
+    $('#ps-preview').innerHTML = payslipHtml(e, psMonth, {
+      payDate: ($('#ps-paydate') && $('#ps-paydate').value) || '',
+      leaveDates: (($('#ps-leave-dates') && $('#ps-leave-dates').value) || '').trim()
+    });
+  }
+  /* 경덕농수산 급여명세서 양식 — 지급/공제 · 계산방법 · 기타(연차)내역 */
+  function payslipHtml(e, ym, ov) {
+    ov = ov || {};
     var c = calcPay(e, ym);
     var co = setting.company || {};
-    var payRows = c.rows.map(function (r) {
-      return '<tr><td class="l">' + esc(r.name) + '</td><td>' + won(r.amt) + '</td></tr>';
-    }).join('');
-    var dedRows = c.dedRows.map(function (r) {
-      return '<tr><td class="l">' + esc(r.name) + '</td><td>' + won(r.amt) + '</td></tr>';
-    }).join('');
-    var blank = '<tr><td class="l">&nbsp;</td><td></td></tr>';
-    var n = Math.max(c.rows.length, c.dedRows.length);
-    var left = c.rows.map(function (r) { return r; }), right = c.dedRows.map(function (r) { return r; });
-    var pair = '';
+    var adj = adjOf(e.id, ym) || {};
+    var payDate = ov.payDate || payDateOf(ym, adj);
+    var brand = String(co.name || '경덕농수산').replace(/^\(주\)/, '');
+    var lv = leaveInfo(e, ym);
+    var dateText = ov.leaveDates || adj.leaveDates || leaveDatesText(lv);
+
+    /* 지급 — 고정급(기본급·자가운전·식대) → 기타수당 → 여유줄 → 연장·휴일근로수당 */
+    var fixed = [], ot = [], others = [];
+    c.rows.forEach(function (r) {
+      var a = itemAuto(r.code);
+      if (['base', 'car', 'meal'].indexOf(a) >= 0) fixed.push(r);
+      else if (['ot', 'night', 'hol'].indexOf(a) >= 0) ot.push(r);
+      else others.push(r);
+    });
+    var leftRows = fixed.concat(others.filter(function (r) { return r.amt; }));
+    while (leftRows.length < 6) leftRows.push(null);
+    ot.forEach(function (r) {
+      if (r.amt || itemAuto(r.code) === 'ot' || itemAuto(r.code) === 'hol') leftRows.push(r);
+    });
+
+    /* 공제 — 국민연금·건강보험·장기요양·고용보험·소득세·주민세 + 실제로 있는 추가공제 */
+    var rightRows = c.dedRows.filter(function (r) { return STD_DED.indexOf(itemAuto(r.code)) >= 0; });
+    c.dedRows.forEach(function (r) {
+      if (STD_DED.indexOf(itemAuto(r.code)) >= 0) return;
+      if (r.amt) rightRows.push(r);
+    });
+
+    var n = Math.max(9, leftRows.length, rightRows.length);
+    while (leftRows.length < n) leftRows.push(null);
+    while (rightRows.length < n) rightRows.push(null);
+    var body = '';
     for (var i = 0; i < n; i++) {
-      pair += '<tr><td class="l">' + esc(left[i] ? left[i].name : '') + '</td><td>' + (left[i] ? won(left[i].amt) : '') + '</td>' +
-        '<td class="l">' + esc(right[i] ? right[i].name : '') + '</td><td>' + (right[i] ? won(right[i].amt) : '') + '</td></tr>';
+      var l = leftRows[i], r = rightRows[i];
+      body += '<tr><td>' + (l ? esc(l.name) : '&nbsp;') + '</td><td class="num">' + (l && l.amt ? won(l.amt) : '') + '</td>' +
+        '<td>' + (r ? esc(r.name) : '&nbsp;') + '</td><td class="num">' + (r && r.amt ? won(r.amt) : '') + '</td></tr>';
     }
-    return '<div class="pdoc">' +
-      '<div class="pslip-top"><span><b>' + esc(co.name || '(주)경덕농수산') + '</b></span><span>귀속&nbsp;' + fmtMonth(ym) + '</span></div>' +
-      '<h3 style="font-size:16pt;letter-spacing:4px;margin:6px 0 10px">급 여 명 세 서</h3>' +
-      '<table><tr><th>성명</th><td>' + esc(e.name) + '</td><th>사번</th><td>' + esc(e.no || '-') + '</td><th>부서</th><td>' + esc(e.dept || '-') + '</td></tr>' +
-      '<tr><th>직급</th><td>' + esc(e.rank || '-') + '</td><th>입사일</th><td>' + fmtDate(e.hire) + '</td><th>근무일수</th><td>' + c.agg.workDays + '일</td></tr></table>' +
-      '<table><tr><th colspan="2">지급 내역</th><th colspan="2">공제 내역</th></tr>' + pair +
-      '<tr><th>지급 합계</th><td><b>' + won(c.gross) + '</b></td><th>공제 합계</th><td><b>' + won(c.ded) + '</b></td></tr></table>' +
-      '<div class="net"><span>실수령액</span><span>' + won(c.net) + ' 원</span></div>' +
-      '<div class="mini-note">계산 기준 · 통상시급 ' + won(c.hourly) + '원 (기본급 ÷ ' + (setting.pay.monthHours || 209) + '시간) · ' +
-      '근무 ' + hours(c.agg.workedMin) + 'h, 연장 ' + hours(c.agg.otMin) + 'h, 야간 ' + hours(c.agg.nightMin) + 'h, 휴일 ' + hours(c.agg.holMin) + 'h · ' +
-      '소득세는 간이세액 근사치로 계산한 참고 금액입니다.</div>' +
-      '<div class="sign" style="margin-top:10px;text-align:right">' + fmtDateKo(today()) + '　　' + esc(co.name || '') + ' 대표 ' + esc(co.ceo || '') + '<span class="seal">(직인)</span></div>' +
+
+    /* 계산방법 */
+    var hours = Number((setting.pay || {}).monthHours) || 209;
+    var calcLeft = [
+      ['통상시급', '급여÷' + hours + '시간'],
+      ['통상일급', '급여÷' + hours + '시간*8시간']
+    ];
+    while (calcLeft.length < 6) calcLeft.push(['', '']);
+    var rates = (setting.pay || {}).rates || {};
+    var calcRight = [['', '']];
+    calcRight = c.dedRows.filter(function (row) { return STD_DED.indexOf(itemAuto(row.code)) >= 0; })
+      .map(function (row) {
+        var a = itemAuto(row.code), fn = CALC_LABEL[a];
+        return [row.name, fn ? fn(rates, setting.pay || {}) : ''];
+      });
+    while (calcRight.length < 6) calcRight.push(['', '']);
+    var calcBody = '';
+    for (var j = 0; j < 6; j++) {
+      calcBody += '<tr><td>' + (calcLeft[j][0] ? esc(calcLeft[j][0]) : '&nbsp;') + '</td><td class="l">' + (calcLeft[j][1] ? esc(calcLeft[j][1]) : '') + '</td>' +
+        '<td>' + (calcRight[j][0] ? esc(calcRight[j][0]) : '&nbsp;') + '</td><td class="l">' + (calcRight[j][1] ? esc(calcRight[j][1]) : '') + '</td></tr>';
+    }
+
+    var emblem = '<svg class="ps-emblem" viewBox="0 0 40 40" aria-hidden="true">' +
+      '<circle cx="20" cy="20" r="12" fill="none" stroke="#6cb046" stroke-width="7" stroke-dasharray="16 59.4" stroke-dashoffset="0"/>' +
+      '<circle cx="20" cy="20" r="12" fill="none" stroke="#1b74b8" stroke-width="7" stroke-dasharray="16 59.4" stroke-dashoffset="-19.5"/>' +
+      '<circle cx="20" cy="20" r="12" fill="none" stroke="#e05a24" stroke-width="7" stroke-dasharray="16 59.4" stroke-dashoffset="-39"/>' +
+      '<circle cx="20" cy="20" r="12" fill="none" stroke="#f5b418" stroke-width="7" stroke-dasharray="16 59.4" stroke-dashoffset="-58.5"/>' +
+      '</svg>';
+
+    var noCell = (e.no ? esc(e.no) : '-') + (e.hire ? ' (' + esc(e.hire) + ')' : '');
+    return '<div class="pdoc pslip">' +
+      '<div class="ps-top">' +
+        '<div class="ps-ttl">급 여 명 세 서</div>' +
+        '<div class="ps-sub">' +
+          '<div class="ps-brand">' + emblem + '<span>' + esc(brand) + '</span></div>' +
+          '<div class="ps-yymm">' + esc(periodLabel(ym, payDate)) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<table class="ps-t ps-info"><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>' +
+        '<tr><th>성명</th><td>' + esc(e.name) + '</td><th>사번</th><td>' + noCell + '</td></tr>' +
+        '<tr><th>부서</th><td>' + esc(e.dept || '-') + '</td><th>직급</th><td>' + esc(e.rank || '-') + '</td></tr>' +
+      '</table>' +
+      '<table class="ps-t"><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>' +
+        '<tr class="bar"><td colspan="4">지급 및 공제 내역</td></tr>' +
+        '<tr class="hd"><th>지급 항목</th><th>지급 금액(원)</th><th>공제 항목</th><th>공제 금액(원)</th></tr>' +
+        body +
+        '<tr class="total"><td>지급합계</td><td class="num">' + won(c.gross) + '</td><td>공제합계</td><td class="num">' + won(c.ded) + '</td></tr>' +
+        '<tr><td colspan="2" class="blankcell"></td><td class="netl">실수령액(원)</td><td class="num netv">' + won(c.net) + '</td></tr>' +
+      '</table>' +
+      '<table class="ps-t"><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>' +
+        '<tr class="bar"><td colspan="4">계 산 방 법</td></tr>' +
+        '<tr class="hd"><th>지급 항목</th><th>산출방법</th><th>공제 항목</th><th>산출방법</th></tr>' +
+        calcBody +
+      '</table>' +
+      '<table class="ps-t"><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>' +
+        '<tr class="bar"><td colspan="4">기 타 내 역</td></tr>' +
+        '<tr><td>발생연차</td><td class="num">' + leaveDays(lv.granted) + '</td><td>금월 사용연차</td><td class="num">' + leaveDays(lv.monthUsed) + '</td></tr>' +
+        '<tr><td>누적사용연차</td><td class="num">' + leaveDays(lv.used) + '</td><td>연차사용일자</td><td class="num small">' + esc(dateText || '-') + '</td></tr>' +
+        '<tr><td>잔여연차</td><td class="num">' + leaveDays(lv.left) + '</td><td>&nbsp;</td><td></td></tr>' +
+        '<tr class="memo"><td>비 고</td><td colspan="3" class="l">' + (adj.memo ? esc(adj.memo).replace(/\n/g, '<br>') : '') + '</td></tr>' +
+      '</table>' +
       '</div>';
   }
   function applyAdj() {
     if (!psEmpId) return;
     var e = empById(psEmpId);
     var old = adjOf(psEmpId, psMonth);
+    var pd = ($('#ps-paydate').value || '').trim();
     var data = {
       kind: 'adj', id: old ? old.id : K.uid('adj'), empId: psEmpId, month: psMonth,
       bonus: num($('#ps-bonus').value), extraDeduct: num($('#ps-ded').value),
-      taxManual: num($('#ps-tax').value), memo: $('#ps-memo').value.trim()
+      taxManual: num($('#ps-tax').value), memo: $('#ps-memo').value.trim(),
+      payDate: (pd && pd !== payDateOf(psMonth, null)) ? pd : '',
+      leaveDates: $('#ps-leave-dates').value.trim()
     };
-    if (!data.bonus && !data.extraDeduct && !data.taxManual && !data.memo) {
+    if (!data.bonus && !data.extraDeduct && !data.taxManual && !data.memo && !data.payDate && !data.leaveDates) {
       if (old) store.remove(old.id);
     } else {
       store.put(data);
     }
     setTimeout(function () {
-      $('#ps-preview').innerHTML = payslipHtml(e, psMonth);
+      renderPsPreview();
       renderPay(); renderTax();
       toast('조정을 저장했습니다');
     }, 300);
@@ -1122,6 +1291,7 @@
     var p = setting.pay;
     $('#s-hours').value = p.monthHours;
     $('#s-meallim').value = won(p.mealLimit);
+    $('#s-payday').value = p.payDay || 5;
     $('#s-taxmode').value = p.taxMode || 'auto';
     $('#s-taxrate').value = p.taxRate || 0;
     $('#s-taxrate-wrap').hidden = (p.taxMode !== 'rate');
@@ -1206,9 +1376,9 @@
     confirmAsk('✨ 예시 불러오기', body, '불러오기').then(function (ok) {
       if (!ok) return;
       var demos = [
-        { id: 'emp-demo1', no: '0001', name: '박한성', dept: '물류팀', rank: '팀장', hire: '2019-03-04', empType: '정규', workType: 'tpl-basic', basePay: 3200000, mealPay: 200000, dependents: 2, status: '재직' },
-        { id: 'emp-demo2', no: '0002', name: '박복심', dept: '관리팀', rank: '본부장', hire: '2015-01-05', empType: '정규', workType: 'tpl-basic', basePay: 4500000, mealPay: 200000, dependents: 2, status: '재직' },
-        { id: 'emp-demo3', no: '0003', name: '고경덕', dept: '대표이사', rank: '대표', hire: '2010-05-02', empType: '정규', workType: 'tpl-basic', basePay: 6000000, mealPay: 200000, dependents: 3, status: '재직' }
+        { id: 'emp-demo1', no: '33', name: '박한성', dept: '영업팀', rank: '주임', hire: '2024-11-01', empType: '정규', workType: 'tpl-basic', basePay: 2700000, carPay: 200000, mealPay: 200000, dependents: 2, status: '재직' },
+        { id: 'emp-demo2', no: '0002', name: '박복심', dept: '관리팀', rank: '본부장', hire: '2015-01-05', empType: '정규', workType: 'tpl-basic', basePay: 4500000, carPay: 200000, mealPay: 200000, dependents: 2, status: '재직' },
+        { id: 'emp-demo3', no: '0003', name: '고경덕', dept: '대표이사', rank: '대표', hire: '2010-05-02', empType: '정규', workType: 'tpl-basic', basePay: 6000000, carPay: 200000, mealPay: 200000, dependents: 3, status: '재직' }
       ];
       demos.forEach(function (d) {
         if (empById(d.id)) return;
@@ -1295,11 +1465,11 @@
   function payrollCsv() {
     var ym = payMonth;
     var list = sortedEmps().filter(function (e) { return e.status !== '퇴직'; });
-    var rows = [['귀속월', '성명', '사번', '부서', '직급', '근무일수', '기본급', '식대', '연장수당', '야간수당', '휴일수당', '상여', '지급계', '국민연금', '건강보험', '장기요양', '고용보험', '소득세', '지방소득세', '공제계', '실수령']];
+    var rows = [['귀속월', '성명', '사번', '부서', '직급', '근무일수', '기본급', '자가운전보조금', '식대', '연장근로수당', '야간근로수당', '휴일근로수당', '상여', '지급계', '국민연금', '건강보험', '장기요양', '고용보험', '소득세', '주민세', '공제계', '실수령']];
     list.forEach(function (e) {
       var c = calcPay(e, ym);
       rows.push([ym, e.name, e.no || '', e.dept || '', e.rank || '', c.agg.workDays,
-        amtOf(c, 'P001'), amtOf(c, 'P002'), amtOf(c, 'P003'), amtOf(c, 'P004'), amtOf(c, 'P005'), amtOf(c, 'P900'), c.gross,
+        amtOf(c, 'P001'), amtOf(c, 'P010'), amtOf(c, 'P002'), amtOf(c, 'P003'), amtOf(c, 'P004'), amtOf(c, 'P005'), amtOf(c, 'P900'), c.gross,
         amtOf(c, 'D001'), amtOf(c, 'D002'), amtOf(c, 'D003'), amtOf(c, 'D004'),
         amtOf(c, 'D005'), amtOf(c, 'D006'), c.ded, c.net]);
     });
@@ -1348,15 +1518,15 @@
       var c = calcPay(e, ym);
       tot.gross += c.gross; tot.ded += c.ded; tot.net += c.net;
       return '<tr><td>' + (i + 1) + '</td><td>' + esc(e.name) + '</td><td>' + esc(e.dept || '') + '</td><td>' + esc(e.rank || '') + '</td>' +
-        '<td>' + c.agg.workDays + '</td><td>' + won(amtOf(c, 'P001')) + '</td><td>' + won(amtOf(c, 'P002')) + '</td>' +
+        '<td>' + c.agg.workDays + '</td><td>' + won(amtOf(c, 'P001')) + '</td><td>' + won(amtOf(c, 'P010')) + '</td><td>' + won(amtOf(c, 'P002')) + '</td>' +
         '<td>' + won(amtOf(c, 'P003') + amtOf(c, 'P004') + amtOf(c, 'P005') + amtOf(c, 'P900')) + '</td>' +
         '<td>' + won(c.gross) + '</td><td>' + won(insuranceTotal(c)) + '</td><td>' + won(amtOf(c, 'D005') + amtOf(c, 'D006')) + '</td>' +
         '<td>' + won(c.ded) + '</td><td><b>' + won(c.net) + '</b></td></tr>';
     }).join('');
     return '<div class="pdoc"><div class="ph"><div class="co">' + esc(co.name || '(주)경덕농수산') + '</div>' +
       '<div class="tg">' + fmtMonth(ym) + ' 급여대장</div></div>' +
-      '<table class="ledger"><tr><th>No</th><th>성명</th><th>부서</th><th>직급</th><th>근무</th><th>기본급</th><th>식대</th><th>수당</th><th>지급계</th><th>4대보험</th><th>세금</th><th>공제계</th><th>실수령</th></tr>' +
-      body + '<tr><th colspan="8">합계</th><th>' + won(tot.gross) + '</th><th colspan="2"></th><th>' + won(tot.ded) + '</th><th>' + won(tot.net) + '</th></tr></table>' +
+      '<table class="ledger"><tr><th>No</th><th>성명</th><th>부서</th><th>직급</th><th>근무</th><th>기본급</th><th>자가운전</th><th>식대</th><th>수당</th><th>지급계</th><th>4대보험</th><th>세금</th><th>공제계</th><th>실수령</th></tr>' +
+      body + '<tr><th colspan="9">합계</th><th>' + won(tot.gross) + '</th><th colspan="2"></th><th>' + won(tot.ded) + '</th><th>' + won(tot.net) + '</th></tr></table>' +
       '<div class="mini-note">근태 기록과 급여 계산식으로 자동 계산한 참고 자료입니다. · 출력일 ' + fmtDateKo(today()) + '</div></div>';
   }
   function taxPrintHtml(ym) {
@@ -1478,8 +1648,12 @@
   });
   $('#ps-close').onclick = function () { $('#modal-payslip').hidden = true; };
   $('#ps-apply').onclick = applyAdj;
+  $('#ps-paydate').addEventListener('change', renderPsPreview);
+  $('#ps-leave-dates').addEventListener('input', renderPsPreview);
   $('#ps-reset').onclick = function () {
     $('#ps-bonus').value = ''; $('#ps-ded').value = ''; $('#ps-tax').value = ''; $('#ps-memo').value = '';
+    $('#ps-leave-dates').value = '';
+    $('#ps-paydate').value = payDateOf(psMonth, null);
     applyAdj();
   };
   $('#ps-print').onclick = function () { printHtml($('#ps-preview').innerHTML, false); };
@@ -1518,6 +1692,12 @@
     });
   });
   $('#s-hours').addEventListener('change', function () { setting.pay.monthHours = Math.max(1, num(this.value) || 209); saveSetting(); renderPay(); });
+  $('#s-payday').addEventListener('change', function () {
+    setting.pay.payDay = Math.min(31, Math.max(1, num(this.value) || 5));
+    this.value = setting.pay.payDay;
+    saveSetting();
+    if (!$('#modal-payslip').hidden) renderPsPreview();
+  });
   $('#s-meallim').addEventListener('change', function () {
     setting.pay.mealLimit = num(this.value);
     var meal = setting.items.filter(function (it) { return it.code === 'P002'; })[0];
@@ -1659,7 +1839,7 @@
   /* 시험·디버그용 (앱 동작에는 쓰지 않음) */
   window.__hr = {
     calcPay: function (empId, ym) { var e = empById(empId); return e ? calcPay(e, ym) : null; },
-    leave: function (empId) { var e = empById(empId); return e ? leaveInfo(e) : null; },
+    leave: function (empId, ym) { var e = empById(empId); return e ? leaveInfo(e, ym) : null; },
     payslipHtml: payslipHtml, ledgerHtml: ledgerHtml, certHtml: certHtml, taxSummary: taxSummary,
     state: function () { return { tab: tab, emps: emps().length, atts: atts().length, setting: setting, month: payMonth }; },
     todayCalc: function (emp, rec) { return dayCalc(emp, rec); }

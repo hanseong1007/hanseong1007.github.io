@@ -174,7 +174,7 @@ table{border-collapse:collapse;width:100%}
 .paynums div.net b{color:var(--brand-dark)}
 
 /* 표 — 급여 */
-.pay-table{min-width:940px;font-size:12.5px}
+.pay-table{min-width:1010px;font-size:12.5px}
 .pay-table th,.pay-table td{border-bottom:1px solid var(--line2);padding:7px 7px;text-align:right;white-space:nowrap}
 .pay-table th{background:#f3f6f4;font-size:11px;color:var(--ink2);font-weight:800;text-align:right;position:sticky;top:0;z-index:2}
 .pay-table th:first-child,.pay-table td:first-child{text-align:left;padding-left:10px}
@@ -254,6 +254,52 @@ table{border-collapse:collapse;width:100%}
 .pdoc .mini-note{font-size:8pt;color:#555;line-height:1.5;margin-top:6px}
 .pdoc table.ledger{font-size:8pt}
 .pdoc table.ledger th,.pdoc table.ledger td{padding:3px 2px}
+
+/* 급여명세서 — 경덕농수산 양식 */
+.pdoc.pslip{padding:0;border:1.4pt solid #1b1b1b;max-width:200mm;color:#111;line-height:1.3;word-break:keep-all}
+.pslip .ps-top{padding:6mm 5mm 4mm}
+.pslip .ps-ttl{text-align:center;font-size:21pt;font-weight:800;letter-spacing:11px;margin:0 0 0 11px}
+.pslip .ps-sub{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4mm}
+.pslip .ps-brand{display:flex;align-items:center;gap:5px;font-size:10.5pt;font-weight:800;letter-spacing:1px;color:#16261f}
+.pslip .ps-emblem{width:8mm;height:8mm;display:block;flex:0 0 auto}
+.pslip .ps-yymm{font-size:9pt;font-weight:700;white-space:nowrap}
+.pslip .ps-t{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.4pt;margin:0}
+.pslip .ps-t th,.pslip .ps-t td{border:1px solid #4a4a4a;padding:1.4mm 1.6mm;text-align:center;height:6.4mm;vertical-align:middle}
+.pslip .ps-t tr>*:first-child{border-left:0}
+.pslip .ps-t tr>*:last-child{border-right:0}
+.pslip .ps-t tr:last-child>*{border-bottom:0}
+.pslip .ps-t col.c1,.pslip .ps-t col.c3{width:21%}
+.pslip .ps-t col.c2,.pslip .ps-t col.c4{width:29%}
+.pslip .ps-info col.c1,.pslip .ps-info col.c3{width:13%}
+.pslip .ps-info col.c2,.pslip .ps-info col.c4{width:37%}
+.pslip .ps-info th{background:#f6f6f6;font-weight:800}
+.pslip .ps-t .l{text-align:left}
+.pslip .ps-t .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:2.6mm}
+.pslip .ps-t .small{font-size:7.8pt;white-space:normal}
+.pslip .ps-t tr.bar td{background:#e9e9e9;font-weight:800;font-size:9pt;letter-spacing:2px;height:6mm}
+.pslip .ps-t tr.hd th{background:#f6f6f6;font-weight:800}
+.pslip .ps-t tr.total td{font-weight:800;background:#fafafa}
+.pslip .ps-t .blankcell{background:#fff}
+.pslip .ps-t .netl{background:#dcecf7;font-weight:800}
+.pslip .ps-t .netv{background:#dcecf7;font-weight:800;font-size:10pt}
+.pslip .ps-t tr.memo td{height:18mm;vertical-align:top;text-align:left;line-height:1.5}
+.pslip .ps-t tr.memo td:first-child{background:#f6f6f6;font-weight:800;vertical-align:middle;text-align:center}
+@media(max-width:560px){
+  .paper-preview{padding:6px}
+  .paper-preview .pslip{font-size:7.2pt}
+  .paper-preview .pslip .ps-t{font-size:7.2pt}
+  .paper-preview .pslip .ps-t th,.paper-preview .pslip .ps-t td{padding:.9mm 1mm;height:5.2mm}
+  .paper-preview .pslip .ps-top{padding:3.5mm 2.5mm 2.5mm}
+  .paper-preview .pslip .ps-ttl{font-size:15pt;letter-spacing:5px;margin-left:5px}
+  .paper-preview .pslip .ps-sub{margin-top:2.5mm}
+  .paper-preview .pslip .ps-brand{font-size:8pt}
+  .paper-preview .pslip .ps-emblem{width:5.5mm;height:5.5mm}
+  .paper-preview .pslip .ps-yymm{font-size:7pt}
+  .paper-preview .pslip .ps-t tr.bar td{font-size:7.6pt;letter-spacing:1px;height:5mm}
+  .paper-preview .pslip .ps-t tr.memo td{height:12mm}
+  .paper-preview .pslip .ps-t .num{padding-right:1.2mm}
+  .paper-preview .pslip .ps-t .netv{font-size:8.4pt}
+}
 
 /* 인쇄 */
 #print-area{display:none}
