@@ -25,7 +25,7 @@
     { id: 'pi-night', code: 'P004', name: '야간근로수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{야간시간}*0.5', auto: 'night' },
     { id: 'pi-hol', code: 'P005', name: '휴일근로수당', type: 'pay', taxable: true, use: true, expr: '{통상시급}*{휴일시간}*1.5', auto: 'hol' },
     { id: 'pi-annual', code: 'P006', name: '미사용연차수당', type: 'pay', taxable: true, use: false, expr: '{통상시급}*8*{미사용연차}', auto: 'annual' },
-    { id: 'di-np', code: 'D001', name: '국민연금', type: 'deduct', use: true, expr: '{과세급여}*0.045', auto: 'np' },
+    { id: 'di-np', code: 'D001', name: '국민연금', type: 'deduct', use: true, expr: '{기준소득월액}*0.045', auto: 'np' },
     { id: 'di-hi', code: 'D002', name: '건강보험', type: 'deduct', use: true, expr: '{과세급여}*0.03545', auto: 'hi' },
     { id: 'di-ltc', code: 'D003', name: '장기요양보험', type: 'deduct', use: true, expr: '{건강보험}*0.1295', auto: 'ltc' },
     { id: 'di-ei', code: 'D004', name: '고용보험', type: 'deduct', use: true, expr: '{과세급여}*0.009', auto: 'eiw' },
@@ -364,6 +364,7 @@
 
     var autoTax = incomeTax(taxable, emp, p, adj);
     tokens['과세급여'] = taxable; tokens['비과세급여'] = exempt; tokens['지급계'] = gross;
+    tokens['기준소득월액'] = num(emp.pensionBase) || taxable;
     tokens['자동소득세'] = autoTax; tokens['소득세'] = autoTax;
 
     var dedRows = [], ded = 0;
@@ -503,6 +504,11 @@
     var changed = false;
     s.items.forEach(function (it) {
       if (it && RENAME[it.name]) { it.name = RENAME[it.name]; changed = true; }
+      /* 국민연금은 기준소득월액이 있으면 그 금액 기준으로 (없으면 과세급여와 같다) */
+      if (it && it.auto === 'np' && String(it.expr || '').indexOf('{과세급여}') === 0) {
+        it.expr = String(it.expr).replace('{과세급여}', '{기준소득월액}');
+        changed = true;
+      }
     });
     /* 자가운전보조금(비과세) 항목이 없던 설정에는 기본급 다음에 넣어 준다 */
     var hasCar = s.items.some(function (it) { return it.id === 'pi-car' || it.code === 'P010'; });
@@ -845,6 +851,7 @@
     $('#e-base').value = e ? won(e.basePay || 0) : '';
     $('#e-car').value = e && e.carPay ? won(e.carPay) : '';
     $('#e-meal').value = e ? won(e.mealPay || 0) : '200,000';
+    $('#e-penbase').value = e && e.pensionBase ? won(e.pensionBase) : '';
     $('#e-dep').value = e ? (e.dependents || 1) : 1;
     $('#e-rrn').value = e ? e.rrn || '' : '';
     $('#e-memo').value = e ? e.memo || '' : '';
@@ -902,6 +909,7 @@
       basePay: num($('#e-base').value),
       carPay: num($('#e-car').value),
       mealPay: num($('#e-meal').value),
+      pensionBase: num($('#e-penbase').value),
       dependents: Math.max(1, num($('#e-dep').value) || 1),
       memo: $('#e-memo').value.trim(),
       leaveAdj: num($('#e-leave-adj').value),
@@ -1357,7 +1365,7 @@
   function applyRatesToExpr() {
     var r = setting.pay.rates;
     var map = {
-      np: '{과세급여}*' + (Number(r.np) / 100),
+      np: '{기준소득월액}*' + (Number(r.np) / 100),
       hi: '{과세급여}*' + (Number(r.hi) / 100),
       ltc: '{건강보험}*' + (Number(r.ltc) / 100),
       eiw: '{과세급여}*' + (Number(r.eiw) / 100)
