@@ -306,9 +306,20 @@
 
     /* 녹음 엔진 연결 */
     Rec.bind(n, {
-      onText: function (txt) {
+      /* nl=true  → 새 줄(문단)로 시작
+         nl=false → 빈칸으로 이어 붙인다(짧은 호흡·재연결 사이의 이어짐)
+         replaceOld → 방금 넣은 토막을 더 긴 문장으로 바꿔 끼운다 */
+      onText: function (txt, nl, replaceOld) {
         var curText = cur.text || '';
-        cur.text = curText + (curText && !/\n$/.test(curText) ? '\n' : '') + txt;
+        if (replaceOld) {
+          var i = curText.lastIndexOf(replaceOld);
+          cur.text = (i >= 0 && i === curText.length - replaceOld.length)
+            ? curText.slice(0, i) + txt
+            : curText + (curText ? ' ' : '') + txt;
+        } else {
+          var sep = !curText ? '' : (nl === false ? ' ' : '\n');
+          cur.text = curText + sep + txt;
+        }
         var t = $('#nText');
         if (t) {
           t.value = cur.text;

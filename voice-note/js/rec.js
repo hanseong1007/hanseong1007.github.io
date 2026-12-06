@@ -21,8 +21,39 @@
     sr: null, sttStop: true, sttFatal: false, sttErrRun: 0, restarts: 0,
     finals: '', level: 0, lastErr: '',
     interim: '', lastHeard: 0, wdN: 0, wd: null,
+    /* 이어쓰기·재연결 상태 (2026-12-06) */
+    segs: [], lastFinalAt: 0, lastSegAt: 0, lastSegFromInterim: false,
+    srActive: false, nativeLive: false, netErrRun: 0,
+    backoffT: null, overT: null, okT: null, statusOverride: '', nudgeAt: 0, visBound: false,
     audio: null, blob: null, url: '', replaying: false, pendingBmT: 0, wake: null
   };
+
+  /* ── 이어쓰기 규칙 ───────────────────────────────────────────────────────
+     · 말한 그대로 즉시 적는다. 1~2초 호흡마다 줄을 바꾸지 않는다.
+     · 짧은 끊김·재연결 사이로 이어지는 말은 빈칸으로 붙여 한 흐름으로 잇고,
+       5초 이상 조용했다가 다시 말할 때만 새 줄(문단)로 나눔다.
+     ─────────────────────────────────────────────────────────────────────── */
+  var PAUSE_NEWLINE = 5000;
+  var WD_TICK = 6000;
+  var WD_SILENT = 18000;
+  var WD_LIVE = 45000;
+
+  function cleanTxt(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+
+  function buildFinals() {
+    var out = '';
+    for (var i = 0; i < st.segs.length; i++) {
+      var s = st.segs[i];
+      if (i) out += s.nl ? '\n' : ' ';
+      out += s.t;
+    }
+    st.finals = out;
+  }
+
+  function nlFor(now) {
+    if (st.segs.length) return (now - (st.lastFinalAt || now)) >= PAUSE_NEWLINE;
+    return !!(st.note && String(st.note.text || '').trim());
+  }
 
   /* 녹음 중에 화면이 꺼져 마이크가 멈추지 않도록 잠금(지원하는 브라우저만) */
   function keepAwake(on) {
@@ -135,6 +166,10 @@
   function unbind(silent) {
     if (st.running) stop();
     st.bound = false;
+    st.segs = []; st.lastFinalAt = 0;
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (st.backoffT) { clearTimeout(st.backoffT); st.backoffT = null; }
+    stopHealthy();
     if (st.audio) { try { st.audio.pause(); } catch (e) {} st.audio = null; }
     if (st.url) { try { URL.revokeObjectURL(st.url); } catch (e) {} st.url = ''; }
     st.blob = null; st.note = null; st.opts = null;
@@ -293,6 +328,16 @@
 
     st.finals = ''; st.restarts = 0; st.sttErrRun = 0; st.sttFatal = false;
     st.sttStop = false; st.replaying = false; st.lastErr = '';
+    st.segs = []; st.lastFinalAt = 0; st.lastSegAt = 0; st.lastSegFromInterim = false;
+    st.srActive = false; st.nativeLive = false; st.netErrRun = 0;
+    st.statusOverride = ''; st.nudgeAt = 0;
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (st.backoffT) { clearTimeout(st.backoffT); st.backoffT = null; }
+    stopHealthy();
+    if (!st.visBound && typeof document !== 'undefined' && document.addEventListener) {
+      st.visBound = true;
+      document.addEventListener('visibilitychange', onVisible);
+    }
     st.running = true; st.startedAt = Date.now(); st.dur = 0;
     keepAwake(true);
     paintLive('');
@@ -544,6 +589,7 @@
     'bad-grammar': '음성인식을 시작하지 못했습니다. 다시 시도해 주세요.',
     'aborted': ''
   };
+  /* 안드로이드 오류 코드 — 9·12·13 만 정말 멈추는 오류 */
   var NATIVE_ERR = {
     1: '음성인식이 조용해서 잠시 멈췄습니다.', 2: '음성인식 서버에 연결하지 못했습니다.',
     3: '마이크를 열지 못했습니다. 다른 앱이 마이크를 쓰고 있으면 끄고 다시 시작해 주세요.',
@@ -556,16 +602,93 @@
     13: '한국어 음성인식 언어가 설치되어 있지 않습니다.',
     14: '말소리를 알아듣지 못했습니다.', 15: '너무 일찍 멈췄습니다.'
   };
+  var NATIVE_FATAL = { 9: 1, 12: 1, 13: 1 };
+  var NATIVE_NET = { 2: 1, 4: 1, 11: 1 };
+  var NET_MSG = '🌐 인터넷 연결을 확인해 주세요. 연결되면 받아쓰기가 저절로 이어집니다.';
 
-  function sttFailed(text, fatal) {
-    if (fatal) { st.sttFatal = true; st.sttStop = true; }
-    if (text) { st.lastErr = text; setStatus('error', text); }
-    else if (!st.sttFatal && !st.lastErr) setStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)');
+  function listenText() {
+    if (st.mode === 'rec') return '● 녹음 중… 소리를 이 기기에 저장합니다.';
+    return listeningText();
+  }
+
+  function paintListening() {
+    if (!st.running || st.sttStop || st.sttFatal) return;
+    if (st.statusOverride) { setStatus('listening', st.statusOverride); return; }
+    setStatus('listening', listenText());
+  }
+
+  function setOverride(msg, ms) {
+    st.statusOverride = msg || '';
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (msg && ms) st.overT = setTimeout(function () { st.statusOverride = ''; paintListening(); }, ms);
+    paintListening();
+  }
+
+  function markHealthySoon() {
+    if (st.okT) clearTimeout(st.okT);
+    st.okT = setTimeout(function () { st.okT = null; st.netErrRun = 0; st.sttErrRun = 0; st.restarts = 0; }, 3000);
+  }
+  function stopHealthy() { if (st.okT) { clearTimeout(st.okT); st.okT = null; } }
+
+  /* 실제로 다시 이어졌을 때 — 에러 배너·재시도 안내를 즉시 지운다 */
+  function recovered() {
+    st.lastErr = '';
+    st.statusOverride = '';
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    paintListening();
+  }
+
+  function netFail() {
+    st.netErrRun++;
+    stopHealthy();
+    st.lastErr = '';
+    if (st.netErrRun >= 5) {
+      st.lastErr = NET_MSG;
+      setStatus('error', NET_MSG);
+    } else {
+      setOverride('🌐 연결 다시 잡는 중… (저절로 다시 연결합니다)', 0);
+    }
+  }
+
+  function micFail(msg) {
+    st.lastErr = msg || '마이크를 열지 못했습니다. 다른 앱이 마이크를 쓰고 있으면 끄고 다시 시작해 주세요.';
+    setStatus('error', st.lastErr);
+  }
+
+  function fatalErr(msg) {
+    st.sttFatal = true;
+    clearWatchdog(); stopHealthy();
+    if (st.running) stop();
+    st.lastErr = msg;
+    setStatus('error', msg);
+  }
+
+  function restartDelay() {
+    if (st.netErrRun > 0) return Math.min(2000, 400 * Math.pow(2, Math.min(3, st.netErrRun - 1)));
+    if (st.sttErrRun > 2) return 500;
+    return 140;
+  }
+
+  function scheduleRestart(fn) {
+    st.restarts++;
+    var wait = restartDelay();
+    if (st.restarts >= 400) {          /* 아주 길게 붙였다 끊겼다 해도 멈추지 않는다 */
+      st.restarts = 1;
+      wait = 2500;
+    }
+    if (st.backoffT) clearTimeout(st.backoffT);
+    st.backoffT = setTimeout(function () {
+      st.backoffT = null;
+      if (!st.sttStop && !st.sttFatal && st.running) fn();
+    }, wait);
   }
 
   function startStt() {
     var c = caps();
     st.sttStop = false;
+    st.sttFatal = false;
+    st.netErrRun = 0;
+    st.sttErrRun = 0;
     st.lastHeard = Date.now();
     if (c.stt === 'native') return startNativeStt();
     var SR = g.SpeechRecognition || g.webkitSpeechRecognition;
@@ -579,12 +702,16 @@
     sr.interimResults = true;
     sr.maxAlternatives = 1;
     sr.onstart = function () {
+      st.srActive = true;
       st.lastHeard = Date.now(); st.wdN = 0;
-      if (!st.sttStop && !st.lastErr) setStatus('listening', listeningText());
+      if (st.sttStop) return;
+      recovered();
+      markHealthySoon();
     };
     sr.onaudiostart = function () {
+      st.srActive = true;
       st.lastHeard = Date.now();
-      if (!st.sttStop && !st.lastErr) setStatus('listening', listeningText());
+      if (!st.sttStop) paintListening();
     };
     sr.onspeechstart = function () { st.lastHeard = Date.now(); setLevel(65); };
     sr.onspeechend = function () { setLevel(0); };
@@ -595,41 +722,56 @@
         if (r.isFinal) addFinal(r[0].transcript);
         else inter += r[0].transcript;
       }
-      st.sttErrRun = 0; st.lastErr = ''; st.lastHeard = Date.now(); st.wdN = 0;
+      st.lastHeard = Date.now(); st.wdN = 0;
       st.interim = inter;
-      if (inter) setStatus('listening', '🎤 듣는 중…');
+      recovered();
+      st.restarts = 0; st.sttErrRun = 0;
+      markHealthySoon();
       drawLive(inter);
     };
     sr.onerror = function (e) {
       if (st.sttStop) return;
       var err = (e && e.error) || '';
-      st.sttErrRun++; st.lastHeard = Date.now();
-      if (err === 'no-speech') { if (!st.lastErr) setStatus('listening', '🎤 듣는 중… (말소리를 기다립니다)'); return; }
+      st.sttErrRun++;
+      st.lastHeard = Date.now();
+      stopHealthy();
       if (err === 'aborted') return;
-      var msg = WEB_ERR[err];
-      if (msg === undefined) msg = '받아쓰기가 멈췄습니다(' + err + '). 잠시 뒤 다시 시도합니다.';
-      sttFailed(msg, err === 'not-allowed' || err === 'service-not-allowed' || err === 'language-not-supported');
+      if (err === 'no-speech') { paintListening(); return; }
+      if (err === 'network') { netFail(); return; }
+      if (err === 'audio-capture') { micFail(WEB_ERR['audio-capture']); return; }
+      if (err === 'not-allowed' || err === 'service-not-allowed') {
+        fatalErr(WEB_ERR[err] || '마이크·음성인식 권한을 허용해 주세요.');
+        return;
+      }
+      if (err === 'language-not-supported') {
+        fatalErr('한국어 음성인식을 쓸 수 없습니다. 휴대폰의 음성인식 언어에 한국어를 추가해 주세요.');
+        return;
+      }
+      paintListening();          /* 그 밖의 잠깐 오류는 조용히 다시 붙는다 */
     };
     sr.onend = function () {
+      st.srActive = false;
       /* 끝나기 직전에 잡힌 임시 문장을 잃지 않게 확정한다 */
       if (st.interim) finalizeInterim();
       if (st.sttStop || st.sttFatal || !st.running) return;
-      if (st.restarts >= 400) { setStatus('error', '받아쓰기가 자꾸 끊깁니다. 멈춘 뒤 다시 시작해 주세요.'); return; }
-      st.restarts++;
-      /* 끊기자마자 다시 붙는다 — 기다리는 동안 들어온 말이 사라지지 않도록 */
-      var wait = st.sttErrRun > 2 ? 600 : 140;
-      setTimeout(function () {
-        if (!st.sttStop && !st.sttFatal && st.running) { try { sr.start(); } catch (e) {} }
-      }, wait);
+      scheduleRestart(function () { try { sr.start(); } catch (e) {} });
     };
     st.sr = sr;
-    try { sr.start(); } catch (e) { setStatus('error', '받아쓰기를 시작하지 못했습니다. 다시 시도해 주세요.'); }
+    try { sr.start(); } catch (e) {
+      setStatus('error', '받아쓰기를 시작하지 못했습니다. 다시 시도해 주세요.');
+    }
   }
 
   function stopStt() {
     /* 아직 final 이 안 된 임시 문장도 버리지 않고 노트로 넘긴다 */
     if (st.interim) finalizeInterim();
     st.sttStop = true;
+    st.srActive = false;
+    st.nativeLive = false;
+    st.statusOverride = '';
+    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (st.backoffT) { clearTimeout(st.backoffT); st.backoffT = null; }
+    stopHealthy();
     if (st.sr) {
       try { st.sr.stop(); } catch (e) {}
       try { st.sr.abort && st.sr.abort(); } catch (e) {}
@@ -640,49 +782,64 @@
     setLevel(0);
   }
 
+  function nativeErr(code, text) {
+    var msg = text || NATIVE_ERR[code] || '';
+    if (NATIVE_FATAL[code]) { fatalErr(msg); return; }
+    if (NATIVE_NET[code]) { netFail(); return; }
+    if (code === 3) { micFail(msg); return; }          /* 마이크 점유 — 안내만, 계속 다시 붙는다 */
+    if (code === 8) { st.sttErrRun = Math.max(st.sttErrRun, 3); }
+    paintListening();
+  }
+
   function startNativeStt() {
     st.sttStop = false;
+    st.nativeLive = false;
     g.__voiceNoteSpeech = function (payload) {
       var o = payload;
       if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return; } }
       if (!o || !o.type) return;
+      if (o.type === 'start' || o.type === 'ready' || o.type === 'listening') {
+        st.nativeLive = true;
+        st.lastHeard = Date.now();
+        if (!st.sttStop) { recovered(); markHealthySoon(); }
+        return;
+      }
       if (o.type === 'partial') {
-        st.sttErrRun = 0; st.lastErr = ''; st.lastHeard = Date.now(); st.wdN = 0;
+        st.nativeLive = true;
+        st.lastHeard = Date.now(); st.wdN = 0;
         st.interim = o.text || '';
-        setStatus('listening', '🎤 듣는 중…');
+        recovered();
+        st.restarts = 0; st.sttErrRun = 0;
+        markHealthySoon();
         drawLive(o.text || '');
       } else if (o.type === 'final') {
-        st.sttErrRun = 0; st.lastErr = ''; st.lastHeard = Date.now(); st.wdN = 0;
-        st.interim = '';
+        st.nativeLive = true;
+        st.lastHeard = Date.now(); st.wdN = 0;
+        recovered();
+        st.restarts = 0; st.sttErrRun = 0;
+        markHealthySoon();
         addFinal(o.text || '');
         drawLive('');
-        setStatus('listening', '🎤 듣는 중… 말하면 글로 적습니다.');
       } else if (o.type === 'level') {
         var v = +o.text;
         st.lastHeard = Date.now();
         setLevel(isFinite(v) ? Math.round(Math.max(0, Math.min(1, (v + 2) / 12)) * 100) : 0);
       } else if (o.type === 'error') {
         if (st.sttStop) return;
-        var code = +o.code || 0;
-        st.sttErrRun++; st.lastHeard = Date.now();
-        var msg = o.text || NATIVE_ERR[code] || '';
-        sttFailed(msg, code === 9 || code === 12 || code === 13);
+        st.lastHeard = Date.now();
+        stopHealthy();
+        nativeErr(+o.code || 0, o.text);
       } else if (o.type === 'end') {
+        st.nativeLive = false;
         /* 세션이 끝나며 남은 임시 문장을 버리지 않는다 */
         if (st.interim) finalizeInterim();
         if (st.sttStop || st.sttFatal || !st.running) return;
-        if (st.restarts >= 400) { setStatus('error', '받아쓰기가 자꾸 끊깁니다. 멈춘 뒤 다시 시작해 주세요.'); return; }
-        st.restarts++;
-        /* 앱은 말이 끊기면 세션이 끝나므로, 곧바로 다시 붙어야 다음 말을 놓치지 않는다 */
-        var wait = st.sttErrRun > 2 ? 600 : 150;
-        setTimeout(function () {
-          if (!st.sttStop && !st.sttFatal && st.running) {
-            try { appBridge().startSpeech(); } catch (e) {}
-          }
-        }, wait);
+        scheduleRestart(function () {
+          try { appBridge().startSpeech(); st.nativeLive = true; } catch (e) {}
+        });
       }
     };
-    try { appBridge().startSpeech(); } catch (e) {
+    try { appBridge().startSpeech(); st.nativeLive = true; } catch (e) {
       setStatus('error', '음성인식을 시작하지 못했습니다. 앱을 다시 열어 보세요.');
     }
   }
@@ -698,46 +855,87 @@
     updateAttach(); /* 아직 안 넣은 마지막 말도 바로 알려 준다 */
   }
 
-  /* 확정된 문장 → 앱(노트)으로 넘긴다 */
-  function addFinal(txt) {
-    txt = String(txt || '').trim();
+  /* 확정된 문장 → 앱(노트)으로 넘긴다 — 말한 그대로, 흐름을 끊지 않고 */
+  function addFinal(txt, fromInterim) {
+    txt = cleanTxt(txt);
     if (!txt) return;
-    st.finals = (st.finals ? st.finals + '\n' : '') + txt;
-    if (st.opts && st.opts.onText) st.opts.onText(txt);
+    var now = Date.now();
+    var last = st.segs.length ? st.segs[st.segs.length - 1] : null;
+
+    /* 재연결 직전에 확정한 임시 문장이 final 로 또 들어오는 중복을 막는다 */
+    if (last && st.lastSegFromInterim && (now - st.lastSegAt) < 12000) {
+      if (txt === last.t) { st.interim = ''; st.lastHeard = now; drawLive(''); return; }
+      if (txt.length > last.t.length && txt.indexOf(last.t) === 0) {
+        replaceTail(last, txt);
+        st.interim = '';
+        st.lastHeard = now;
+        drawLive('');
+        return;
+      }
+    }
+
+    var nl = nlFor(now);
+    var seg = { t: txt, nl: nl, applied: true };
+    st.segs.push(seg);
+    st.lastFinalAt = now; st.lastSegAt = now;
+    st.lastSegFromInterim = !!fromInterim;
+    st.interim = '';
+    buildFinals();
+    if (st.opts && st.opts.onText) st.opts.onText(txt, nl, '');
+    updateAttach();
+    drawLive('');
+  }
+
+  function replaceTail(seg, txt) {
+    var old = seg.t;
+    seg.t = txt;
+    st.lastSegAt = Date.now();
+    st.lastSegFromInterim = false;
+    buildFinals();
+    if (st.opts && st.opts.onText) st.opts.onText(txt, seg.nl, old);
     updateAttach();
   }
 
   /* 임시(interim) 문장을 확정해 노트로 넘긴다 — 세션이 끊겨도 마지막 말이 남는다 */
   function finalizeInterim() {
-    var t = String(st.interim || '').trim();
+    var t = cleanTxt(st.interim);
     st.interim = '';
     if (!t) { updateAttach(); return; }
-    addFinal(t);
+    addFinal(t, true);
     drawLive('');
   }
 
-  /* ── 반응이 없을 때 스스로 다시 붙이는 지킴이 ─────────────────────────── */
+  /* ── 지킴이 ────────────────────────────────────────────────────────────
+     살아 있는 세션은 건드리지 않는다. 엔진이 정말 죽었을 때만 조용히 다시 붙인다. */
   function clearWatchdog() { if (st.wd) { clearTimeout(st.wd); st.wd = null; } }
   function armWatchdog() {
     clearWatchdog();
     if (!st.running) return;
-    st.wd = setTimeout(watchdog, 7000);
+    st.lastHeard = Date.now();
+    st.wd = setTimeout(watchdog, WD_TICK);
   }
   function watchdog() {
     st.wd = null;
     if (!st.running || st.sttStop || st.sttFatal || st.mode === 'rec') return;
-    if (Date.now() - st.lastHeard < 6500) { st.wd = setTimeout(watchdog, 4000); return; }
-    st.wdN++;
-    if (st.wdN > 2) {
-      setStatus('error', '마이크가 응답하지 않습니다. ‘멈춤’을 누른 뒤 다시 시작해 주세요.');
-      return;
-    }
-    setStatus('listening', '🎤 마이크에 다시 연결하는 중…');
-    var b = appBridge();
-    if (st.sr) { try { st.sr.abort(); } catch (e) {} try { st.sr.start(); } catch (e) {} }
-    else if (b && b.startSpeech) { try { b.startSpeech(); } catch (e) {} }
+    st.wd = setTimeout(watchdog, WD_TICK);
+    var silent = Date.now() - (st.lastHeard || 0);
+    if (silent < WD_SILENT) return;
+    if (st.srActive) return;
+    if (st.nativeLive && silent < WD_LIVE) return;
+    if (Date.now() - (st.nudgeAt || 0) < 15000) return;
+    st.nudgeAt = Date.now();
     st.lastHeard = Date.now();
-    st.wd = setTimeout(watchdog, 7000);
+    var b = appBridge();
+    if (st.sr) { try { st.sr.start(); } catch (e) {} }
+    else if (b && b.startSpeech) { try { b.startSpeech(); st.nativeLive = true; } catch (e) {} }
+  }
+
+  function onVisible() {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!st.running || st.sttStop || st.sttFatal || st.mode === 'rec') return;
+    st.lastHeard = 0;
+    clearWatchdog();
+    st.wd = setTimeout(watchdog, 900);
   }
 
   /* ── 🔖 북마크 ───────────────────────────────────────────────────────── */
