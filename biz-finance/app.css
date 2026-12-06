@@ -320,6 +320,7 @@ main{padding:12px 14px 8px}
   .hero-grid div{background:#fff; border:1px solid #ddd}
   .stat4 > div{box-shadow:none}
   body.print-pl #v-pl .card:not(#plCard), body.print-pl .seg, body.print-pl #trendNet{display:none !important}
+  body.print-pl #plCard .card-head{display:none !important}
   body.print-pl #plTable{font-size:10.5pt}
 }
 @media(max-width:780px){
