@@ -1133,9 +1133,10 @@
       var self = this;
       this.confirm('샘플 자료(경덕물산 가상 예시)를 채울까요?<br><span class="tiny">지금 이 기기의 장부는 샘플로 바뀝니다. 필요하면 먼저 JSON 백업을 받아 두세요.</span>', function () {
         BF.Store.state = D.sampleData();
+        var n = D.pendingList(BF.Store.state).length;
         BF.Store.saveNow().then(function () {
           self.renderAll();
-          self.toast('샘플을 채웠어요 · AI 분류에 7건이 기다려요', 4000);
+          self.toast('샘플을 채웠어요 · AI 분류에 ' + n + '건이 기다려요', 4000);
         });
       }, '샘플 채우기');
     },
