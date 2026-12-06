@@ -428,8 +428,11 @@
 
   /* ---------- 증빙 누락 점검 ---------- */
   function evidenceIssues(state, from, to) {
+    /* 급여·4대보험처럼 적격증빙 대신 급여대장·고지서로 뒷받침되는 계정은 뺀다 */
+    var skip = ['급여', '상여금', '잡급', '4대보험', '퇴직급여', '보험료', '세금과공과', '감가상각비', '이자비용'];
     var list = state.tx.filter(function (t) {
       if (t.date < from || t.date > to || t.status !== 'approved' || isLinkedPayment(t)) return false;
+      if (skip.indexOf(t.cat) >= 0) return false;
       var noEv = !t.evidence || t.evidence.kind === '없음';
       if (t.flow === 'out') return noEv && (Number(t.amount) || 0) >= 30000;
       return noEv && t.kind === '매출' && (Number(t.amount) || 0) >= 100000;

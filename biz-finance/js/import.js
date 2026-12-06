@@ -395,7 +395,10 @@
     download(new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' }), '세무전달-' + stamp() + '.csv');
   }
   function exportJSON(state) {
-    var out = { app: 'biz-finance', v: 1, exportedAt: new Date().toISOString(), state: state };
+    /* 백업 파일에는 AI 키를 넣지 않는다 */
+    var copy = JSON.parse(JSON.stringify(state));
+    if (copy.settings) copy.settings.geminiKey = '';
+    var out = { app: 'biz-finance', v: 1, exportedAt: new Date().toISOString(), state: copy };
     download(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }), '그랜터비즈-백업-' + stamp() + '.json');
   }
   function readJSONFile(file) {
