@@ -155,9 +155,10 @@ textarea.input { height: auto; padding: 10px 12px; line-height: 1.7; resize: ver
 .rec-status { display: flex; align-items: center; gap: 7px; margin: 4px 0 8px; padding: 8px 10px;
   border-radius: 10px; background: var(--soft); font-size: 12.5px; color: var(--ink-2); }
 .rec-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: 0 0 auto; }
-.rec-status.listening { background: #fdeced; color: #a12a2e; font-weight: 700; }
-.rec-status.listening .dot { background: var(--rec); animation: pulse 1.1s ease-in-out infinite; }
+.rec-status.listening { background: #e9f7f0; color: #1d6b48; font-weight: 700; }
+.rec-status.listening .dot { background: var(--ok); animation: pulse 1.1s ease-in-out infinite; }
 .rec-status.error { background: #fdeced; color: #a12a2e; font-weight: 700; }
+.rec-status.error .dot { background: var(--rec); }
 .rec-status .lvl { flex: 0 0 54px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .rec-status .lvl i { display: block; width: 0; height: 100%; background: var(--rec); transition: width .12s linear; }
 @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
