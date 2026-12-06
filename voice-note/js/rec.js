@@ -626,15 +626,23 @@
 
   function markHealthySoon() {
     if (st.okT) clearTimeout(st.okT);
-    st.okT = setTimeout(function () { st.okT = null; st.netErrRun = 0; st.sttErrRun = 0; st.restarts = 0; }, 3000);
+    st.okT = setTimeout(function () {
+      st.okT = null;
+      st.netErrRun = 0; st.sttErrRun = 0; st.restarts = 0;
+      if (st.statusOverride) { st.statusOverride = ''; paintListening(); }
+    }, 3000);
   }
   function stopHealthy() { if (st.okT) { clearTimeout(st.okT); st.okT = null; } }
 
-  /* 실제로 다시 이어졌을 때 — 에러 배너·재시도 안내를 즉시 지운다 */
-  function recovered() {
+  /* 실제로 다시 이어졌을 때 — 에러 배너를 즉시 지운다.
+     세션이 새로 열린 것만으로는(연결이 아직 흔들리는 중) '연결 다시 잡는 중' 안내를
+     지우지 않고, 실제로 글이 들어오거나 3초쯤 조용할 때 지운다. */
+  function recovered(fromStart) {
     st.lastErr = '';
-    st.statusOverride = '';
-    if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    if (!fromStart || !st.netErrRun) {
+      st.statusOverride = '';
+      if (st.overT) { clearTimeout(st.overT); st.overT = null; }
+    }
     paintListening();
   }
 
@@ -705,7 +713,7 @@
       st.srActive = true;
       st.lastHeard = Date.now(); st.wdN = 0;
       if (st.sttStop) return;
-      recovered();
+      recovered(true);
       markHealthySoon();
     };
     sr.onaudiostart = function () {
@@ -801,7 +809,7 @@
       if (o.type === 'start' || o.type === 'ready' || o.type === 'listening') {
         st.nativeLive = true;
         st.lastHeard = Date.now();
-        if (!st.sttStop) { recovered(); markHealthySoon(); }
+        if (!st.sttStop) { recovered(true); markHealthySoon(); }
         return;
       }
       if (o.type === 'partial') {
