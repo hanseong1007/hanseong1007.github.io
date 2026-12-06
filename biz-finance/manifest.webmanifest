@@ -1,0 +1,22 @@
+{
+  "id": "/biz-finance/",
+  "name": "그랜터 비즈 — 사업자 AI 재무회계",
+  "short_name": "그랜터 비즈",
+  "description": "사업자·회사 재무회계 — 거래·증빙 통합장부, AI 자동분류, 세금계산서 대사, 손익계산서, 부가세 준비",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#f2f5f9",
+  "theme_color": "#1d4ed8",
+  "categories": ["finance", "business", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

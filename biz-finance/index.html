@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="format-detection" content="telephone=no">
+<title>그랜터 비즈 — 사업자 AI 재무회계</title>
+<meta name="description" content="사업자·회사 재무회계 — 거래·증빙 통합장부, AI 자동분류, 세금계산서 대사, 손익계산서, 고정비·변동비 분석, 부가세·세무 준비">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231d4ed8'/%3E%3Crect x='14' y='34' width='8' height='16' rx='2' fill='white'/%3E%3Crect x='28' y='24' width='8' height='26' rx='2' fill='white'/%3E%3Crect x='42' y='16' width='8' height='34' rx='2' fill='%2393c5fd'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<!-- 잠금 화면 -->
+<div class="lock" id="lockScreen" hidden>
+  <div class="lock-box">
+    <div class="big">🔒</div>
+    <h1>그랜터 비즈</h1>
+    <p>이 기기에 정한 PIN 을 넣어 주세요</p>
+    <div class="pin-dots" id="pinDots"></div>
+    <div class="pin-pad" id="pinPad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="del" class="wide">지우기</button><button data-k="0">0</button><button data-k="ok" class="wide">열기</button>
+    </div>
+    <div class="lock-msg" id="lockMsg"></div>
+    <div class="lock-help">PIN 을 잊었다면 <button id="lockReset" type="button">잠긴 자료를 지우고 새로 시작</button></div>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <div class="logo">💼</div>
+      <div class="brand">
+        <h1>그랜터 비즈</h1>
+        <p>사업자 AI 재무회계 · 내 폰 안에서만</p>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnSync" title="구글 시트 동기화">☁️</button>
+        <button class="icon-btn" id="btnLockNow" title="잠그기">🔒</button>
+      </div>
+    </div>
+    <div class="monthbar" id="monthbar">
+      <button id="mPrev" aria-label="지난달">‹</button>
+      <span id="monthLabel">2026년 12월</span>
+      <button id="mNext" aria-label="다음달">›</button>
+      <button class="today" id="mToday">이번 달</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="print-head" id="printHead"></div>
+
+    <!-- 홈 -->
+    <section class="view" id="v-home">
+      <div id="welcomeSlot"></div>
+      <div class="hero">
+        <div class="label">이번 달 순이익 <span id="heroBasis">(공급가액 기준)</span></div>
+        <div class="amount" id="hNet">0<small>원</small></div>
+        <div class="hero-grid">
+          <div><div class="k">📈 매출</div><div class="v in" id="hSales">0원</div></div>
+          <div><div class="k">📉 매입·비용</div><div class="v out" id="hExpense">0원</div></div>
+        </div>
+      </div>
+
+      <div class="stat4">
+        <div><span>순자산 (계좌·현금)</span><b id="hAssets">0원</b></div>
+        <div><span>미수금 (받을 돈)</span><b id="hReceivable">0원</b></div>
+        <div><span>미지급금 (줄 돈)</span><b id="hPayable">0원</b></div>
+        <div><span>부가세 납부 예상</span><b id="hVat">0원</b></div>
+      </div>
+
+      <div class="card inbox" id="inboxCard">
+        <div class="card-head">
+          <h2>🤖 AI 분류 대기함</h2>
+          <span class="count" id="inboxCount">0건</span>
+        </div>
+        <div id="inboxBody"></div>
+        <div class="row" style="margin-top:10px" id="inboxActions">
+          <button class="btn sm primary" id="btnApproveAll">모두 승인</button>
+          <button class="btn sm" data-go="ai">AI 분류 열기 ›</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>고정비 vs 변동비</h2><span class="more" id="fixedMonth">이번 달</span></div>
+        <div class="budget-line"><span>고정비</span><b id="fixedAmt">0원</b></div>
+        <div class="gauge fixed"><i id="fixedGauge" style="width:0%"></i></div>
+        <div class="budget-line"><span>변동비</span><b id="varAmt">0원</b></div>
+        <div class="gauge var"><i id="varGauge" style="width:0%"></i></div>
+        <div class="ratio-row"><span class="dot" style="background:#4338ca"></span>고정비 <b id="fixedPct">0%</b><span style="margin-left:auto">월 고정 지출 <b id="fixedPlan">0원</b></span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>고정 지출 D-day</h2><button class="more" data-go="pl">손익 보기 ›</button></div>
+        <div id="ddayList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>계좌·잔액</h2><button class="more" id="accAdd">+ 계좌</button></div>
+        <div id="accList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>최근 거래</h2><button class="more" data-go="tx">전체 보기 ›</button></div>
+        <div id="homeRecent"></div>
+      </div>
+    </section>
+
+    <!-- 거래·증빙 -->
+    <section class="view" id="v-tx" hidden>
+      <div class="row no-print" style="margin-bottom:10px">
+        <button class="btn" id="btnImport">📥 엑셀·CSV</button>
+        <button class="btn" id="btnPaste">📋 텍스트 붙여넣기</button>
+        <button class="btn" id="btnExport">📤 내보내기</button>
+      </div>
+      <div class="searchbar no-print">
+        <input id="qSearch" type="search" placeholder="거래처·메모·계정과목 검색" autocomplete="off">
+        <button class="btn sm" id="qClear">지우기</button>
+      </div>
+      <div class="filters no-print" id="fType">
+        <button class="chip on" data-type="all">전체</button>
+        <button class="chip" data-type="in">매출</button>
+        <button class="chip" data-type="out">매입·비용</button>
+        <button class="chip" data-type="pending">AI 대기</button>
+        <button class="chip" data-type="noev">증빙 없음</button>
+        <button class="chip" data-type="unpaid">외상</button>
+      </div>
+      <div class="filters no-print" id="fTag"></div>
+      <div class="tiny no-print" id="txSummary" style="padding:0 4px 6px"></div>
+      <div id="txList"></div>
+    </section>
+
+    <!-- AI 분류 -->
+    <section class="view" id="v-ai" hidden>
+      <div class="card">
+        <div class="ai-state" id="aiState"><span class="dot"></span><span id="aiStateText">무료 스마트 분류</span><button class="more" id="aiSetup" style="margin-left:auto">Gemini 키 ›</button></div>
+        <div class="card-head" style="margin-bottom:4px">
+          <h2>분류 제안</h2><span class="count" id="suggestCount" style="background:var(--brand-l);color:var(--brand-d);font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px">0건</span>
+        </div>
+        <p class="tiny" style="margin-bottom:6px">과거 같은 거래처의 승인 패턴과 내 규칙으로 계정과목을 먼저 제안합니다. 승인하면 이 거래처를 기억해 다음부터 자동으로 잡아요.</p>
+        <div id="suggestList"></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn sm primary" id="btnBatch">✨ Gemini로 일괄 추천</button>
+          <button class="btn sm" id="btnApproveAll2">모두 승인</button>
+        </div>
+        <p class="tiny" style="margin-top:8px">Gemini 키가 없어도 위 버튼 왼쪽까지 모두 무료로 됩니다. 키를 넣으면 애매한 건의 계정과목을 AI가 더 똑똑하게 골라 줍니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>세금계산서 ↔ 결제 대사</h2><span class="count" id="matchCount" style="background:var(--brand-l);color:var(--brand-d);font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px">0건</span></div>
+        <p class="tiny" style="margin-bottom:6px">금액이 같고 날짜가 10일 안쪽인 세금계산서와 계좌·카드 결제를 찾아 연결을 제안합니다. 연결하면 같은 돈을 두 번 세지 않습니다.</p>
+        <div id="matchList"></div>
+        <button class="btn sm" id="btnMatchScan" style="margin-top:10px">🔄 다시 찾기</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>장부에 물어보기</h2><span class="tiny" id="aiChatMode">무료 계산</span></div>
+        <div class="chat" id="chatLog"></div>
+        <div class="filters" id="chatChips">
+          <button class="chip" data-q="이번 달 순이익 얼마야?">이번 달 순이익</button>
+          <button class="chip" data-q="이번 달 운반비가 왜 늘었어?">운반비가 왜 늘었어?</button>
+          <button class="chip" data-q="미수금 얼마야?">미수금</button>
+          <button class="chip" data-q="부가세 얼마 나와?">부가세</button>
+          <button class="chip" data-q="고정비 비중은?">고정비 비중</button>
+          <button class="chip" data-q="이번 달 매출 알려줘">이번 달 매출</button>
+        </div>
+        <form class="chatbar" id="chatForm" autocomplete="off">
+          <input id="chatInput" placeholder="예) 원재료비가 지난달보다 왜 늘었어?" aria-label="장부에 묻기">
+          <button type="submit" aria-label="보내기">↑</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 손익·분석 -->
+    <section class="view" id="v-pl" hidden>
+      <div class="seg" id="plSeg" style="margin-bottom:10px">
+        <button data-mode="month" class="on">월</button>
+        <button data-mode="quarter">분기</button>
+        <button data-mode="year">연</button>
+      </div>
+      <div class="card" id="plCard">
+        <div class="card-head"><h2 id="plLabel">2026년 12월 손익계산서</h2><button class="more" id="btnPrintPL">🖨️ 인쇄</button></div>
+        <div class="scroll-x" style="border:0; max-height:none; overflow:visible">
+          <table class="pl-table" id="plTable"></table>
+        </div>
+        <p class="tiny" style="margin-top:8px">매출·매입은 공급가액(부가세 제외) 기준입니다. 부가세는 손익에 넣지 않습니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>고정비·변동비 3개월</h2><span class="more" id="trendNote"></span></div>
+        <div class="bars" id="trendBars"></div>
+        <div class="legend-inline"><span><i style="background:#4338ca"></i>고정비</span><span><i style="background:#0e9f6e"></i>변동비</span><span style="margin-left:auto">순이익</span></div>
+        <div id="trendNet" class="tiny" style="display:flex;justify-content:space-between;margin-top:4px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>거래처 TOP</h2><span class="more" id="topNote"></span></div>
+        <div class="top2">
+          <div><div class="tiny" style="margin-bottom:4px">매출</div><div class="top-list" id="topIn"></div></div>
+          <div><div class="tiny" style="margin-bottom:4px">매입·비용</div><div class="top-list" id="topOut"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>지점·사업부별 손익</h2><span class="more">태그 기준</span></div>
+        <div class="scroll-x" style="border:0;max-height:none;overflow:visible">
+          <table class="tbl" id="tagTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 세무·설정 -->
+    <section class="view" id="v-set" hidden>
+      <div id="setBody"></div>
+    </section>
+  </main>
+
+  <button class="fab" id="fab" aria-label="거래 추가">+</button>
+
+  <nav class="tabs" id="tabs">
+    <button data-go="home" class="on"><span class="ti">🏠</span>홈</button>
+    <button data-go="tx"><span class="ti">📒</span>거래·증빙</button>
+    <button data-go="ai"><span class="ti">🤖</span>AI 분류</button>
+    <button data-go="pl"><span class="ti">📈</span>손익·분석</button>
+    <button data-go="set"><span class="ti">🧾</span>세무·설정</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/xlsx.full.min.js?v=1" defer></script>
+<script src="js/core.js?v=1" defer></script>
+<script src="js/data.js?v=1" defer></script>
+<script src="js/import.js?v=1" defer></script>
+<script src="js/sync.js?v=1" defer></script>
+<script src="js/ai.js?v=1" defer></script>
+<script src="js/ui.js?v=1" defer></script>
+<script src="js/app.js?v=1" defer></script>
+</body>
+</html>
