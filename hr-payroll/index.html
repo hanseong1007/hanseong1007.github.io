@@ -124,6 +124,7 @@
       </div>
       <div class="row" style="margin-top:9px">
         <button class="btn soft" id="btn-att-fill" type="button">평일 정상 근무 채우기</button>
+        <button class="btn" id="btn-att-bulk" type="button">📋 대량 등록</button>
         <button class="btn gray" id="btn-att-clear" type="button">이 달 기록 지우기</button>
       </div>
       <p class="note" id="att-note">표에서 칸을 누르면 그 직원·그 날짜의 근태를 고칠 수 있습니다. 토·일요일은 자동 채우기에서 빠집니다(공휴일은 직접 <b>휴일/휴무</b>로 바꿔 주세요). 퇴근이 템플릿보다 늦으면 <b>연장</b>, 휴일 기록은 <b>휴일근무</b>로 자동 잡혀 급여에 반영됩니다.</p>
@@ -439,6 +440,7 @@
           <option value="early">조퇴</option>
           <option value="out">외근·출장</option>
           <option value="holiday">휴일 근무</option>
+          <option value="off">휴무</option>
           <option value="absent">결근</option>
           <option value="sick">병가·휴직</option>
         </select></div>
@@ -455,6 +457,117 @@
     <div class="sheet-foot">
       <button class="btn danger" id="att-del" type="button">삭제</button>
       <button class="btn" id="att-save" type="button">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 근태 대량 등록 ══════════ -->
+<div class="mask" id="modal-bulk" hidden>
+  <div class="sheet" style="max-width:660px">
+    <div class="sheet-head"><b>📋 근태 대량 등록</b><span class="sp"></span>
+      <button class="btn sm gray" id="bulk-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+
+      <div class="bulk-sec">
+        <div class="bulk-hd"><b>1. 대상 직원</b><span class="sp"></span>
+          <label class="chk" id="bulk-all-wrap"><input type="checkbox" id="bulk-all" checked> 전체 선택</label>
+          <span class="pickcnt" id="bulk-emp-cnt">0명</span></div>
+        <div class="bulk-emps" id="bulk-emps"></div>
+        <p class="note" id="bulk-emp-note"></p>
+      </div>
+
+      <div class="bulk-sec">
+        <div class="bulk-hd"><b>2. 날짜</b><span class="sp"></span>
+          <span class="pickcnt" id="bulk-date-cnt">0일</span></div>
+        <div class="tabs sub" id="bulk-modes" style="max-width:100%">
+          <button type="button" data-bm="range" class="on">기간 + 요일</button>
+          <button type="button" data-bm="cal">달력에서 날짜 고르기</button>
+        </div>
+
+        <div id="bulk-range">
+          <div class="grid2">
+            <div class="field" style="margin:0"><label class="lbl" for="bulk-start">시작일</label>
+              <input class="inp" id="bulk-start" type="date"></div>
+            <div class="field" style="margin:0"><label class="lbl" for="bulk-end">종료일</label>
+              <input class="inp" id="bulk-end" type="date"></div>
+          </div>
+          <div class="bulk-wd" id="bulk-wd"></div>
+          <label class="chk bulk-hol" id="bulk-hol-wrap"><input type="checkbox" id="bulk-no-hol" checked> 공휴일은 빼기</label>
+          <p class="note" id="bulk-hol-note"></p>
+        </div>
+
+        <div id="bulk-calwrap" hidden>
+          <div class="bulk-cal-hd">
+            <button class="btn sm gray" id="bulk-cal-prev" type="button" aria-label="이전 달">‹</button>
+            <b id="bulk-cal-label"></b>
+            <button class="btn sm gray" id="bulk-cal-next" type="button" aria-label="다음 달">›</button>
+            <span class="sp"></span>
+            <button class="btn sm gray" id="bulk-cal-week" type="button">이 달 평일</button>
+            <button class="btn sm gray" id="bulk-cal-none" type="button">선택 비우기</button>
+          </div>
+          <div class="cal-grid pick" id="bulk-cal-grid"></div>
+          <p class="note">날짜를 톡톡 눌러 여러 개를 고를 수 있습니다. 다시 누르면 빠집니다.</p>
+        </div>
+
+        <div class="bulk-dates" id="bulk-dates"></div>
+      </div>
+
+      <div class="bulk-sec">
+        <div class="bulk-hd"><b>3. 근무 유형·시간</b></div>
+        <div class="grid2">
+          <div class="field" style="margin:0"><label class="lbl" for="bulk-type">근무 유형</label>
+            <select class="inp" id="bulk-type">
+              <option value="normal">정상근무</option>
+              <option value="ot">연장근무 (퇴근 연장)</option>
+              <option value="holiday">휴일근무</option>
+              <option value="annual">연차 (1일)</option>
+              <option value="half_am">오전반차</option>
+              <option value="half_pm">오후반차</option>
+              <option value="off">휴무</option>
+              <option value="out">외근·출장</option>
+              <option value="late">지각</option>
+              <option value="early">조퇴</option>
+              <option value="absent">결근</option>
+              <option value="sick">병가·휴직</option>
+            </select></div>
+          <div class="field" id="bulk-ot-wrap" style="margin:0" hidden>
+            <label class="lbl" for="bulk-ot">연장 시간</label>
+            <select class="inp" id="bulk-ot">
+              <option value="1">1시간</option>
+              <option value="2" selected>2시간</option>
+              <option value="3">3시간</option>
+              <option value="4">4시간</option>
+              <option value="5">5시간</option>
+            </select></div>
+        </div>
+        <div class="field" style="margin:9px 0 0"><label class="lbl" for="bulk-time-mode">출근·퇴근 시간</label>
+          <select class="inp" id="bulk-time-mode">
+            <option value="tpl">직원별 기본 근무시간 사용</option>
+            <option value="fix">직접 지정</option>
+          </select></div>
+        <div class="grid2" id="bulk-times" style="margin-top:9px" hidden>
+          <div class="field" style="margin:0"><label class="lbl" for="bulk-in">출근</label>
+            <input class="inp" id="bulk-in" type="time" value="08:30"></div>
+          <div class="field" style="margin:0"><label class="lbl" for="bulk-out">퇴근</label>
+            <input class="inp" id="bulk-out" type="time" value="17:30"></div>
+        </div>
+        <div class="field" style="margin:9px 0 0"><label class="lbl" for="bulk-note">메모</label>
+          <input class="inp" id="bulk-note" type="text" placeholder="예: 12월 정상 근무 일괄 등록"></div>
+      </div>
+
+      <div class="bulk-sec">
+        <div class="bulk-hd"><b>4. 반영 방법</b></div>
+        <div class="bulk-radio">
+          <label class="chk"><input type="radio" name="bulk-apply-mode" id="bulk-ow" value="over" checked> 기존 기록 덮어쓰기</label>
+          <label class="chk"><input type="radio" name="bulk-apply-mode" id="bulk-fill" value="fill"> 비어 있는 날만 채우기</label>
+        </div>
+        <p class="bulk-preview" id="bulk-preview"></p>
+      </div>
+
+    </div>
+    <div class="sheet-foot">
+      <button class="btn gray" id="bulk-cancel" type="button">닫기</button>
+      <button class="btn" id="bulk-apply" type="button">일괄 등록 적용</button>
     </div>
   </div>
 </div>

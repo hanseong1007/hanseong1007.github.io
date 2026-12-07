@@ -66,10 +66,41 @@
     early: { t: '조퇴', s: '조', c: 'lt' },
     out: { t: '외근', s: '외', c: 'ou' },
     holiday: { t: '휴일근무', s: '휴', c: 'ho' },
+    off: { t: '휴무', s: '무', c: 'of' },
     absent: { t: '결근', s: '결', c: 'ab' },
     sick: { t: '병가', s: '병', c: 'sk' }
   };
   var WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+  /* ══════════ 공휴일 (관공서의 공휴일에 관한 규정 · 대체공휴일 포함) ══════════
+     2026년 개정으로 노동절(5/1)·제헌절(7/17)이 공휴일에 들어왔다.
+     임시공휴일은 정부 공고분만 넣었다. 근태 대량 등록의 ‘공휴일은 빼기’에 쓴다. */
+  var HOLI = {
+    '2025-01-01': '신정', '2025-01-27': '임시공휴일',
+    '2025-01-28': '설날', '2025-01-29': '설날', '2025-01-30': '설날',
+    '2025-03-01': '삼일절', '2025-03-03': '대체공휴일',
+    '2025-05-05': '어린이날·부처님오신날', '2025-05-06': '대체공휴일',
+    '2025-06-03': '대통령선거일', '2025-06-06': '현충일',
+    '2025-08-15': '광복절', '2025-10-03': '개천절',
+    '2025-10-05': '추석', '2025-10-06': '추석', '2025-10-07': '추석', '2025-10-08': '대체공휴일',
+    '2025-10-09': '한글날', '2025-12-25': '성탄절',
+    '2026-01-01': '신정', '2026-02-16': '설날', '2026-02-17': '설날', '2026-02-18': '설날',
+    '2026-03-01': '삼일절', '2026-03-02': '대체공휴일',
+    '2026-05-01': '노동절', '2026-05-05': '어린이날',
+    '2026-05-24': '부처님오신날', '2026-05-25': '대체공휴일',
+    '2026-06-03': '지방선거일', '2026-06-06': '현충일', '2026-07-17': '제헌절',
+    '2026-08-15': '광복절', '2026-08-17': '대체공휴일',
+    '2026-09-24': '추석', '2026-09-25': '추석', '2026-09-26': '추석',
+    '2026-10-03': '개천절', '2026-10-05': '대체공휴일', '2026-10-09': '한글날', '2026-12-25': '성탄절',
+    '2027-01-01': '신정', '2027-02-06': '설날', '2027-02-07': '설날', '2027-02-08': '설날', '2027-02-09': '대체공휴일',
+    '2027-03-01': '삼일절', '2027-05-01': '노동절', '2027-05-03': '대체공휴일',
+    '2027-05-05': '어린이날', '2027-05-13': '부처님오신날', '2027-06-06': '현충일',
+    '2027-07-17': '제헌절', '2027-07-19': '대체공휴일',
+    '2027-08-15': '광복절', '2027-08-16': '대체공휴일',
+    '2027-09-14': '추석', '2027-09-15': '추석', '2027-09-16': '추석',
+    '2027-10-03': '개천절', '2027-10-04': '대체공휴일', '2027-10-09': '한글날', '2027-10-11': '대체공휴일',
+    '2027-12-25': '성탄절', '2027-12-27': '대체공휴일'
+  };
 
   /* ══════════ 상태 ══════════ */
   var store = null, me = null, setting = null;
@@ -309,6 +340,7 @@
     if (!rec || !rec.type) return out;
     out.type = rec.type;
     if (rec.type === 'absent') { out.absent = 1; return out; }
+    if (rec.type === 'off') { return out; }   /* 휴무 — 근무로 잡지 않는다 */
     if (rec.type === 'annual') { out.annual = 1; return out; }
     if (rec.type === 'sick') { out.sick = 1; return out; }
     var inM = rec.in ? parseHM(rec.in) : ti;
@@ -1939,6 +1971,323 @@
     $$('#att-view-tabs button').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-v') === v); });
   }
 
+  /* ══════════ 이름 입력칸 → 직원 목록 드롭다운 ══════════
+     인사 탭 ‘이름·부서·직급 검색’과 급여 탭 ‘직원 찾기’에서 칸을 누르면
+     등록된 직원(성명 · 부서 · 직급)이 바로 펼쳐지고, 고르면 그 이름으로 거른다. */
+  function attachEmpPicker(input) {
+    if (!input || input.__empPk) return null;
+    var wrap = document.createElement('div');
+    wrap.className = 'emp-pk';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    var x = document.createElement('button');
+    x.type = 'button'; x.className = 'emp-pk-x'; x.innerHTML = '&times;';
+    x.setAttribute('aria-label', '이름 지우기'); x.title = '지우기';
+    wrap.appendChild(x);
+    var dd = document.createElement('div');
+    dd.className = 'emp-pk-dd'; dd.hidden = true;
+    dd.setAttribute('role', 'listbox');
+    wrap.appendChild(dd);
+    input.__empPk = true;
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'false');
+    var rows = [], cur = -1;
+
+    function pool() {
+      var list = viewEmps();
+      if (input.id === 'emp-q') {
+        var st = $('#emp-status') ? $('#emp-status').value : '';
+        list = list.filter(function (e) {
+          if (st === 'active') return e.status !== '퇴직';
+          return !st || e.status === st;
+        });
+      } else {
+        list = list.filter(function (e) { return e.status !== '퇴직'; });
+      }
+      return list;
+    }
+    function filtered() {
+      var q = String(input.value || '').trim(), list = pool();
+      if (q) list = list.filter(function (e) { return K.matchQuery([e.name, e.dept, e.rank, e.no].join(' '), q); });
+      return list;
+    }
+    function paint() {
+      rows = filtered(); cur = -1;
+      if (!rows.length) {
+        dd.innerHTML = '<div class="emp-pk-empty">' + (pool().length ? '찾는 직원이 없습니다' : '먼저 직원을 등록해 주세요') + '</div>';
+      } else {
+        dd.innerHTML = rows.map(function (e, i) {
+          return '<button type="button" class="emp-pk-row" data-pk="' + i + '" role="option">' +
+            '<span class="av">' + esc(String(e.name || '?').slice(0, 1)) + '</span>' +
+            '<span class="nm">' + esc(e.name || '(이름 없음)') +
+            '<small>' + esc([e.dept, e.rank].filter(Boolean).join(' · ') || '부서·직급 없음') + '</small></span>' +
+            (e.status && e.status !== '재직' ? '<span class="bd">' + esc(e.status) + '</span>' : '') +
+            '</button>';
+        }).join('');
+      }
+      wrap.classList.toggle('has', !!String(input.value || '').length);
+    }
+    function show() { paint(); dd.hidden = false; input.setAttribute('aria-expanded', 'true'); }
+    function hide() { dd.hidden = true; input.setAttribute('aria-expanded', 'false'); cur = -1; }
+    function markRow(i) {
+      $$('.emp-pk-row', dd).forEach(function (b, k) { b.classList.toggle('on', k === i); });
+      cur = i;
+    }
+    function pick(i) {
+      var e = rows[i]; if (!e) return;
+      input.value = e.name || '';
+      wrap.classList.add('has');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      hide();
+    }
+
+    input.addEventListener('focus', show);
+    input.addEventListener('click', function () { if (dd.hidden) show(); });
+    input.addEventListener('input', function () { paint(); dd.hidden = false; input.setAttribute('aria-expanded', 'true'); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (dd.hidden) { show(); e.preventDefault(); return; }
+        var n = rows.length; if (!n) return;
+        var i = cur + (e.key === 'ArrowDown' ? 1 : -1);
+        if (i < 0) i = n - 1; if (i >= n) i = 0;
+        markRow(i); e.preventDefault();
+      } else if (e.key === 'Enter') {
+        if (!dd.hidden && cur >= 0) { pick(cur); e.preventDefault(); }
+      } else if (e.key === 'Escape') {
+        if (!dd.hidden) { hide(); e.preventDefault(); }
+      }
+    });
+    dd.addEventListener('mousedown', function (e) { e.preventDefault(); });  /* 포커스가 먼저 빠져 닫히지 않게 */
+    dd.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pk]'); if (!b) return;
+      pick(Number(b.getAttribute('data-pk')));
+    });
+    x.addEventListener('click', function () {
+      input.value = '';
+      wrap.classList.remove('has');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      hide();
+      input.focus();
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (!wrap.contains(e.target)) hide();
+    }, true);
+    wrap.addEventListener('focusout', function () {
+      setTimeout(function () { if (!wrap.contains(document.activeElement)) hide(); }, 120);
+    });
+    return { paint: paint };
+  }
+
+  /* ══════════ 근태 대량 등록 ══════════ */
+  var bulkMode = 'range', bulkWd = [1, 2, 3, 4, 5], bulkPick = {}, bulkCalYm = '', bulkSel = {};
+  var BULK_LABEL = {
+    normal: '정상근무', ot: '연장근무', holiday: '휴일근무', annual: '연차', half_am: '오전반차',
+    half_pm: '오후반차', off: '휴무', out: '외근·출장', late: '지각', early: '조퇴', absent: '결근', sick: '병가·휴직'
+  };
+  var BULK_TIMED = ['normal', 'ot', 'holiday', 'half_am', 'half_pm', 'out', 'late', 'early'];
+
+  function dLab(iso) { return (+iso.slice(5, 7)) + '/' + (+iso.slice(8, 10)) + '(' + WD[wdOf(iso)] + ')'; }
+  function shiftYm(ym, n) {
+    var p = String(ym || thisMonth()).split('-');
+    var d = new Date(+p[0], (+p[1] || 1) - 1 + n, 1);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+  }
+  /* 대량 등록 목록에 올릴 직원 — 일반 직원은 본인만 */
+  function bulkEmps() { return viewEmps().filter(function (e) { return e.status !== '퇴직'; }); }
+  function bulkEmpIds() { return bulkEmps().filter(function (e) { return !!bulkSel[e.id]; }).map(function (e) { return e.id; }); }
+
+  function openBulk() {
+    var list = bulkEmps();
+    if (!list.length) { toast('등록할 직원이 없습니다 · 먼저 직원을 등록해 주세요', true); return; }
+    var ym = attMonth || thisMonth();
+    bulkMode = 'range';
+    bulkWd = [1, 2, 3, 4, 5];
+    bulkPick = {};
+    bulkCalYm = ym;
+    bulkSel = {};
+    list.forEach(function (e) {
+      if (!canViewAllHr()) { bulkSel[e.id] = 1; return; }
+      if (attEmp) { if (e.id === attEmp) bulkSel[e.id] = 1; }
+      else if (e.status === '재직') bulkSel[e.id] = 1;
+    });
+    if (!bulkEmpIds().length) list.forEach(function (e) { bulkSel[e.id] = 1; });
+    $('#bulk-start').value = dateOf(ym, 1);
+    $('#bulk-end').value = dateOf(ym, monthDays(ym));
+    $('#bulk-type').value = 'normal';
+    $('#bulk-ot').value = '2';
+    $('#bulk-time-mode').value = 'tpl';
+    $('#bulk-note').value = '';
+    $('#bulk-ow').checked = true;
+    $$('#bulk-modes button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-bm') === 'range'); });
+    $('#modal-bulk').hidden = false;
+    paintBulkAll();
+  }
+  function paintBulkAll() {
+    paintBulkEmps(); paintBulkWd(); paintBulkType(); paintBulkMode();
+    paintBulkDates(); paintBulkPreview();
+  }
+  function paintBulkEmps() {
+    var list = bulkEmps(), ro = !canViewAllHr();
+    $('#bulk-emps').innerHTML = list.map(function (e) {
+      var on = !!bulkSel[e.id];
+      return '<label class="bulk-emp' + (on ? ' on' : '') + '">' +
+        '<input type="checkbox" data-bemp="' + esc(e.id) + '"' + (on ? ' checked' : '') + (ro ? ' disabled' : '') + '>' +
+        '<span class="nm">' + esc(e.name) +
+        '<small>' + esc([e.dept, e.rank].filter(Boolean).join(' · ') || '—') + '</small></span>' +
+        '<span class="badge ' + (e.status === '휴직' ? 'warn' : '') + '">' + esc(e.status || '재직') + '</span></label>';
+    }).join('') || '<p class="note" style="margin:0">등록할 직원이 없습니다.</p>';
+    var n = bulkEmpIds().length, all = list.length > 0 && n === list.length;
+    $('#bulk-emp-cnt').textContent = n + '명 / ' + list.length + '명';
+    $('#bulk-all').checked = all;
+    $('#bulk-all').indeterminate = !all && n > 0;
+    $('#bulk-all').disabled = ro || !list.length;
+    $('#bulk-all-wrap').hidden = ro;
+    $('#bulk-emp-note').textContent = ro
+      ? '일반 직원은 본인 근태만 등록할 수 있습니다.' : '';
+  }
+  function paintBulkWd() {
+    $('#bulk-wd').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(function (d) {
+      return '<button type="button" data-bwd="' + d + '" class="' + (bulkWd.indexOf(d) >= 0 ? 'on' : '') +
+        (d === 0 ? ' sun' : '') + '">' + WD[d] + '</button>';
+    }).join('');
+  }
+  function paintBulkType() {
+    var t = $('#bulk-type').value;
+    var timed = BULK_TIMED.indexOf(t) >= 0;
+    $('#bulk-ot-wrap').hidden = t !== 'ot';
+    var tf = $('#bulk-time-mode').closest('.field');
+    if (tf) tf.hidden = !timed;
+    $('#bulk-times').hidden = !timed || $('#bulk-time-mode').value !== 'fix';
+  }
+  function paintBulkMode() {
+    $('#bulk-range').hidden = bulkMode !== 'range';
+    $('#bulk-calwrap').hidden = bulkMode !== 'cal';
+    $$('#bulk-modes button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-bm') === bulkMode); });
+    if (bulkMode === 'cal') paintBulkCal();
+  }
+  function paintBulkCal() {
+    var ym = bulkCalYm || attMonth || thisMonth(), days = monthDays(ym);
+    $('#bulk-cal-label').textContent = fmtMonth(ym);
+    var first = wdOf(dateOf(ym, 1));
+    var html = WD.map(function (w, i) { return '<div class="hd' + (i === 0 ? ' sun' : (i === 6 ? ' sat' : '')) + '">' + w + '</div>'; }).join('');
+    for (var i = 0; i < first; i++) html += '<div class="dy out"></div>';
+    for (var d = 1; d <= days; d++) {
+      var iso = dateOf(ym, d), w = wdOf(iso), h = HOLI[iso];
+      html += '<div class="dy' + (w === 0 ? ' sun' : (w === 6 ? ' sat' : '')) + (bulkPick[iso] ? ' pick' : '') +
+        (h ? ' holi' : '') + '" data-bdate="' + iso + '">' +
+        '<span class="n">' + d + '</span>' +
+        (h ? '<span class="tag">' + esc(h) + '</span>' : '') + '</div>';
+    }
+    $('#bulk-cal-grid').innerHTML = html;
+  }
+  function bulkDates() {
+    if (bulkMode === 'cal') return Object.keys(bulkPick).sort();
+    var s = $('#bulk-start').value, e = $('#bulk-end').value;
+    if (!s || !e || e < s) return [];
+    var noHol = $('#bulk-no-hol').checked, out = [], iso = s, guard = 0;
+    while (iso <= e && guard < 400) {
+      if (bulkWd.indexOf(wdOf(iso)) >= 0 && !(noHol && HOLI[iso])) out.push(iso);
+      iso = addDays(iso, 1); guard++;
+    }
+    return out;
+  }
+  function paintBulkDates() {
+    var ds = bulkDates();
+    $('#bulk-date-cnt').textContent = ds.length + '일';
+    var el = $('#bulk-dates');
+    if (!ds.length) el.innerHTML = bulkMode === 'cal' ? '달력에서 날짜를 톡톡 눌러 주세요.' : '기간과 요일을 골라 주세요.';
+    else el.innerHTML = '<b>' + ds.length + '일</b> · ' + ds.slice(0, 10).map(dLab).join(', ') +
+      (ds.length > 10 ? ' 외 ' + (ds.length - 10) + '일' : '');
+    var hn = $('#bulk-hol-note');
+    if (hn) {
+      var txt = '';
+      if (bulkMode === 'range' && $('#bulk-no-hol').checked) {
+        var s = $('#bulk-start').value, e = $('#bulk-end').value, hs = [], iso = s, guard = 0;
+        while (s && e && iso <= e && guard < 400) {
+          if (HOLI[iso] && bulkWd.indexOf(wdOf(iso)) >= 0) hs.push(iso);
+          iso = addDays(iso, 1); guard++;
+        }
+        if (hs.length) txt = '공휴일 ' + hs.length + '일 제외: ' + hs.map(dLab).join(', ');
+      }
+      hn.textContent = txt;
+    }
+  }
+  function paintBulkPreview() {
+    var ds = bulkDates(), ids = bulkEmpIds(), el = $('#bulk-preview');
+    if (!ids.length || !ds.length) {
+      el.className = 'bulk-preview warn';
+      el.textContent = !ids.length ? '대상 직원을 한 명 이상 골라 주세요.' : '날짜를 한 개 이상 골라 주세요.';
+      $('#bulk-apply').disabled = true;
+      return;
+    }
+    $('#bulk-apply').disabled = false;
+    var over = $('#bulk-ow').checked, write = 0, exist = 0, skip = 0;
+    ids.forEach(function (id) {
+      var e = empById(id); if (!e) return;
+      ds.forEach(function (d) {
+        if (e.hire && d < e.hire) { skip++; return; }
+        var r = recOf(id, d);
+        if (r) { exist++; if (!over) { skip++; return; } }
+        write++;
+      });
+    });
+    var t = '<b>' + ids.length + '명</b> × <b>' + ds.length + '일</b> → ' + (BULK_LABEL[$('#bulk-type').value] || '') +
+      ' <b>' + write + '건</b> 등록';
+    if (exist) t += ' · 기존 기록 ' + exist + '건은 ' + (over ? '덮어씁니다' : '그대로 둡니다');
+    if (skip) t += ' · 건너뜀 ' + skip + '건';
+    el.className = 'bulk-preview';
+    el.innerHTML = t;
+  }
+  /* 한 사람·하루치 기록을 만든다 */
+  function bulkRecOf(t, type, useTpl, fixIn, fixOut, otH, note) {
+    var inV = '', outV = '', timed = BULK_TIMED.indexOf(type) >= 0;
+    if (timed) {
+      inV = useTpl ? (t.in || '') : fixIn;
+      outV = useTpl ? (t.out || '') : fixOut;
+      if (type === 'ot' && otH && parseHM(outV) != null) outV = hm(parseHM(outV) + otH * 60);
+    }
+    var memo = note || '';
+    if (type === 'ot' && !memo) memo = '연장 ' + otH + '시간';
+    return { type: type === 'ot' ? 'normal' : type, in: inV, out: outV, note: memo };
+  }
+  function applyBulk() {
+    var ids = bulkEmpIds(), ds = bulkDates();
+    if (!ids.length) { toast('대상 직원을 골라 주세요', true); return; }
+    if (!ds.length) { toast('날짜를 골라 주세요', true); return; }
+    if (!canViewAllHr()) {   /* 일반 직원은 본인 기록만 */
+      var mine = {};
+      myEmps().forEach(function (e) { mine[e.id] = 1; });
+      ids = ids.filter(function (id) { return mine[id]; });
+      if (!ids.length) { toast('일반 직원은 본인 근태만 등록할 수 있습니다', true); return; }
+    }
+    var over = $('#bulk-ow').checked;
+    var type = $('#bulk-type').value;
+    var otH = type === 'ot' ? (num($('#bulk-ot').value) || 0) : 0;
+    var useTpl = $('#bulk-time-mode').value === 'tpl';
+    var fixIn = $('#bulk-in').value, fixOut = $('#bulk-out').value;
+    var note = $('#bulk-note').value.trim();
+    var n = 0, skip = 0, ow = 0;
+    ids.forEach(function (id) {
+      var e = empById(id); if (!e) return;
+      var t = tplOf(e);
+      ds.forEach(function (d) {
+        if (e.hire && d < e.hire) { skip++; return; }
+        var old = recOf(id, d);
+        if (old && !over) { skip++; return; }
+        var rec = bulkRecOf(t, type, useTpl, fixIn, fixOut, otH, note);
+        rec.kind = 'att'; rec.empId = id; rec.date = d;
+        rec.id = old ? old.id : K.uid('att');
+        store.put(rec);
+        n++; if (old) ow++;
+      });
+    });
+    $('#modal-bulk').hidden = true;
+    renderAll();
+    toast(n + '건 등록했습니다' + (ow ? ' · 덮어씀 ' + ow + '건' : '') + (skip ? ' · 건너뜀 ' + skip + '건' : '') +
+      ' · 급여·연차 다시 계산');
+  }
+
   /* ══════════ 연결 ══════════ */
   /* 탭 */
   $('#tabs').addEventListener('click', function (e) {
@@ -1962,6 +2311,7 @@
   $('#btn-leave-help').onclick = function () { var b = $('#leave-help'); b.hidden = !b.hidden; if (!b.hidden) b.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   $('#emp-q').addEventListener('input', renderHr);
   $('#emp-status').onchange = renderHr;
+  attachEmpPicker($('#emp-q'));
   $('#emp-list').addEventListener('click', function (e) {
     var it = e.target.closest('[data-emp]'); if (!it) return;
     openEmp(it.getAttribute('data-emp'));
@@ -1996,9 +2346,63 @@
   $('#att-del').onclick = deleteAtt;
   ['#a-type', '#a-in', '#a-out'].forEach(function (s) { $(s).addEventListener('change', attCalcNote); });
 
+  /* 근태 — 대량 등록 */
+  $('#btn-att-bulk').onclick = function () { if (!store) return; openBulk(); };
+  $('#bulk-close').onclick = function () { $('#modal-bulk').hidden = true; };
+  $('#bulk-cancel').onclick = function () { $('#modal-bulk').hidden = true; };
+  $('#bulk-apply').onclick = applyBulk;
+  $('#bulk-modes').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-bm]'); if (!b) return;
+    bulkMode = b.getAttribute('data-bm');
+    paintBulkMode(); paintBulkDates(); paintBulkPreview();
+  });
+  $('#bulk-wd').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-bwd]'); if (!b) return;
+    var d = Number(b.getAttribute('data-bwd')), i = bulkWd.indexOf(d);
+    if (i >= 0) bulkWd.splice(i, 1); else bulkWd.push(d);
+    paintBulkWd(); paintBulkDates(); paintBulkPreview();
+  });
+  $('#bulk-cal-grid').addEventListener('click', function (e) {
+    var d = e.target.closest('[data-bdate]'); if (!d) return;
+    var iso = d.getAttribute('data-bdate');
+    if (bulkPick[iso]) delete bulkPick[iso]; else bulkPick[iso] = 1;
+    paintBulkCal(); paintBulkDates(); paintBulkPreview();
+  });
+  $('#bulk-cal-prev').onclick = function () { bulkCalYm = shiftYm(bulkCalYm, -1); paintBulkCal(); };
+  $('#bulk-cal-next').onclick = function () { bulkCalYm = shiftYm(bulkCalYm, 1); paintBulkCal(); };
+  $('#bulk-cal-week').onclick = function () {
+    var ym = bulkCalYm || attMonth || thisMonth(), days = monthDays(ym);
+    for (var d = 1; d <= days; d++) {
+      var iso = dateOf(ym, d), w = wdOf(iso);
+      if (w >= 1 && w <= 5 && !HOLI[iso]) bulkPick[iso] = 1;
+    }
+    paintBulkCal(); paintBulkDates(); paintBulkPreview();
+  };
+  $('#bulk-cal-none').onclick = function () {
+    bulkPick = {};
+    paintBulkCal(); paintBulkDates(); paintBulkPreview();
+  };
+  $('#modal-bulk').addEventListener('change', function (e) {
+    var t = e.target, id = t.id;
+    if (id === 'bulk-all') {
+      var on = !!t.checked;
+      bulkEmps().forEach(function (x) { if (on) bulkSel[x.id] = 1; else delete bulkSel[x.id]; });
+      paintBulkEmps(); paintBulkPreview(); return;
+    }
+    if (t.getAttribute('data-bemp')) {
+      var bid = t.getAttribute('data-bemp');
+      if (t.checked) bulkSel[bid] = 1; else delete bulkSel[bid];
+      paintBulkEmps(); paintBulkPreview(); return;
+    }
+    if (id === 'bulk-type') paintBulkType();
+    if (id === 'bulk-time-mode') $('#bulk-times').hidden = t.value !== 'fix';
+    paintBulkDates(); paintBulkPreview();
+  });
+
   /* 급여 */
   $('#pay-month').addEventListener('change', function () { payMonth = this.value || thisMonth(); renderPay(); });
   $('#pay-q').addEventListener('input', renderPay);
+  attachEmpPicker($('#pay-q'));
   $('#btn-pay-calc').onclick = function () { renderPay(); toast('다시 계산했습니다'); };
   $('#btn-pay-csv').onclick = payrollCsv;
   $('#btn-pay-print').onclick = function () { printHtml(ledgerHtml(payMonth), true); };
@@ -2241,6 +2645,17 @@
     canViewAllHr: canViewAllHr, viewEmps: viewEmps, myEmps: myEmps, setTab: setTab,
     tabButton: function (t) { var b = $('#tabs button[data-tab="' + t + '"]'); return b ? { hidden: b.hidden, display: getComputedStyle(b).display } : null; },
     picked: function () { return pickedPayEmps().map(function (e) { return e.name; }); },
+    attRecs: function () {
+      return atts().map(function (r) { return { empId: r.empId, date: r.date, type: r.type, in: r.in, out: r.out, note: r.note }; });
+    },
+    bulk: function () {
+      return {
+        open: !$('#modal-bulk').hidden, mode: bulkMode, dates: bulkDates(), ids: bulkEmpIds(),
+        picked: Object.keys(bulkPick).sort(), calYm: bulkCalYm, wd: bulkWd.slice(),
+        days: $('#bulk-date-cnt').textContent, emps: $('#bulk-emp-cnt').textContent,
+        preview: $('#bulk-preview').textContent, holiday: HOLI
+      };
+    },
     savePayImages: savePayImages, pngName: pngNameOf, zipStore: zipStore,
     ct: function () { return window.HRC ? window.HRC.debug() : null; },
     ctNew: function (t, e) { return window.HRC ? window.HRC.newContract(t, e) : null; },
