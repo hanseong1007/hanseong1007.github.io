@@ -1730,12 +1730,6 @@
     newContract: newContract, openC: openC, analyze: analyze, ask: ask,
     importRaw: importRaw, parseDocText: parseDocText, docHtml: docHtml,
     curDoc: function () { var c = cur(); return c ? docHtml(c, true) : ''; },
-    newFromTpl: makeFromTpl,
-    saveSignNow: function (who) {
-      var c = cur(); if (!c) return;
-      c.signs = c.signs || {};
-      c.signs[who] = { name: '테스트', at: Date.now(), data: 'data:image/png;base64,iVBORw0KGgo=' };
-      save(c, 'sign');
-    }
+    newFromTpl: makeFromTpl
   };
 })();

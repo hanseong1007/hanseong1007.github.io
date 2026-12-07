@@ -499,7 +499,6 @@ body.tab-ct main{max-width:1400px}
   .pdoc.ct-doc .ct-sgbox{min-height:20mm}
   .ct-paper{padding:6px}
   .ct-toprow>.btn{flex:1 1 46%;font-size:12.5px;padding:0 8px}
-  .ct-toprow>.btn:nth-child(5){display:none}
 }
 @media(max-width:400px){
   .pdoc.ct-doc{font-size:8.4pt}
