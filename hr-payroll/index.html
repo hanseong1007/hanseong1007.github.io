@@ -66,6 +66,7 @@
     <button type="button" data-tab="att">🕒 근태</button>
     <button type="button" data-tab="pay">💰 급여</button>
     <button type="button" data-tab="tax">🧾 세금</button>
+    <button type="button" data-tab="contracts">📄 AI 계약서</button>
   </nav>
 
   <p class="scope-banner" id="scope-banner" hidden></p>
@@ -244,6 +245,95 @@
       <div class="tblwrap"><table class="pay-table" id="tax-emp-table"></table></div>
       <div class="row" style="margin-top:9px">
         <button class="btn soft" id="btn-tax-emp-csv" type="button">직원별 연간 CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ AI 계약서 ══════════ -->
+  <section id="view-contracts" hidden>
+    <div class="card ct-top">
+      <div class="ct-toprow">
+        <button class="btn" id="ct-new" type="button">＋ 새 계약서</button>
+        <button class="btn soft" id="ct-listbtn" type="button">🗂 서식함 <span class="badge gray" id="ct-listcnt">0</span></button>
+        <button class="btn gray" id="ct-pdf" type="button">📥 PDF 저장</button>
+        <button class="btn gray" id="ct-print" type="button">🖨 A4 인쇄</button>
+        <span class="ct-savenote" id="ct-savenote"></span>
+      </div>
+      <p class="note" id="ct-meta">본문을 누르면 바로 고칠 수 있고, 오른쪽 AI 도우미에게 말로 시키면 조항이 바뀝니다. 저장은 자동으로 구글 시트에 암호화되어 동기화됩니다.</p>
+    </div>
+
+    <div class="card ct-listbox" id="ct-listbox" hidden>
+      <h2>🗂 계약서 서식함 <span class="mini" id="ct-listsub"></span></h2>
+      <div class="ct-listin" id="ct-list"></div>
+      <div class="empty" id="ct-list-empty" hidden>아직 저장된 계약서가 없습니다.<br><b>＋ 새 계약서</b>로 첫 계약서를 만들어 보세요.</div>
+    </div>
+
+    <div class="ct-wrap">
+      <div class="ct-main">
+        <div class="card ct-docbox">
+          <div class="ct-docbar">
+            <span class="ct-dlabel">📄 실시간 계약서</span>
+            <span class="ct-hint" id="ct-edit-hint">본문을 눌러 바로 편집</span>
+            <span class="sp"></span>
+            <button class="btn sm gray" id="ct-undo" type="button" hidden>↩ 되돌리기</button>
+          </div>
+          <div class="ct-paper" id="ct-paper"></div>
+          <div class="ct-actionbar">
+            <button class="btn soft" id="ct-sign-gab" type="button">✍ 갑 서명</button>
+            <button class="btn soft" id="ct-sign-eul" type="button">✍ 을 서명</button>
+            <button class="btn" id="ct-print2" type="button">🖨 인쇄</button>
+            <button class="btn gray" id="ct-pdf2" type="button">📥 PDF</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ct-side">
+        <div class="card ct-pick">
+          <h2>📋 서식 · 직원 <span class="mini" id="ct-pick-mode"></span></h2>
+          <div class="field">
+            <label class="lbl" for="ct-tpl">표준 계약서 서식</label>
+            <select class="inp" id="ct-tpl"></select>
+          </div>
+          <div class="row" style="margin-bottom:10px">
+            <button class="btn soft sm" id="ct-tpl-apply" type="button">＋ 이 서식으로 새로 쓰기</button>
+          </div>
+          <div class="field">
+            <label class="lbl" for="ct-emp">직원 연동 · 지금 계약서의 을</label>
+            <select class="inp" id="ct-emp"></select>
+          </div>
+          <div class="row">
+            <button class="btn soft sm" id="ct-fill" type="button">🪄 직원 정보 채우기</button>
+            <button class="btn gray sm" id="ct-file" type="button">📎 파일 불러오기</button>
+          </div>
+          <input type="file" id="ct-file-inp" accept=".txt,.html,.htm,.docx,text/plain,text/html" hidden>
+          <div class="row" style="margin-top:8px">
+            <button class="btn gray sm" id="ct-paste-btn" type="button">📝 외부 양식 붙여넣기</button>
+          </div>
+          <div id="ct-paste-box" hidden>
+            <textarea class="inp" id="ct-paste-tx" rows="5" placeholder="기존 계약서 양식을 그대로 붙여넣고 [양식 불러오기]를 눌러 주세요."></textarea>
+            <div class="row" style="margin-top:6px"><button class="btn soft sm" id="ct-paste-go" type="button">양식 불러오기</button></div>
+          </div>
+          <p class="note" id="ct-emp-note"></p>
+        </div>
+
+        <div class="card ct-ai">
+          <h2>🤖 AI 계약서 도우미 <span class="mini" id="ct-ai-mode">내장 AI</span></h2>
+          <div class="ct-chat" id="ct-chat"></div>
+          <div class="ct-chips" id="ct-chips"></div>
+          <div class="ct-req">
+            <textarea class="inp" id="ct-req" rows="2" placeholder="예: 수습기간 3개월 추가해줘 / 연봉 4000만원으로 변경 / 비밀유지 조항 추가"></textarea>
+            <button class="btn" id="ct-req-go" type="button">보내기</button>
+          </div>
+          <p class="note" id="ct-ai-note">말로 시키면 조항이 바뀌고, 바뀐 곳이 잠깐 표시됩니다. 키 없이도 동작합니다.</p>
+        </div>
+
+        <div class="card ct-check">
+          <h2>🔎 계약서 점검 <span class="mini" id="ct-check-mode"></span></h2>
+          <div id="ct-checkbox"></div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn gray sm" id="ct-check-go" type="button">다시 점검</button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -505,6 +595,20 @@
       </div>
 
       <div class="card softcard" style="margin:0 0 10px">
+        <h2>🤖 AI 계약서 · 무료 Gemini 키 <span class="mini">선택 사항</span></h2>
+        <p class="sub">키를 넣으면 계약서 수정·검토를 Gemini가 더 자연스럽게 합니다. <b>키가 없어도 내장 AI로 모두 동작</b>합니다. 키는 이 기기에서 암호화되어 시트에 동기화됩니다.</p>
+        <div class="field" style="margin:0">
+          <label class="lbl" for="s-ct-key">Gemini API 키</label>
+          <input class="inp" id="s-ct-key" type="password" autocomplete="off" spellcheck="false" placeholder="AIza… (비우면 내장 AI만 사용)">
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn soft sm" id="s-ct-key-save" type="button">키 저장</button>
+          <button class="btn gray sm" id="s-ct-key-del" type="button">키 지우기</button>
+        </div>
+        <p class="note" id="s-ct-key-note"></p>
+      </div>
+
+      <div class="card softcard" style="margin:0 0 10px">
         <h2>🔑 자료 비밀번호</h2>
         <p class="sub">다른 기기·직원이 처음 열 때 한 번 필요합니다. 포털에 한 번 로그인한 기기는 묻지 않습니다.</p>
         <div class="row">
@@ -523,6 +627,28 @@
           <button class="btn danger" id="set-all-clear" type="button">전체 지우기</button>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 서명 패드 ══════════ -->
+<div class="mask center" id="modal-sign" hidden>
+  <div class="sheet" style="max-width:560px;border-radius:16px">
+    <div class="sheet-head"><b id="sign-title">서명</b><span class="sp"></span>
+      <button class="btn sm gray" id="sign-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+      <p class="note" id="sign-note" style="margin:0 0 8px">손가락이나 마우스로 아래 칸에 서명해 주세요.</p>
+      <div class="signpad"><canvas id="sign-canvas"></canvas></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn gray sm" id="sign-clear" type="button">전체 지우기</button>
+        <button class="btn gray sm" id="sign-undo-pad" type="button">한 획 지우기</button>
+        <button class="btn gray sm" id="sign-del" type="button">저장된 서명 지우기</button>
+      </div>
+      <p class="note" id="sign-hint"></p>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn gray" id="sign-cancel" type="button">취소</button>
+      <button class="btn" id="sign-save" type="button">서명 넣기</button>
     </div>
   </div>
 </div>
@@ -548,6 +674,7 @@
 <script src="/sec.js"></script>
 <script src="kdrm.js"></script>
 <script src="exportdoc.js"></script>
+<script src="contracts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

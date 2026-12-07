@@ -167,6 +167,7 @@
     return atts().filter(function (r) { return r.empId === empId && r.date === date; })[0] || null;
   }
   function tplOf(emp) {
+    if (!emp) return ((setting && setting.templates) || DEF_TPL)[0] || DEF_TPL[0];
     var list = (setting && setting.templates) || DEF_TPL;
     return list.filter(function (t) { return t.id === emp.workType; })[0] || list[0] || DEF_TPL[0];
   }
@@ -537,6 +538,15 @@
     });
   }
   function afterReady() {
+    /* 이 기기에서 처음 열 때 — 기본 설정을 먼저 만들면 시트의 회사정보·요율·AI 키를 덮어쓴다.
+       그래서 시트 자료를 먼저 받아 온 뒤 화면을 그린다. (2026-12-08) */
+    if (store && store.ready() && !store.doc) {
+      store.pull(true).then(bootScreen, bootScreen);
+      return;
+    }
+    bootScreen();
+  }
+  function bootScreen() {
     setting = store.get('setting-hr');
     if (!setting) {
       setting = DEF_SET();
@@ -564,6 +574,7 @@
     s.pay.rates = Object.assign({}, d.pay.rates, (s.pay && s.pay.rates) || {});
     s.templates = Array.isArray(s.templates) && s.templates.length ? s.templates : d.templates;
     s.items = Array.isArray(s.items) && s.items.length ? s.items : d.items;
+    s.ai = Object.assign({ geminiKey: '' }, s.ai || {});
     /* 옛 이름 → 새 이름 (이미 쓰던 설정도 명세서 양식과 같은 이름으로) */
     var RENAME = { '연장수당': '연장근로수당', '야간수당': '야간근로수당', '휴일수당': '휴일근로수당', '지방소득세': '주민세' };
     var changed = false;
@@ -598,15 +609,19 @@
     fillEmpSelects();
     renderDatalists();
     renderHr(); renderAtt(); renderPay(); renderTax();
+    if (window.HRC) window.HRC.render();
     var d = new Date();
     $('#tax-year-label').textContent = d.getFullYear() + '년';
   }
   function setTab(t) {
     /* 전체 열람 권한이 없는 직원은 세금 탭으로 갈 수 없다 (주소·콘솔로 불러도 인사로 돌린다) */
     if (t === 'tax' && !canViewAllHr()) t = 'hr';
+    if (t !== 'contracts' && t !== 'hr' && t !== 'att' && t !== 'pay' && t !== 'tax') t = 'hr';
     tab = t;
     $$('#tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
-    ['hr', 'att', 'pay', 'tax'].forEach(function (k) { $('#view-' + k).hidden = (k !== t); });
+    ['hr', 'att', 'pay', 'tax', 'contracts'].forEach(function (k) { $('#view-' + k).hidden = (k !== t); });
+    document.body.classList.toggle('tab-ct', t === 'contracts');
+    if (t === 'contracts' && window.HRC) window.HRC.render();
   }
 
   /* ── 인사 ── */
@@ -1646,6 +1661,7 @@
     $('#s-eiw').value = p.rates.eiw; $('#s-eie').value = p.rates.eie; $('#s-eis').value = p.rates.eis;
     $('#set-pw-out').textContent = '';
     renderTplList(); renderItemList();
+    if (window.HRC) window.HRC.fillSettings();
     $('#modal-set').hidden = false;
   }
   function renderTplList() {
@@ -2225,8 +2241,30 @@
     canViewAllHr: canViewAllHr, viewEmps: viewEmps, myEmps: myEmps, setTab: setTab,
     tabButton: function (t) { var b = $('#tabs button[data-tab="' + t + '"]'); return b ? { hidden: b.hidden, display: getComputedStyle(b).display } : null; },
     picked: function () { return pickedPayEmps().map(function (e) { return e.name; }); },
-    savePayImages: savePayImages, pngName: pngNameOf, zipStore: zipStore
+    savePayImages: savePayImages, pngName: pngNameOf, zipStore: zipStore,
+    ct: function () { return window.HRC ? window.HRC.debug() : null; },
+    ctNew: function (t, e) { return window.HRC ? window.HRC.newContract(t, e) : null; },
+    ctOpen: function (id) { if (window.HRC) window.HRC.openC(id); },
+    ctAsk: function (t) { if (window.HRC) window.HRC.ask(t); },
+    ctImport: function (t, l) { if (window.HRC) window.HRC.importRaw(t, l); },
+    ctDoc: function () { return window.HRC ? window.HRC.curDoc() : ''; }
   };
+
+  /* ══════════ AI 계약서(contracts.js) 연결 ══════════ */
+  window.__HRAPI = {
+    getStore: function () { return store; },
+    emps: function () { return emps(); },
+    empById: empById, tplOf: tplOf,
+    myEmps: function () { return myEmps(); },
+    whoMe: function () { return me ? (me.name || me.userId || '') : ''; },
+    canViewAll: canViewAllHr,
+    setting: function () { return setting; },
+    saveSetting: saveSetting,
+    printHtml: printHtml, savePdf: savePdf,
+    toast: toast, uid: K.uid, esc: esc, won: won, num: num, today: today,
+    confirmAsk: confirmAsk
+  };
+  if (window.HRC) window.HRC.attach(window.__HRAPI);
 
   boot();
 })();
