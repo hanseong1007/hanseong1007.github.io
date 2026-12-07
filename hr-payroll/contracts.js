@@ -504,6 +504,9 @@
 
   function renderDoc() {
     var p = $('#ct-paper'); if (!p) return;
+    /* 본문을 고치는 중이면 다시 그리지 않는다 — 커서·입력이 날아가지 않게 */
+    var ae = document.activeElement;
+    if (ae && ae !== document.body && ae.isContentEditable && p.contains(ae)) { renderMeta(); return; }
     var c = cur();
     if (!c) {
       p.innerHTML = '<div class="ct-none"><b>아직 열린 계약서가 없습니다</b>' +
@@ -561,7 +564,7 @@
       else if (after) c.clauses[i].text = detok(after, c);
     }
     save(c, 'edit');
-    setTimeout(function () { renderDoc(); }, 0);
+    renderMeta(); renderList(); renderCheck();
     pushChat('sys', '본문을 직접 고쳤습니다');
     renderChat();
   }
@@ -710,7 +713,11 @@
     hl = { id: id, idx: idx || [] };
     if (!idx || !idx.length) return;
     setTimeout(function () {
-      if (hl.id === id) { hl = { id: '', idx: [] }; if (curId === id) renderDoc(); }
+      if (hl.id !== id) return;
+      var ae = document.activeElement;
+      if (ae && ae.isContentEditable && ae.closest && ae.closest('#ct-paper')) return;
+      hl = { id: '', idx: [] };
+      if (curId === id) renderDoc();
     }, 2600);
   }
 
