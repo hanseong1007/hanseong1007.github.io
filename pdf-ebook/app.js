@@ -1,0 +1,1147 @@
+/* ==========================================================================
+   PDF 디지털 이북 — 앱 화면 동작 (app.js)
+   · PDF / 사진 → 이북 변환 (PDF.js 로컬 번들, 서버 전송 없음)
+   · IndexedDB 보관함
+   · 단일 HTML 이북 내보내기 · 카톡 공유 · 인쇄
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  var state = {
+    quality: (localStorage.getItem('pdfebook.quality') || 'high'),
+    books: [],
+    current: null,
+    fb: null
+  };
+
+  /* ── 작은 도구들 ────────────────────────────────────────────────── */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  var toastTimer = 0;
+  function toast(msg, ms) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('on'); }, ms || 2400);
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function safeName(s) {
+    return String(s || '이북').replace(/[\\/:*?"<>|\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || '이북';
+  }
+  function uid() {
+    return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function busy(on, title, sub) {
+    var el = $('#busy');
+    if (on) {
+      $('#busy-title').textContent = title || '이북으로 만드는 중…';
+      $('#busy-sub').textContent = sub || '잠시만 기다려 주세요.';
+      $('#busy-bar').style.width = '0%';
+      $('#busy-pc').textContent = '';
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+    }
+  }
+  function busyProgress(done, total, label) {
+    var pct = total ? Math.round(done / total * 100) : 0;
+    $('#busy-bar').style.width = pct + '%';
+    $('#busy-pc').textContent = (label || '') + ' ' + done + ' / ' + total + ' 쪽 (' + pct + '%)';
+  }
+
+  function downloadBlob(blob, name) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    }, 400);
+  }
+  function blobToBase64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var d = String(fr.result || '');
+        res(d.slice(d.indexOf(',') + 1));
+      };
+      fr.onerror = function () { rej(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return legacyCopy(text); });
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+  function legacyCopy(text) {
+    try {
+      var t = document.createElement('textarea');
+      t.value = text;
+      t.style.position = 'fixed';
+      t.style.opacity = '0';
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand('copy');
+      document.body.removeChild(t);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* ── 대화상자 ──────────────────────────────────────────────────── */
+  function dialog(opts) {
+    var mask = document.createElement('div');
+    mask.className = 'mask';
+    var fields = (opts.fields || []).map(function (f, i) {
+      return '<div class="fld"><label>' + esc(f.label) + '</label>' +
+        '<input data-f="' + i + '" type="' + (f.type || 'text') + '" value="' + esc(f.value || '') +
+        '" placeholder="' + esc(f.ph || '') + '"' + (f.inputmode ? ' inputmode="' + f.inputmode + '"' : '') + '></div>';
+    }).join('');
+    mask.innerHTML = '<div class="dlg"><h3>' + esc(opts.title) + '</h3>' +
+      (opts.text ? '<p>' + opts.text + '</p>' : '') + fields +
+      '<div class="row"><button class="btn ghost" data-r="no">' + esc(opts.cancel || '취소') + '</button>' +
+      '<button class="btn primary" data-r="ok">' + esc(opts.ok || '확인') + '</button></div></div>';
+    document.body.appendChild(mask);
+    var first = mask.querySelector('input');
+    if (first) setTimeout(function () { try { first.focus(); } catch (e) {} }, 50);
+    return new Promise(function (resolve) {
+      mask.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-r]');
+        if (b) {
+          var ok = b.getAttribute('data-r') === 'ok';
+          var vals = {};
+          if (ok) {
+            $$('input[data-f]', mask).forEach(function (inp) {
+              vals[opts.fields[Number(inp.getAttribute('data-f'))].key] = inp.value.trim();
+            });
+          }
+          mask.parentNode.removeChild(mask);
+          resolve(ok ? vals : null);
+        } else if (e.target === mask) {
+          mask.parentNode.removeChild(mask);
+          resolve(null);
+        }
+      });
+      mask.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          mask.querySelector('[data-r="ok"]').click();
+        }
+        if (e.key === 'Escape') { mask.parentNode.removeChild(mask); resolve(null); }
+      });
+    });
+  }
+  function confirmBox(title, text, okLabel) {
+    return dialog({ title: title, text: text, ok: okLabel || '확인' }).then(function (v) { return !!v; });
+  }
+  function sheet(title, items) {
+    var mask = document.createElement('div');
+    mask.className = 'sheet-mask';
+    mask.innerHTML = '<div class="sheet"><div class="hd"><b>' + esc(title) + '</b>' +
+      '<button class="btn ghost" data-r="no" style="padding:7px 10px">닫기</button></div>' +
+      items.map(function (it, i) {
+        return '<button class="it' + (it.danger ? ' danger' : '') + '" data-i="' + i + '">' +
+          '<span class="em">' + (it.em || '') + '</span><span>' + esc(it.label) + '</span></button>';
+      }).join('') + '</div>';
+    document.body.appendChild(mask);
+    return new Promise(function (resolve) {
+      mask.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-i]');
+        if (b) {
+          var it = items[Number(b.getAttribute('data-i'))];
+          mask.parentNode.removeChild(mask);
+          resolve(it);
+          return;
+        }
+        if (e.target.closest('[data-r]') || e.target === mask) {
+          mask.parentNode.removeChild(mask);
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  /* ── IndexedDB 보관함 ─────────────────────────────────────────── */
+  var DB_NAME = 'pdf-ebook';
+  var DB_VER = 1;
+  var dbPromise = null;
+  function db() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (res, rej) {
+      if (!window.indexedDB) { rej(new Error('이 브라우저에서는 보관함을 쓸 수 없습니다')); return; }
+      var req = indexedDB.open(DB_NAME, DB_VER);
+      req.onupgradeneeded = function () {
+        var d = req.result;
+        if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('pages')) d.createObjectStore('pages', { keyPath: 'id' });
+      };
+      req.onsuccess = function () { res(req.result); };
+      req.onerror = function () { rej(req.error || new Error('보관함을 열 수 없습니다')); };
+    });
+    return dbPromise;
+  }
+  function tx(store, mode, fn) {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(store, mode);
+        var s = t.objectStore(store);
+        var out = fn(s);
+        t.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); };
+        t.onerror = function () { rej(t.error); };
+        t.onabort = function () { rej(t.error); };
+      });
+    });
+  }
+  function listBooks() {
+    return tx('books', 'readonly', function (s) { return s.getAll(); })
+      .then(function (rows) {
+        return (rows || []).sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+      });
+  }
+  function getPages(id) {
+    return tx('pages', 'readonly', function (s) { return s.get(id); })
+      .then(function (row) { return row ? row.list : []; });
+  }
+  function saveBook(meta, pages) {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(['books', 'pages'], 'readwrite');
+        t.objectStore('books').put(meta);
+        t.objectStore('pages').put({ id: meta.id, list: pages });
+        t.oncomplete = function () { res(true); };
+        t.onerror = function () { rej(t.error); };
+        t.onabort = function () { rej(t.error); };
+      });
+    });
+  }
+  function patchBook(id, patch) {
+    return tx('books', 'readwrite', function (s) {
+      var req = s.get(id);
+      req.onsuccess = function () {
+        var row = req.result;
+        if (!row) return;
+        Object.keys(patch).forEach(function (k) { row[k] = patch[k]; });
+        s.put(row);
+      };
+    });
+  }
+  function deleteBook(id) {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction(['books', 'pages'], 'readwrite');
+        t.objectStore('books').delete(id);
+        t.objectStore('pages').delete(id);
+        t.oncomplete = function () { res(true); };
+        t.onerror = function () { rej(t.error); };
+      });
+    });
+  }
+
+  /* ── 변환: PDF ────────────────────────────────────────────────── */
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  }
+  var PDF_MISSING = 'PDF를 읽는 부품을 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.';
+
+  function makeCanvas(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    return c;
+  }
+
+  function renderPdfPageToJpeg(page, targetW, aspect) {
+    var vp1 = page.getViewport({ scale: 1 });
+    var targetH = Math.round(targetW / aspect);
+    var scale = Math.min(targetW / vp1.width, targetH / vp1.height);
+    var vp = page.getViewport({ scale: scale });
+    var c = makeCanvas(targetW, targetH);
+    var ctx = c.getContext('2d');
+    var dx = (targetW - vp.width) / 2;
+    var dy = (targetH - vp.height) / 2;
+    return page.render({
+      canvasContext: ctx,
+      viewport: vp,
+      background: '#ffffff',
+      transform: (dx || dy) ? [1, 0, 0, 1, dx, dy] : null
+    }).promise.then(function () {
+      var out = c.toDataURL('image/jpeg', 0.87);
+      c.width = c.height = 1;
+      return out;
+    });
+  }
+
+  function outlineFor(doc) {
+    if (!doc.getOutline) return Promise.resolve([]);
+    return doc.getOutline().then(function (items) {
+      if (!items || !items.length) return [];
+      var flat = [];
+      var walk = function (list, depth) {
+        list.forEach(function (it) {
+          if (flat.length >= 60) return;
+          flat.push({ title: it.title || '제목 없음', dest: it.dest, depth: depth });
+          if (it.items && it.items.length) walk(it.items, depth + 1);
+        });
+      };
+      walk(items, 0);
+      return Promise.all(flat.map(function (o) {
+        return Promise.resolve().then(function () {
+          var d = o.dest;
+          if (typeof d === 'string') return doc.getDestination(d);
+          return d;
+        }).then(function (arr) {
+          if (!arr || !arr.length) return null;
+          var ref = arr[0];
+          if (typeof ref === 'number') return { title: o.title, page: Math.max(0, ref) };
+          return doc.getPageIndex(ref).then(function (idx) {
+            return { title: o.title, page: idx };
+          });
+        }).catch(function () { return null; });
+      })).then(function (rows) {
+        return rows.filter(Boolean).filter(function (r) {
+          return r.page >= 0 && r.page < doc.numPages;
+        });
+      });
+    }).catch(function () { return []; });
+  }
+
+  function importPdfs(files) {
+    if (!window.pdfjsLib) { toast(PDF_MISSING, 4000); return Promise.reject(new Error(PDF_MISSING)); }
+    var targetW = state.quality === 'high' ? 1600 : 1100;
+    var sorted = files.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+    var loaded = [];
+    var totalPages = 0;
+    var aspect = null;
+    var outline = [];
+    busy(true, 'PDF를 읽는 중…', sorted[0].name);
+    return sorted.reduce(function (p, file) {
+      return p.then(function () {
+        return file.arrayBuffer().then(function (buf) {
+          return window.pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+        }).then(function (doc) {
+          totalPages += doc.numPages;
+          if (aspect == null) {
+            return doc.getPage(1).then(function (pg) {
+              var vp = pg.getViewport({ scale: 1 });
+              aspect = vp.width / vp.height;
+              loaded.push({ doc: doc, file: file });
+            });
+          }
+          loaded.push({ doc: doc, file: file });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      if (!loaded.length) throw new Error('PDF를 열 수 없습니다');
+      var pages = [];
+      var done = 0;
+      busy(true, '이북으로 만드는 중…', 'PDF ' + totalPages + '쪽');
+      busyProgress(0, totalPages, '변환');
+      return loaded.reduce(function (p, item) {
+        return p.then(function () {
+          return outlineFor(item.doc).then(function (o) {
+            if (!outline.length && o.length) outline = o;
+          }).then(function () {
+            var seq = [];
+            for (var i = 1; i <= item.doc.numPages; i++) seq.push(i);
+            return seq.reduce(function (q, i) {
+              return q.then(function () {
+                return item.doc.getPage(i)
+                  .then(function (pg) { return renderPdfPageToJpeg(pg, targetW, aspect); })
+                  .then(function (src) {
+                    pages.push(src);
+                    done++;
+                    busyProgress(done, totalPages, '변환');
+                  });
+              });
+            }, Promise.resolve());
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        var first = loaded[0].file.name.replace(/\.pdf$/i, '');
+        return {
+          title: sorted.length > 1 ? (first + ' 외 ' + (sorted.length - 1) + '개') : first,
+          subtitle: '',
+          pages: pages,
+          aspect: aspect,
+          outline: outline,
+          bookmarks: [],
+          date: todayStr(),
+          contact: {}
+        };
+      });
+    }).catch(function (err) {
+      busy(false);
+      throw err;
+    });
+  }
+
+  /* ── 변환: 사진 ───────────────────────────────────────────────── */
+  function loadImage(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file);
+      var im = new Image();
+      im.onload = function () { res({ img: im, url: url }); };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error(file.name + ' 사진을 열 수 없습니다')); };
+      im.src = url;
+    });
+  }
+
+  function importImages(files) {
+    var targetW = state.quality === 'high' ? 1600 : 1100;
+    var list = files.slice();
+    busy(true, '사진을 이북으로 만드는 중…', list.length + '장');
+    busyProgress(0, list.length, '변환');
+    var aspect = null;
+    var pages = [];
+    return list.reduce(function (p, file) {
+      return p.then(function () {
+        return loadImage(file).then(function (o) {
+          if (aspect == null) aspect = o.img.naturalWidth / o.img.naturalHeight;
+          var targetH = Math.round(targetW / aspect);
+          var scale = Math.min(targetW / o.img.naturalWidth, targetH / o.img.naturalHeight);
+          var w = Math.round(o.img.naturalWidth * scale);
+          var h = Math.round(o.img.naturalHeight * scale);
+          var c = makeCanvas(targetW, targetH);
+          var ctx = c.getContext('2d');
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(o.img, Math.round((targetW - w) / 2), Math.round((targetH - h) / 2), w, h);
+          pages.push(c.toDataURL('image/jpeg', 0.87));
+          c.width = c.height = 1;
+          URL.revokeObjectURL(o.url);
+          busyProgress(pages.length, list.length, '변환');
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      var base = list[0].name.replace(/\.[a-z0-9]+$/i, '');
+      return {
+        title: base || '사진 이북',
+        subtitle: list.length + '장',
+        pages: pages,
+        aspect: aspect,
+        outline: [],
+        bookmarks: [],
+        date: todayStr(),
+        contact: {}
+      };
+    }).catch(function (err) {
+      busy(false);
+      throw err;
+    });
+  }
+
+  /* ── 샘플 이북 (경덕농수산 카탈로그 4쪽) ─────────────────────── */
+  function sampleBook() {
+    var W = 1240, H = 1754;
+    var pages = [];
+    var FONT = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+
+    function page(draw) {
+      var c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      var g = c.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, W, H);
+      draw(g);
+      pages.push(c.toDataURL('image/jpeg', 0.9));
+    }
+    function text(g, s, x, y, size, color, weight, align) {
+      g.fillStyle = color || '#16211c';
+      g.font = (weight || 600) + ' ' + size + 'px ' + FONT;
+      g.textAlign = align || 'left';
+      g.textBaseline = 'alphabetic';
+      g.fillText(s, x, y);
+    }
+    function round(g, x, y, w, h, r) {
+      g.beginPath();
+      g.moveTo(x + r, y);
+      g.arcTo(x + w, y, x + w, y + h, r);
+      g.arcTo(x + w, y + h, x, y + h, r);
+      g.arcTo(x, y + h, x, y, r);
+      g.arcTo(x, y, x + w, y, r);
+      g.closePath();
+    }
+    function badge(g) {
+      g.fillStyle = 'rgba(255,255,255,.16)';
+      round(g, W - 190, 60, 130, 44, 22);
+      g.fill();
+      text(g, 'SAMPLE', W - 125, 89, 20, '#d8f0e2', 800, 'center');
+    }
+
+    /* 1쪽 · 표지 */
+    page(function (g) {
+      var grd = g.createLinearGradient(0, 0, W, H);
+      grd.addColorStop(0, '#1d8a52');
+      grd.addColorStop(.55, '#14663c');
+      grd.addColorStop(1, '#0b3d23');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, W, H);
+      /* 물결 */
+      g.strokeStyle = 'rgba(255,255,255,.10)';
+      g.lineWidth = 3;
+      for (var i = 0; i < 6; i++) {
+        g.beginPath();
+        var y0 = H - 300 + i * 46;
+        for (var x = 0; x <= W; x += 12) {
+          g.lineTo(x, y0 + Math.sin((x / W) * Math.PI * 2 + i) * 16);
+        }
+        g.stroke();
+      }
+      badge(g);
+      g.fillStyle = 'rgba(255,255,255,.10)';
+      round(g, 96, 250, 132, 132, 34);
+      g.fill();
+      text(g, '경', 162, 342, 74, '#eafff2', 800, 'center');
+      text(g, '(주)경덕농수산', 96, 470, 30, '#b9e6ca', 700);
+      text(g, '상품', 96, 640, 92, '#ffffff', 800);
+      text(g, '카탈로그', 96, 742, 92, '#ffffff', 800);
+      g.fillStyle = '#7fd7a4';
+      g.fillRect(96, 790, 120, 8);
+      text(g, '건어물 · 원물 도매 유통', 96, 860, 34, '#d5f2e0', 600);
+      text(g, '2026', 96, H - 150, 40, 'rgba(255,255,255,.6)', 800);
+      text(g, '이 화면은 이북 기능을 보여 주는 샘플입니다', 96, H - 96, 24, 'rgba(255,255,255,.5)', 500);
+    });
+
+    /* 2쪽 · 회사 소개 */
+    page(function (g) {
+      g.fillStyle = '#14663c';
+      g.fillRect(0, 0, W, 14);
+      text(g, '회사 소개', 96, 190, 30, '#1d8a52', 800);
+      text(g, '바다의 신선함을', 96, 290, 62, '#16211c', 800);
+      text(g, '그대로 전합니다', 96, 370, 62, '#16211c', 800);
+      g.strokeStyle = '#dfe7e2';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(96, 430); g.lineTo(W - 96, 430); g.stroke();
+      var lines = [
+        '경덕농수산은 전라남도 순천에서 건어물과 원물을',
+        '도매로 유통하는 회사입니다.',
+        '',
+        '산지에서 들여온 원물을 손질하고 규격에 맞춰',
+        '보내 드리며, 거래처 발주와 출고를 한 흐름으로',
+        '관리합니다.'
+      ];
+      lines.forEach(function (ln, i) {
+        text(g, ln, 96, 510 + i * 52, 30, '#3d5147', 500);
+      });
+      var box = [
+        { t: '건어물·원물 도매', s: '멸치 · 미역 · 다시마 등' },
+        { t: '순천 해룡면', s: '산지 직송 · 전국 배송' },
+        { t: '거래처 발주', s: '주문부터 출고까지' }
+      ];
+      box.forEach(function (b, i) {
+        var y = 940 + i * 170;
+        g.fillStyle = '#f2f8f4';
+        round(g, 96, y, W - 192, 140, 24);
+        g.fill();
+        g.fillStyle = '#7fd7a4';
+        g.fillRect(96, y, 8, 140);
+        text(g, b.t, 140, y + 62, 34, '#14663c', 800);
+        text(g, b.s, 140, y + 108, 26, '#5b6b62', 500);
+      });
+      text(g, '2', W / 2, H - 60, 24, '#9fb3a8', 600, 'center');
+    });
+
+    /* 3쪽 · 대표 상품 */
+    page(function (g) {
+      g.fillStyle = '#14663c';
+      g.fillRect(0, 0, W, 14);
+      text(g, '대표 상품', 96, 190, 30, '#1d8a52', 800);
+      text(g, '자주 찾는 품목', 96, 280, 58, '#16211c', 800);
+      text(g, '규격과 포장 단위는 거래처와 상의해 정합니다.', 96, 340, 27, '#6c7d74', 500);
+      var items = [
+        { n: '멸치', d: '국물용 · 마른찜', c: '#e8f4ec' },
+        { n: '미역', d: '완도산 · 건미역', c: '#e6f0ea' },
+        { n: '다시마', d: '국물용 · 두께 선택', c: '#e9f2ee' },
+        { n: '오징어', d: '건오징어 · 원물', c: '#eef3ef' },
+        { n: '건새우', d: '국물용 · 크기별', c: '#e8f4ec' },
+        { n: '김', d: '구이김 · 조미김', c: '#e9f2ee' }
+      ];
+      items.forEach(function (it, i) {
+        var col = i % 2, row = Math.floor(i / 2);
+        var x = 96 + col * ((W - 192 - 40) / 2 + 40);
+        var y = 420 + row * 380;
+        var w = (W - 192 - 40) / 2;
+        g.fillStyle = it.c;
+        round(g, x, y, w, 330, 26);
+        g.fill();
+        g.fillStyle = '#cfe6d8';
+        round(g, x + 30, y + 30, w - 60, 170, 18);
+        g.fill();
+        text(g, it.n.slice(0, 1), x + w / 2, y + 148, 66, '#8fc4a6', 800, 'center');
+        text(g, it.n, x + 30, y + 258, 38, '#14663c', 800);
+        text(g, it.d, x + 30, y + 300, 24, '#5b6b62', 500);
+      });
+      text(g, '3', W / 2, H - 60, 24, '#9fb3a8', 600, 'center');
+    });
+
+    /* 4쪽 · 거래 안내 */
+    page(function (g) {
+      g.fillStyle = '#0e4d2d';
+      g.fillRect(0, 0, W, H);
+      badge(g);
+      text(g, '거래 안내', 96, 300, 30, '#7fd7a4', 800);
+      text(g, '주문과 문의는', 96, 400, 60, '#ffffff', 800);
+      text(g, '아래로 연락 주세요', 96, 478, 60, '#ffffff', 800);
+      var rows = [
+        ['영업 문의', '경덕농수산 영업팀'],
+        ['위치', '전라남도 순천시 해룡면'],
+        ['발주·출고', '업무일지 · 택배 송장 연동']
+      ];
+      rows.forEach(function (r, i) {
+        var y = 620 + i * 140;
+        g.fillStyle = 'rgba(255,255,255,.07)';
+        round(g, 96, y, W - 192, 110, 20);
+        g.fill();
+        text(g, r[0], 130, y + 68, 26, '#9fd8b6', 700);
+        text(g, r[1], 380, y + 68, 30, '#ffffff', 600);
+      });
+      text(g, '이북에는 전화·카톡·홈페이지 버튼을 넣을 수 있습니다.', 96, H - 220, 24, '#bfe8cd', 500);
+      text(g, '‘더 보기 → 이북 정보’에서 바꿔 보세요.', 96, H - 176, 24, '#bfe8cd', 500);
+      text(g, '4', W / 2, H - 70, 24, 'rgba(255,255,255,.4)', 600, 'center');
+    });
+
+    return {
+      title: '경덕농수산 카탈로그 (샘플)',
+      subtitle: '이북 기능을 보여 주는 4쪽 샘플',
+      pages: pages,
+      aspect: W / H,
+      outline: [
+        { title: '표지', page: 0 },
+        { title: '회사 소개', page: 1 },
+        { title: '대표 상품', page: 2 },
+        { title: '거래 안내', page: 3 }
+      ],
+      bookmarks: [],
+      date: todayStr(),
+      contact: {},
+      sample: true
+    };
+  }
+
+  /* ── 이북 열기 ────────────────────────────────────────────────── */
+  function closeViewer() {
+    var v = $('#viewer');
+    if (state.fb) { try { state.fb.destroy(); } catch (e) {} state.fb = null; }
+    v.innerHTML = '';
+    v.hidden = true;
+    document.body.style.overflow = '';
+    state.current = null;
+  }
+
+  function openBook(book) {
+    var v = $('#viewer');
+    state.current = book;
+    v.hidden = false;
+    document.body.style.overflow = 'hidden';
+    var menu = [];
+    if (!book.sample) {
+      menu.push({ em: '⬇️', label: '단일 HTML 이북으로 저장', run: function () { exportHtml(book, false); } });
+    }
+    menu.push({ em: '💬', label: '카톡 · 앱으로 공유', run: function () { shareBook(book); } });
+    if (book.url) {
+      menu.push({
+        em: '🔗', label: '이북 주소 복사',
+        run: function () {
+          copyText(book.url).then(function (ok) {
+            toast(ok ? '주소를 복사했습니다' : '주소를 복사하지 못했습니다');
+          });
+        }
+      });
+    }
+    if (book.id) {
+      menu.push({ em: '✏️', label: '제목 · 연락처 고치기', run: function () { editInfo(book); } });
+      menu.push({
+        em: '🗑️', label: '보관함에서 지우기',
+        run: function () {
+          confirmBox('이북을 지울까요?', '‘' + esc(book.title) + '’을(를) 이 기기 보관함에서 지웁니다. 되돌릴 수 없습니다.', '지우기')
+            .then(function (ok) {
+              if (!ok) return;
+              deleteBook(book.id).then(function () {
+                closeViewer();
+                refreshLibrary();
+                toast('보관함에서 지웠습니다');
+              }).catch(function () { toast('지우지 못했습니다'); });
+            });
+        }
+      });
+    }
+    state.fb = window.FlipBook.mount(v, book, {
+      menu: menu,
+      onClose: closeViewer,
+      onBookmark: function (marks) {
+        if (book.id) patchBook(book.id, { bookmarks: marks }).catch(function () {});
+      }
+    });
+  }
+
+  /* ── 단일 HTML 이북 ───────────────────────────────────────────── */
+  var exportCache = {};
+  function readAsset(path) {
+    if (exportCache[path]) return Promise.resolve(exportCache[path]);
+    return fetch(path, { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error(path + ' 불러오기 실패');
+      return r.text();
+    }).then(function (t) { exportCache[path] = t; return t; });
+  }
+
+  function buildExportHtml(book) {
+    return Promise.all([readAsset('book.css'), readAsset('book.js')]).then(function (a) {
+      var css = a[0], js = a[1];
+      var data = {
+        title: book.title || '나의 이북',
+        subtitle: book.subtitle || '',
+        pages: book.pages,
+        aspect: book.aspect || 0.7071,
+        contact: book.contact || {},
+        outline: book.outline || [],
+        bookmarks: book.bookmarks || [],
+        date: book.date || ''
+      };
+      var json = JSON.stringify(data)
+        .replace(/</g, '\\u003c')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+      var title = esc(book.title || '나의 이북');
+      return '<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n' +
+        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' +
+        '<meta name="theme-color" content="#121917">\n' +
+        '<title>' + title + '</title>\n' +
+        '<style>html,body{margin:0;height:100%;background:#121917;overflow:hidden}' +
+        '.fb-note{position:fixed;left:0;right:0;bottom:0;padding:6px 10px;text-align:center;' +
+        'font:11px/1.4 -apple-system,"Malgun Gothic",sans-serif;color:#6f8579;background:#0e1512;' +
+        'z-index:59}</style>\n' +
+        '<style>' + css + '</style>\n' +
+        '</head>\n<body>\n<div id="book"></div>\n' +
+        '<script>window.__BOOK__=' + json + ';<\/script>\n' +
+        '<script>' + js + '<\/script>\n' +
+        '<script>(function(){try{FlipBook.mount(document.getElementById("book"),window.__BOOK__,' +
+        '{standalone:true});}catch(e){document.getElementById("book").innerHTML=' +
+        '"<p style=\\"color:#fff;font:14px sans-serif;padding:24px\\">이북을 열지 못했습니다.</p>";}})();<\/script>\n' +
+        '</body>\n</html>';
+    });
+  }
+
+  function exportHtml(book, shareMode) {
+    busy(true, '단일 HTML 이북 만드는 중…', '쪽 그림을 파일 하나에 담고 있어요');
+    return buildExportHtml(book).then(function (html) {
+      var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      busy(false);
+      var name = safeName(book.title) + '-이북.html';
+      if (shareMode) return { blob: blob, name: name };
+      downloadBlob(blob, name);
+      toast('‘' + name + '’ 저장을 시작했습니다', 3200);
+      return { blob: blob, name: name };
+    }).catch(function (err) {
+      busy(false);
+      toast('이북 파일을 만들지 못했습니다: ' + (err && err.message ? err.message : '알 수 없는 오류'), 4000);
+      throw err;
+    });
+  }
+
+  /* ── 공유 ─────────────────────────────────────────────────────── */
+  function shareBook(book) {
+    var title = book.title || '나의 이북';
+    var text = title + (book.subtitle ? '\n' + book.subtitle : '') + '\n— PDF 디지털 이북';
+    var apk = window.KdwApp && typeof window.KdwApp.shareFile === 'function';
+    var fileShare = !!(navigator.canShare && navigator.canShare({
+      files: [new File(['<b>x</b>'], 'x.html', { type: 'text/html' })]
+    }));
+    if (!apk && !fileShare) {
+      if (navigator.share) {
+        navigator.share({ title: title, text: text + (book.url ? '\n' + book.url : '') })
+          .catch(function () {});
+      } else {
+        copyText(text + (book.url ? '\n' + book.url : '')).then(function (ok) {
+          toast(ok ? '공유 문구를 복사했습니다 — 카톡에 붙여넣으세요' : '공유할 수 없는 화면입니다');
+        });
+      }
+      return;
+    }
+    busy(true, '공유할 이북 파일 만드는 중…', '카톡으로 보낼 파일 하나를 준비합니다');
+    exportHtml(book, true).then(function (out) {
+      var text2 = title + ' — PDF 디지털 이북';
+      if (apk) {
+        return blobToBase64(out.blob).then(function (b64) {
+          window.KdwApp.shareFile(out.name, 'text/html', b64, text2);
+        });
+      }
+      var file = new File([out.blob], out.name, { type: 'text/html' });
+      return navigator.share({ files: [file], title: title, text: text2 }).catch(function () {
+        downloadBlob(out.blob, out.name);
+        toast('공유를 취소했습니다. 파일로 저장했어요');
+      });
+    }).catch(function (err) {
+      toast('공유 파일을 만들지 못했습니다: ' + (err && err.message ? err.message : ''), 4000);
+    }).then(function () {
+      busy(false);
+    });
+  }
+
+  /* ── 이북 정보 고치기 ─────────────────────────────────────────── */
+  function editInfo(book) {
+    var c = book.contact || {};
+    dialog({
+      title: '이북 정보',
+      text: '제목과 연락처는 이북 위쪽·정보 화면에 표시됩니다.',
+      ok: '저장',
+      fields: [
+        { key: 'title', label: '제목', value: book.title || '' },
+        { key: 'subtitle', label: '부제 (선택)', value: book.subtitle || '', ph: '예: 2026 상품 안내' },
+        { key: 'phone', label: '전화 (선택)', value: c.phone || '', ph: '010-0000-0000', inputmode: 'tel' },
+        { key: 'kakao', label: '카카오톡 링크 (선택)', value: c.kakao || '', ph: 'https://pf.kakao.com/...' },
+        { key: 'home', label: '홈페이지 (선택)', value: c.home || '', ph: 'https://...' }
+      ]
+    }).then(function (v) {
+      if (!v) return;
+      var patch = {
+        title: v.title || book.title,
+        subtitle: v.subtitle,
+        contact: { phone: v.phone, kakao: v.kakao, home: v.home }
+      };
+      book.title = patch.title;
+      book.subtitle = patch.subtitle;
+      book.contact = patch.contact;
+      if (book.id) patchBook(book.id, patch).catch(function () {});
+      openBook(book);   /* 새 정보로 다시 그린다 */
+      refreshLibrary();
+      toast('이북 정보를 저장했습니다');
+    });
+  }
+
+  /* ── 보관함 화면 ──────────────────────────────────────────────── */
+  function fmtDate(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate());
+  }
+
+  function renderLibrary() {
+    var lib = $('#lib');
+    var empty = $('#lib-empty');
+    var books = state.books;
+    $('#lib-count').textContent = books.length ? books.length + '권' : '';
+    if (!books.length) {
+      lib.hidden = true;
+      empty.hidden = false;
+      return;
+    }
+    empty.hidden = true;
+    lib.hidden = false;
+    lib.innerHTML = books.map(function (b) {
+      return '<button class="bcard" data-id="' + esc(b.id) + '">' +
+        '<div class="cov">' + (b.cover ? '<img alt="" src="' + b.cover + '">' : '') +
+        '<span class="n">' + (b.n || 0) + '쪽</span>' +
+        '<span class="more" data-menu="' + esc(b.id) + '" role="button" aria-label="이북 메뉴">⋯</span>' +
+        '</div>' +
+        '<div class="meta"><b>' + esc(b.title) + '</b>' +
+        '<span>' + (b.subtitle ? esc(b.subtitle) + ' · ' : '') + fmtDate(b.created) + '</span></div>' +
+        '</button>';
+    }).join('');
+  }
+
+  function refreshLibrary() {
+    return listBooks().then(function (rows) {
+      state.books = rows;
+      renderLibrary();
+    }).catch(function () {
+      $('#lib-empty').innerHTML = '<b>보관함을 열 수 없어요</b>브라우저의 저장 공간(시크릿 모드 아님)을 확인해 주세요.';
+    });
+  }
+
+  function openSaved(id) {
+    var meta = state.books.filter(function (b) { return b.id === id; })[0];
+    if (!meta) return;
+    busy(true, '이북을 여는 중…', meta.title);
+    getPages(id).then(function (pages) {
+      busy(false);
+      openBook({
+        id: meta.id,
+        title: meta.title,
+        subtitle: meta.subtitle,
+        pages: pages,
+        aspect: meta.aspect,
+        outline: meta.outline || [],
+        bookmarks: meta.bookmarks || [],
+        contact: meta.contact || {},
+        date: meta.date || fmtDate(meta.created)
+      });
+    }).catch(function () {
+      busy(false);
+      toast('이북을 열지 못했습니다');
+    });
+  }
+
+  function bookMenu(id) {
+    var meta = state.books.filter(function (b) { return b.id === id; })[0];
+    if (!meta) return;
+    sheet(meta.title, [
+      { em: '📖', label: '이북 열기' },
+      { em: '✏️', label: '이름 바꾸기' },
+      { em: '⬇️', label: '단일 HTML 이북으로 저장' },
+      { em: '🗑️', label: '지우기', danger: true }
+    ]).then(function (picked) {
+      if (!picked) return;
+      if (picked.label === '이북 열기') return openSaved(id);
+      if (picked.label === '이름 바꾸기') {
+        return dialog({
+          title: '이름 바꾸기', ok: '저장',
+          fields: [{ key: 'title', label: '제목', value: meta.title }]
+        }).then(function (v) {
+          if (!v || !v.title) return;
+          patchBook(id, { title: v.title }).then(refreshLibrary);
+          toast('이름을 바꿨습니다');
+        });
+      }
+      if (picked.label.indexOf('단일 HTML') === 0) {
+        busy(true, '이북을 여는 중…', meta.title);
+        return getPages(id).then(function (pages) {
+          busy(false);
+          exportHtml({
+            title: meta.title, subtitle: meta.subtitle, pages: pages, aspect: meta.aspect,
+            outline: meta.outline || [], bookmarks: meta.bookmarks || [], contact: meta.contact || {},
+            date: meta.date || ''
+          });
+        });
+      }
+      if (picked.label === '지우기') {
+        return confirmBox('이북을 지울까요?', '‘' + esc(meta.title) + '’을(를) 이 기기 보관함에서 지웁니다.', '지우기')
+          .then(function (ok) {
+            if (!ok) return;
+            deleteBook(id).then(function () {
+              refreshLibrary();
+              toast('지웠습니다');
+            });
+          });
+      }
+    });
+  }
+
+  /* ── 새 이북 저장 + 열기 ─────────────────────────────────────── */
+  function finishNew(book, opts) {
+    opts = opts || {};
+    var meta = {
+      id: uid(),
+      title: book.title,
+      subtitle: book.subtitle || '',
+      n: book.pages.length,
+      aspect: book.aspect,
+      cover: book.pages[0],
+      created: Date.now(),
+      date: book.date,
+      contact: book.contact || {},
+      outline: book.outline || [],
+      bookmarks: []
+    };
+    if (opts.save === false) {
+      busy(false);
+      book.sample = true;
+      openBook(book);
+      return Promise.resolve();
+    }
+    return saveBook(meta, book.pages).then(function () {
+      busy(false);
+      refreshLibrary();
+      book.id = meta.id;
+      openBook(book);
+      toast(book.pages.length + '쪽 이북을 만들었습니다');
+    }).catch(function (err) {
+      busy(false);
+      openBook(book);
+      toast('이북은 열었지만 보관함에 저장하지 못했습니다(저장 공간 부족일 수 있어요)', 4200);
+      throw err;
+    });
+  }
+
+  /* ── 파일 받기 ────────────────────────────────────────────────── */
+  function handleFiles(files) {
+    var arr = Array.prototype.slice.call(files || []);
+    if (!arr.length) return;
+    var pdfs = arr.filter(function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
+    var imgs = arr.filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic)$/i.test(f.name); });
+    if (pdfs.length) {
+      importPdfs(pdfs).then(function (book) { return finishNew(book); }).catch(function (err) {
+        toast((err && err.message) || 'PDF를 이북으로 만들지 못했습니다', 4200);
+      });
+      if (imgs.length) toast('PDF를 먼저 이북으로 만들고 있어요. 사진은 따로 골라 주세요');
+      return;
+    }
+    if (imgs.length) {
+      importImages(imgs).then(function (book) { return finishNew(book); }).catch(function (err) {
+        toast((err && err.message) || '사진을 이북으로 만들지 못했습니다', 4200);
+      });
+    }
+    if (!pdfs.length && !imgs.length) {
+      toast('PDF나 사진 파일을 골라 주세요');
+    }
+  }
+
+  function openUrlFlow() {
+    dialog({
+      title: 'PDF 주소로 열기',
+      text: 'PDF 파일의 공개 주소를 붙여넣으세요.<br>예: 회사 홈페이지에 올린 카탈로그 주소',
+      ok: '열기',
+      fields: [{ key: 'url', label: 'PDF 주소', value: '', ph: 'https://…/catalog.pdf', type: 'url' }]
+    }).then(function (v) {
+      if (!v || !v.url) return;
+      loadFromUrl(v.url).catch(function (err) {
+        toast(err.message || '주소를 열지 못했습니다', 5000);
+      });
+    });
+  }
+
+  function loadFromUrl(url) {
+    if (!/^https?:\/\//i.test(url)) return Promise.reject(new Error('http:// 또는 https:// 주소만 됩니다'));
+    busy(true, 'PDF를 내려받는 중…', url.slice(0, 60));
+    return fetch(url, { mode: 'cors', credentials: 'omit' }).then(function (r) {
+      if (!r.ok) throw new Error('주소에서 PDF를 받지 못했습니다 (HTTP ' + r.status + ')');
+      return r.blob();
+    }).then(function (blob) {
+      if (blob.size < 100) throw new Error('PDF 파일이 비어 있습니다');
+      var name = decodeURIComponent((url.split('?')[0].split('#')[0].split('/').pop() || 'pdf'));
+      if (!/\.pdf$/i.test(name)) name += '.pdf';
+      var file = new File([blob], name, { type: 'application/pdf' });
+      return importPdfs([file]);
+    }).then(function (book) {
+      book.url = url;
+      return finishNew(book);
+    }).catch(function (err) {
+      busy(false);
+      if (err && /Failed to fetch|NetworkError|Load failed/i.test(String(err.message))) {
+        throw new Error('그 주소는 이북 앱에서 바로 열 수 없습니다. 누구나 열 수 있는 공개 주소인지 확인해 주세요.');
+      }
+      throw err;
+    });
+  }
+
+  /* ── 안내 ─────────────────────────────────────────────────────── */
+  function helpSheet() {
+    dialog({
+      title: '이렇게 쓰세요',
+      ok: '알겠습니다',
+      cancel: '닫기',
+      text:
+        '<b>1. 만들기</b> — ‘PDF 파일 열기’ 또는 ‘사진으로 만들기’를 누르고 파일을 고르세요.<br>' +
+        '<b>2. 보기</b> — 좌우로 밀거나 화살표로 책장을 넘깁니다. 아래 막대로 원하는 쪽으로 바로 갈 수 있어요.<br>' +
+        '<b>3. 보내기</b> — ‘더 보기 → 단일 HTML 이북으로 저장’ 후 그 파일을 카톡·문자로 보내면, 받는 사람은 앱 없이 브라우저에서 바로 봅니다.<br>' +
+        '<b>4. 보관</b> — 만든 이북은 이 기기 보관함에 남아 다시 열 수 있습니다.<br><br>' +
+        '<span style="color:#6c7d74">PDF 주소로 열기는 공개 주소만 됩니다. 로그인이 필요한 링크는 파일로 내려받아 올려 주세요.</span>'
+    });
+  }
+
+  /* ── 시작 ─────────────────────────────────────────────────────── */
+  function wire() {
+    $$('.act').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.getAttribute('data-act');
+        if (a === 'pdf') $('#file-pdf').click();
+        else if (a === 'images') $('#file-img').click();
+        else if (a === 'sample') openBook(sampleBook());
+        else if (a === 'url') openUrlFlow();
+        else if (a === 'help') helpSheet();
+      });
+    });
+
+    $('#file-pdf').addEventListener('change', function (e) {
+      var files = e.target.files;
+      handleFiles(files);
+      e.target.value = '';
+    });
+    $('#file-img').addEventListener('change', function (e) {
+      var files = e.target.files;
+      handleFiles(files);
+      e.target.value = '';
+    });
+
+    $$('.qual .chip').forEach(function (c) {
+      c.classList.toggle('on', c.getAttribute('data-q') === state.quality);
+      c.addEventListener('click', function () {
+        state.quality = c.getAttribute('data-q');
+        localStorage.setItem('pdfebook.quality', state.quality);
+        $$('.qual .chip').forEach(function (x) { x.classList.toggle('on', x === c); });
+        toast(state.quality === 'high' ? '고화질로 만듭니다 (파일이 조금 커요)' : '표준 화질로 만듭니다 (가볍게)');
+      });
+    });
+
+    $('#lib').addEventListener('click', function (e) {
+      var m = e.target.closest('[data-menu]');
+      if (m) {
+        e.stopPropagation();
+        e.preventDefault();
+        bookMenu(m.getAttribute('data-menu'));
+        return;
+      }
+      var card = e.target.closest('.bcard');
+      if (card) openSaved(card.getAttribute('data-id'));
+    });
+
+    /* 끌어다 놓기 */
+    var dragDepth = 0;
+    var drop = $('#drop');
+    window.addEventListener('dragenter', function (e) {
+      if (!e.dataTransfer) return;
+      dragDepth++;
+      drop.hidden = false;
+    });
+    window.addEventListener('dragover', function (e) { e.preventDefault(); });
+    window.addEventListener('dragleave', function () {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) drop.hidden = true;
+    });
+    window.addEventListener('drop', function (e) {
+      e.preventDefault();
+      dragDepth = 0;
+      drop.hidden = true;
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleFiles(e.dataTransfer.files);
+      }
+    });
+  }
+
+  function boot() {
+    wire();
+    refreshLibrary();
+    /* ?pdf=주소 로 바로 이북 열기 */
+    var q = null;
+    try { q = new URLSearchParams(location.search).get('pdf'); } catch (e) {}
+    if (q) {
+      loadFromUrl(q).catch(function (err) {
+        toast(err.message || '주소의 PDF를 열지 못했습니다', 5200);
+      });
+    }
+  }
+
+  window.__ebook = {
+    state: state,
+    openSample: function () { openBook(sampleBook()); },
+    sampleBook: sampleBook,
+    handleFiles: handleFiles,
+    loadFromUrl: loadFromUrl,
+    exportHtml: exportHtml,
+    buildExportHtml: buildExportHtml,
+    refreshLibrary: refreshLibrary,
+    books: function () { return state.books.slice(); },
+    openSaved: openSaved
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

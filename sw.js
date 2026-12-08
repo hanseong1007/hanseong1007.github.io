@@ -8,7 +8,7 @@
  * - localStorage · IndexedDB · 쿠키는 건드리지 않는다(로그인·암호화 열쇠·시트 동기화 그대로).
  * - 주소는 이 파일 위치 기준 상대 경로라, 루트(/)에 올려도 하위 폴더에서 시험해도 같게 동작한다.
  */
-const VERSION = 'v25';
+const VERSION = 'v26';
 const CACHE = 'kdw-portal-' + VERSION;
 const BASE = new URL('./', self.location.href);          /* 배포: https://hanseong1007.github.io/ */
 const PRECACHE = ['index.html', 'offline.html', 'manifest.webmanifest', 'sec.js',
@@ -62,6 +62,7 @@ self.addEventListener('fetch', function (e) {
   if (rel.indexOf('ai-capture/') === 0) return;             /* AI 발주 인식 앱은 캐시하지 않는다(암호화 자료) */
   if (rel.indexOf('exec-dashboard/') === 0) return;         /* 경영 대시보드 앱은 캐시하지 않는다(암호화 자료) */
   if (rel.indexOf('warehouse-wms/') === 0) return;          /* 창고·재고(WMS) 앱은 캐시하지 않는다(암호화 자료) */
+  if (rel.indexOf('pdf-ebook/') === 0) return;              /* PDF 디지털 이북 앱은 포털 캐시를 쓰지 않는다 */
 
   /* 화면 이동: 네트워크 우선 */
   if (req.mode === 'navigate') {

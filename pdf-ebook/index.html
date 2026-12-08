@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14663c">
+<meta name="description" content="PDF와 사진을 책장 넘기는 디지털 이북으로 만들고, 카톡·파일·링크로 바로 공유하세요.">
+<title>PDF 디지털 이북 · 경덕농수산</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2314663c'/%3E%3Cpath d='M22 26h26a10 10 0 0 1 10 10v40H32a10 10 0 0 1-10-10z' fill='%23d8f0e2'/%3E%3Cpath d='M78 26H58v50h20z' fill='%237fd7a4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="book.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="top-in">
+    <div class="logo" aria-hidden="true">📖</div>
+    <div class="top-name">
+      <b>PDF 디지털 이북</b>
+      <span>PDF·사진 → 책장 넘기는 이북 · 로그인 없이</span>
+    </div>
+    <a class="portal-link" href="../" aria-label="통합포털로 이동">🏠 통합포털</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div class="hero-tx">
+      <h1>PDF·사진을<br>책장 넘기는 이북으로</h1>
+      <p>브로슈어·카탈로그·주보·안내서를 올리면 바로 책처럼 넘겨 볼 수 있어요. 카톡으로 파일 하나만 보내도 상대방 폰에서 그대로 열립니다.</p>
+    </div>
+    <div class="hero-ic" aria-hidden="true">📚</div>
+  </section>
+
+  <div class="sect-title">이북 만들기 <small>무료 · 설치 없음</small></div>
+  <div class="acts">
+    <button class="act primary" type="button" data-act="pdf">
+      <span class="em" aria-hidden="true">📄</span>
+      <span class="tx">
+        <b>PDF 파일 열기</b>
+        <span>PDF를 고르면 바로 이북으로 만들어 열어 드려요</span>
+      </span>
+      <span class="go">PDF 고르기</span>
+    </button>
+    <button class="act" type="button" data-act="images">
+      <span class="em" aria-hidden="true">🖼️</span>
+      <span class="tx"><b>사진으로 만들기</b><span>여러 장을 한 번에 골라 순서대로</span></span>
+    </button>
+    <button class="act" type="button" data-act="sample">
+      <span class="em" aria-hidden="true">🎨</span>
+      <span class="tx"><b>샘플 이북 보기</b><span>경덕농수산 카탈로그 4쪽</span></span>
+    </button>
+    <button class="act" type="button" data-act="url">
+      <span class="em" aria-hidden="true">🔗</span>
+      <span class="tx"><b>PDF 주소로 열기</b><span>공개된 PDF 링크를 붙여넣기</span></span>
+    </button>
+    <button class="act" type="button" data-act="help">
+      <span class="em" aria-hidden="true">❓</span>
+      <span class="tx"><b>이렇게 쓰세요</b><span>1분 안내 · 카톡 공유 방법</span></span>
+    </button>
+  </div>
+
+  <div class="qual">
+    <span class="lb">화질</span>
+    <div class="opts">
+      <button class="chip" type="button" data-q="std">표준 (가볍게)</button>
+      <button class="chip on" type="button" data-q="high">고화질 (선명하게)</button>
+    </div>
+  </div>
+
+  <div class="sect-title">내 이북 보관함 <small id="lib-count"></small></div>
+  <div id="lib-wrap">
+    <div class="empty" id="lib-empty">
+      <b>아직 만든 이북이 없어요</b>
+      위에서 PDF나 사진을 골라 보세요.<br>만든 이북은 이 기기에 저장되어 다시 열 수 있습니다.
+    </div>
+    <div class="lib" id="lib" hidden></div>
+  </div>
+
+  <div class="note">
+    <b>알아 두세요</b>
+    <ul>
+      <li>올린 파일은 <b>서버로 보내지 않고</b> 이 기기 안에서만 이북으로 만듭니다.</li>
+      <li>카톡·문자로 보내려면 <b>[더 보기 → 단일 HTML 이북으로 저장]</b> 후 그 파일을 보내면 됩니다. 받는 사람은 앱 설치 없이 브라우저에서 바로 열 수 있어요.</li>
+      <li>PDF 주소로 열기는 <b>누구나 접근할 수 있는 공개 주소</b>만 됩니다(로그인·비공개 링크는 열리지 않아요).</li>
+    </ul>
+  </div>
+</main>
+
+<!-- 파일 고르기 -->
+<input type="file" id="file-pdf" accept="application/pdf,.pdf" hidden>
+<input type="file" id="file-img" accept="image/*" multiple hidden>
+
+<!-- 끌어다 놓기 안내 -->
+<div class="drop-set" id="drop" hidden><div>여기에 놓으면 이북으로 만들어 드려요<br><small>PDF · 사진(JPG·PNG·WEBP)</small></div></div>
+
+<!-- 뷰어 -->
+<div id="viewer" hidden></div>
+
+<!-- 진행 -->
+<div class="mask" id="busy" hidden>
+  <div class="dlg">
+    <h3 id="busy-title">이북으로 만드는 중…</h3>
+    <p id="busy-sub">잠시만 기다려 주세요.</p>
+    <div class="bar"><i id="busy-bar"></i></div>
+    <div class="pc" id="busy-pc"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="book.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
