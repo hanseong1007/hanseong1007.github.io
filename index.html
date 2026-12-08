@@ -293,6 +293,11 @@
         <span class="tx"><b>생산일지</b><span>날짜별 생산 기록 · 전자결재 · A4 인쇄</span></span>
         <span class="ar" aria-hidden="true">›</span>
       </a>
+      <a class="mcard" id="menu-wms" href="./warehouse-wms/" data-app="wm">
+        <span class="em" aria-hidden="true">📦</span>
+        <span class="tx"><b>창고·재고</b><span>재고 현황 · 바코드 입출고 · 선입선출 · 실사</span></span>
+        <span class="ar" aria-hidden="true">›</span>
+      </a>
       <a class="mcard" id="menu-capture" href="./ai-capture/" data-app="cap">
         <span class="em" aria-hidden="true">📸</span>
         <span class="tx"><b>AI 발주 인식</b><span>카톡·사진 발주서 → 품목·수량·단가 자동</span></span>
@@ -378,6 +383,7 @@
           <label class="mopt"><input type="checkbox" value="shop"> <span>쇼핑몰</span></label>
           <label class="mopt"><input type="checkbox" value="raw"> <span>원물정보</span></label>
           <label class="mopt"><input type="checkbox" value="prod"> <span>생산일지</span></label>
+          <label class="mopt"><input type="checkbox" value="wms"> <span>창고·재고</span></label>
         </div>
         <p class="note" style="margin-top:6px">고른 메뉴만 그 직원에게 보입니다. 한 개만 고르면 로그인하자마자 그 화면으로 들어갑니다.
           admin·박한성 계정은 전체 메뉴 고정입니다.</p>
@@ -574,7 +580,10 @@
     cap: { label:'AI 발주 인식', dir:'ai-capture', users:'cap.users.v1', sess:'cap.session.v1', tmp:'cap.session.tmp.v1',
            noseed:'cap.noadmin.v1', hp:'p1|', mk:'capi1|', pp:'capw1|', wrap:'', wrapPw:'', adminName:'관리자' },
     exd: { label:'경영 대시보드', dir:'exec-dashboard', users:'exd.users.v1', sess:'exd.session.v1', tmp:'exd.session.tmp.v1',
-           noseed:'exd.noadmin.v1', hp:'p1|', mk:'exdi1|', pp:'exdw1|', wrap:'', wrapPw:'', adminName:'관리자' }
+           noseed:'exd.noadmin.v1', hp:'p1|', mk:'exdi1|', pp:'exdw1|', wrap:'', wrapPw:'', adminName:'관리자' },
+    /* 창고·재고(WMS) — 포털 계정(p1)·SSO 세션을 그대로 쓰는 화면(자체 계정 저장소 없음) */
+    wm: { label:'창고·재고', dir:'warehouse-wms', users:'wm.users.v1', sess:'wm.session.v1', tmp:'wm.session.tmp.v1',
+           noseed:'wm.noadmin.v1', hp:'p1|', mk:'wmi1|', pp:'wmw1|', wrap:'', wrapPw:'', adminName:'관리자' }
   };
   var ORDER = ['kd', 'kdw', 'att'];
   var P_USERS = 'kd.portal.users.v1';
@@ -632,11 +641,11 @@
      admin · 이름 '박한성' 계정은 전체 메뉴 고정,
      예전 계정(menus 없음)은 발주만 (지금까지 동작 그대로).
      ============================================================ */
-  var MENU_KEYS = ['order', 'worklog', 'attendance', 'hr', 'parcel', 'coupang', 'price', 'shop', 'raw', 'prod', 'capture', 'exec'];
-  var MENU_LABEL = { order:'발주화면', worklog:'업무일지', attendance:'근태·연차', hr:'인사·근태·급여', parcel:'택배주소출력', coupang:'쿠팡택배', price:'상품단가', shop:'쇼핑몰', raw:'원물정보', prod:'생산일지', capture:'AI 발주 인식', exec:'경영 대시보드' };
-  var MENU_APP = { order:'kd', worklog:'kdw', attendance:'att', hr:'hr', parcel:'pl', coupang:'cp', price:'pm', raw:'rm', prod:'prod', capture:'cap', exec:'exd' };
+  var MENU_KEYS = ['order', 'worklog', 'attendance', 'hr', 'parcel', 'coupang', 'price', 'shop', 'raw', 'prod', 'wms', 'capture', 'exec'];
+  var MENU_LABEL = { order:'발주화면', worklog:'업무일지', attendance:'근태·연차', hr:'인사·근태·급여', parcel:'택배주소출력', coupang:'쿠팡택배', price:'상품단가', shop:'쇼핑몰', raw:'원물정보', prod:'생산일지', wms:'창고·재고', capture:'AI 발주 인식', exec:'경영 대시보드' };
+  var MENU_APP = { order:'kd', worklog:'kdw', attendance:'att', hr:'hr', parcel:'pl', coupang:'cp', price:'pm', raw:'rm', prod:'prod', wms:'wm', capture:'cap', exec:'exd' };
   function menuUrl(k){ return k === 'shop' ? (appBase() + 'shop/') : appUrl(MENU_APP[k]); }
-  var MENU_DIRECT = { shop:'shop/', raw:'raw-material/', prod:'production-log/', hr:'hr-payroll/' };
+  var MENU_DIRECT = { shop:'shop/', raw:'raw-material/', prod:'production-log/', hr:'hr-payroll/', wms:'warehouse-wms/' };
   function isAdminUser(u){ return !!u && roleOf(u.id, u.name) === 'admin'; }
   function normMenus(list){
     if(!Array.isArray(list)) return null;
@@ -1766,6 +1775,7 @@
     if($('#menu-shop')) $('#menu-shop').href = appBase() + 'shop/';
     if($('#menu-raw')) $('#menu-raw').href = appBase() + 'raw-material/';
     if($('#menu-prod')) $('#menu-prod').href = appBase() + 'production-log/';
+    if($('#menu-wms')) $('#menu-wms').href = appBase() + 'warehouse-wms/';
     if($('#menu-capture')) $('#menu-capture').href = appUrl('cap');
     if($('#menu-exec')) $('#menu-exec').href = appUrl('exd');
     /* 이 사람에게 허용된 메뉴 카드만 남긴다 */
@@ -1814,6 +1824,7 @@
       if(ms[0] === 'shop'){ location.replace(menuUrl('shop')); return; }
       if(ms[0] === 'raw'){ location.replace(appBase() + 'raw-material/'); return; }
       if(ms[0] === 'prod'){ location.replace(appBase() + 'production-log/'); return; }
+      if(ms[0] === 'wms'){ location.replace(appBase() + 'warehouse-wms/'); return; }
       if(only === 'pl' && PL_SEED){ waitParcelSeed().then(function(){ location.replace(appUrl(only)); }); return; }
       location.replace(appUrl(only));
       return;

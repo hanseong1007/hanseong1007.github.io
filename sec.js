@@ -17,7 +17,7 @@
   var TICK_MS = 20 * 1000;
 
   var MENU_LABEL = { order:'발주화면', worklog:'업무일지', attendance:'근태·연차', hr:'인사·근태·급여', parcel:'택배주소출력',
-                     coupang:'쿠팡택배', price:'상품단가', shop:'쇼핑몰', raw:'원물정보', prod:'생산일지',
+                     coupang:'쿠팡택배', price:'상품단가', shop:'쇼핑몰', raw:'원물정보', prod:'생산일지', wms:'창고·재고',
                      capture:'AI 발주 인식', exec:'경영 대시보드' };
 
   function ls(k, v) { try { if (v === undefined) return win.localStorage.getItem(k); win.localStorage.setItem(k, v); } catch (e) { return null; } }
@@ -148,7 +148,7 @@
                    'kd.session.v1', 'kd.session.tmp.v1',
                    'kdw.session.v1', 'kdw.session.tmp.v1',
                    'att.session.v1', 'att.session.tmp.v1',
-                   'pl.session.v1', 'cp.session.v1', 'pm.session.v1', 'rm.session.v1', 'prod.session.v1'];
+                   'pl.session.v1', 'cp.session.v1', 'pm.session.v1', 'rm.session.v1', 'prod.session.v1', 'wm.session.v1'];
   function clear() {
     lrm(KEY);
     for (var i = 0; i < SESS_KEYS.length; i++) {
