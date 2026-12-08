@@ -451,7 +451,8 @@
             title: baseName(file.name),
             subtitle: '엑셀 · ' + st.sheets.length + '시트 · ' + pages.length + '쪽',
             pages: pages, aspect: W_SHEET / H_SHEET, outline: outline, bookmarks: [],
-            date: today(), contact: {}, source: { kind: 'xlsx', name: file.name }
+            date: today(), contact: {}, source: { kind: 'xlsx', name: file.name },
+            aiText: view.getText ? view.getText().slice(0, 20000) : ''
           };
           if (view.onBook) view.onBook(book);
         } catch (err) {
@@ -868,7 +869,8 @@
             title: baseName(file.name),
             subtitle: '한글 · ' + pages.length + '쪽',
             pages: pages, aspect: aspect, outline: outline, bookmarks: [],
-            date: today(), contact: {}, source: { kind: 'hwpx', name: file.name }
+            date: today(), contact: {}, source: { kind: 'hwpx', name: file.name },
+            aiText: view.getText ? view.getText().slice(0, 20000) : ''
           });
         } catch (err) {
           view.busy(false);
@@ -1356,7 +1358,14 @@
             title: baseName(file.name),
             subtitle: '파워포인트 · ' + pages.length + '장',
             pages: pages, aspect: aspect, outline: outline, bookmarks: [],
-            date: today(), contact: {}, source: { kind: 'pptx', name: file.name }
+            date: today(), contact: {}, source: { kind: 'pptx', name: file.name },
+            aiText: (function () {
+              try {
+                return st.slides.map(function (it) {
+                  return it.boxes.map(function (bb) { return bb.text; }).join('\n');
+                }).join('\n').slice(0, 20000);
+              } catch (e) { return ''; }
+            })()
           });
         } catch (err) {
           view.busy(false);

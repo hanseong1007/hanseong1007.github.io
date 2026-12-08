@@ -740,6 +740,17 @@
     v.hidden = false;
     unlockScroll();
     var menu = [];
+    if (book.aiText && window.AIDoc) {
+      menu.push({
+        em: '✨', label: 'AI로 요약 · 다듬기',
+        run: function () {
+          window.AIDoc.open({
+            title: book.title,
+            getText: function () { return book.aiText || ''; }
+          });
+        }
+      });
+    }
     if (!book.sample) {
       menu.push({ em: '⬇️', label: '단일 HTML 이북으로 저장', run: function () { exportHtml(book, false); } });
     }
@@ -1067,6 +1078,7 @@
         contact: meta.contact || {},
         date: meta.date || fmtDate(meta.created),
         notes: notes,
+        aiText: meta.aiText || '',
         startPage: meta.lastPage || 0
       });
     }).catch(function () {
@@ -1172,6 +1184,7 @@
       bookmarks: [],
       shelf: (state.shelves.indexOf(opts.shelf || book.shelf) >= 0 ? (opts.shelf || book.shelf) : defShelf),
       source: book.source || null,
+      aiText: book.aiText || '',
       lastPage: 0,
       notePages: 0
     };

@@ -137,7 +137,11 @@
       bookmarks: [],
       date: todayStr(),
       contact: {},
-      source: { kind: kind, name: file.name }
+      source: { kind: kind, name: file.name },
+      aiText: blocks.map(function (b) {
+        if (b.type === 'table') return (b.rows || []).map(function (r) { return r.join(' | '); }).join('\n');
+        return String(b.text == null ? '' : b.text);
+      }).join('\n').slice(0, 20000)
     };
   }
 
