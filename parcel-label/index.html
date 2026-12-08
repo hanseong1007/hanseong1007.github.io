@@ -1194,7 +1194,7 @@ function sheetLogin(id,pw){
     return j;
   });
 }
-function loadRows(tries){
+function loadRows(tries, ask){
   tries=tries||0;
   var cached=loadCache();
   if(cached.length){ S.rows=cached; S.src='cache'; applyFilter(); }
@@ -1202,9 +1202,10 @@ function loadRows(tries){
   setSync('시트에서 거래처 목록을 불러오는 중…');
   return ensureSheetToken(false).then(function(tok){
     if(!tok){
-      if(cached.length){ setSync('이 기기에 저장된 목록을 표시 중입니다 · 🔄 시트 새로고침을 누르면 시트에서 새로 받습니다','warn'); return; }
+      /* 사용자가 직접 새로고침을 눌렀거나(ask) 저장된 목록도 없으면 비밀번호를 한 번 받는다 */
+      if(cached.length && !ask){ setSync('이 기기에 저장된 목록을 표시 중입니다 · 🔄 시트 새로고침을 누르면 시트에서 새로 받습니다','warn'); return; }
       setSync('시트 로그인이 필요합니다 · 비밀번호를 한 번 넣어 연결해 주세요','warn');
-      return askSheetLogin().then(function(t2){ if(t2&&tries<1) return loadRows(tries+1); });
+      return askSheetLogin().then(function(t2){ if(t2&&tries<1) return loadRows(tries+1,false); });
     }
     return fetchAll(tok).then(function(rows){
       if(!rows.length){ setSync('시트에서 받은 자료가 없습니다','warn'); return; }
@@ -1550,7 +1551,7 @@ function wire(){
   $('#hd-add').onclick=function(){ openEditor(null); };
   $('#hd-refresh').onclick=function(){
     if(!S.user) return;
-    loadRows();          /* 저장된 토큰 → 없으면 포털 토큰으로 발급 → 그래도 안 되면 비밀번호 한 번 */
+    loadRows(0,true);    /* 저장된 토큰 → 없으면 포털 토큰으로 발급 → 그래도 안 되면 비밀번호 한 번 */
   };
   $('#hd-portal').onclick=function(){ location.href=portalHome(); };
   $('#hd-logout').onclick=function(){ if(confirm('로그아웃할까요?')) logout(); };
