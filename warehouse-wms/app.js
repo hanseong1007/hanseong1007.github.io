@@ -224,12 +224,15 @@
         var line = [];
         if (a.kind === 'exp') line.push('소비기한 지남');
         else if (a.kind === 'soon') line.push((st.minLeft == null ? '' : st.minLeft + '일 남음'));
-        else if (a.kind === 'zero') line.push('재고 0');
+        else if (a.kind === 'zero') line.push('재고 없음');
         else line.push('안전재고 ' + fmt(num(it.safety)) + ' 이하');
+        if (a.kind !== 'zero') line.push('재고 ' + fmt(st.qty) + (it.unit || '개'));
+        var bd = a.kind === 'exp' ? '<span class="badge red">만료</span>'
+          : (a.kind === 'soon' ? '<span class="badge warn">임박</span>'
+          : (a.kind === 'zero' ? '<span class="badge gray">재고0</span>' : '<span class="badge warn">부족</span>'));
         h += '<button class="pickrow" type="button" data-act="open-item" data-id="' + esc(it.id) + '">' +
           '<span class="tx"><b>' + esc(it.name) + (it.spec ? ' <span class="mini">' + esc(it.spec) + '</span>' : '') + '</b>' +
-          '<span>' + esc(line.join(' · ')) + ' · 재고 ' + fmt(st.qty) + (it.unit || '개') + '</span></span>' +
-          (a.kind === 'exp' ? '<span class="badge red">만료</span>' : (a.kind === 'soon' ? '<span class="badge warn">임박</span>' : '<span class="badge warn">부족</span>')) +
+          '<span>' + esc(line.join(' · ')) + '</span></span>' + bd +
           '</button>';
       });
     }
