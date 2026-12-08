@@ -215,6 +215,9 @@
         return (rows || []).sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
       });
   }
+  function getBook(id) {
+    return tx('books', 'readonly', function (s) { return s.get(id); });
+  }
   function getPages(id) {
     return tx('pages', 'readonly', function (s) { return s.get(id); })
       .then(function (row) { return row ? row.list : []; });
@@ -688,7 +691,9 @@
       menu: menu,
       onClose: closeViewer,
       onBookmark: function (marks) {
-        if (book.id) patchBook(book.id, { bookmarks: marks }).catch(function () {});
+        if (!book.id) return;
+        patchBook(book.id, { bookmarks: marks }).catch(function () {});
+        state.books.forEach(function (b) { if (b.id === book.id) b.bookmarks = marks; });
       }
     });
   }
@@ -847,6 +852,7 @@
     $('#lib-count').textContent = books.length ? books.length + '권' : '';
     if (!books.length) {
       lib.hidden = true;
+      lib.innerHTML = '';
       empty.hidden = false;
       return;
     }
@@ -874,10 +880,12 @@
   }
 
   function openSaved(id) {
-    var meta = state.books.filter(function (b) { return b.id === id; })[0];
-    if (!meta) return;
-    busy(true, '이북을 여는 중…', meta.title);
-    getPages(id).then(function (pages) {
+    var cached = state.books.filter(function (b) { return b.id === id; })[0];
+    if (!cached) return;
+    busy(true, '이북을 여는 중…', cached.title);
+    Promise.all([getBook(id), getPages(id)]).then(function (rows) {
+      var meta = rows[0] || cached;
+      var pages = rows[1];
       busy(false);
       openBook({
         id: meta.id,

@@ -410,7 +410,7 @@
       (opts.menu || []).forEach(function (m) { items.push(m); });
       items.push({
         em: 'ℹ️', label: '이북 정보',
-        run: function () { openDrawer('info'); }
+        run: function () { buildInfo(); openDrawer('info'); }
       });
       box.innerHTML = items.map(function (m, i) {
         return '<button class="fb-item" data-mi="' + i + '"><span class="em">' + m.em +
