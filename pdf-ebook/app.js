@@ -1543,7 +1543,10 @@
         var m = String(opt.mime || '');
         var ext = m.indexOf('pdf') >= 0 ? '.pdf' : m.indexOf('word') >= 0 ? '.docx' :
           m.indexOf('presentation') >= 0 ? '.pptx' : m.indexOf('spreadsheet') >= 0 ? '.xlsx' :
-          m.indexOf('epub') >= 0 ? '.epub' : m.indexOf('hwp') >= 0 ? '.hwpx' :
+          m.indexOf('epub') >= 0 ? '.epub' :
+          m.indexOf('hwp+zip') >= 0 ? '.hwpx' :            /* 한글 2014+ (hwpx) */
+          m.indexOf('hwp') >= 0 ? '.hwp' :                 /* 옛 한글 (HWP5) */
+          m.indexOf('markdown') >= 0 ? '.md' :
           /^image\//.test(m) ? '.' + m.split('/')[1] : '';
         name += ext;
       }
