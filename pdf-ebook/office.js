@@ -288,7 +288,9 @@
     if (file.size > 60 * 1024 * 1024) {
       return Promise.reject(new Error('파일이 너무 큽니다(' + Math.round(file.size / 1048576) + 'MB). 60MB 이하 문서를 열어 주세요.'));
     }
-    return global.JSZip.loadAsync(buf).then(function (zip) {
+    return global.JSZip.loadAsync(buf).catch(function () {
+      throw new Error('워드 파일을 열지 못했습니다. 파일이 깨졌거나 .docx 형식이 아닐 수 있어요. (워드에서 다시 저장해 보세요)');
+    }).then(function (zip) {
       var f = zip.file('word/document.xml');
       if (!f) throw new Error('워드 본문(word/document.xml)을 찾지 못했습니다. .docx 파일인지 확인해 주세요.');
       return f.async('string').then(function (xml) {
@@ -744,7 +746,9 @@
     var U = ui();
     if (!global.JSZip) return Promise.reject(new Error('전자책을 읽는 부품(JSZip)을 불러오지 못했습니다. 새로고침해 주세요.'));
     if (file.size > 80 * 1024 * 1024) return Promise.reject(new Error('전자책이 너무 큽니다(' + Math.round(file.size / 1048576) + 'MB). 80MB 이하 파일을 열어 주세요.'));
-    return global.JSZip.loadAsync(buf).then(function (zip) {
+    return global.JSZip.loadAsync(buf).catch(function () {
+      throw new Error('전자책(EPUB) 파일을 열지 못했습니다. 파일이 깨졌거나 EPUB 형식이 아닐 수 있어요.');
+    }).then(function (zip) {
       var cont = zip.file('META-INF/container.xml');
       var opfPathP = cont ? cont.async('string').then(function (x) {
         var d = new DOMParser().parseFromString(x, 'application/xml');

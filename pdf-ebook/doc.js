@@ -684,7 +684,9 @@
   }
 
   function openHwpx(file, buf) {
-    return global.JSZip.loadAsync(buf).then(function (zip) {
+    return global.JSZip.loadAsync(buf).catch(function () {
+      throw new Error('한글 파일을 열지 못했습니다. 파일이 깨졌거나 .hwpx 형식이 아닐 수 있어요. (한글에서 다시 저장해 보세요)');
+    }).then(function (zip) {
       var names = Object.keys(zip.files).filter(function (f) {
         return /^Contents\/section\d+\.xml$/i.test(f);
       }).sort();
@@ -1004,7 +1006,9 @@
   }
 
   function openPptx(file, buf) {
-    return global.JSZip.loadAsync(buf).then(function (zip) {
+    return global.JSZip.loadAsync(buf).catch(function () {
+      throw new Error('파워포인트 파일을 열지 못했습니다. 파일이 깨졌거나 .pptx 형식이 아닐 수 있어요.');
+    }).then(function (zip) {
       return Promise.all([
         zip.file('ppt/presentation.xml').async('string'),
         zip.file('ppt/_rels/presentation.xml.rels').async('string').catch(function () { return ''; })
@@ -1389,6 +1393,7 @@
       return Promise.reject(new Error('엑셀·한글(hwpx·hwp)·워드(docx)·파워포인트(pptx)·마크다운(md)·전자책(epub) 파일만 열 수 있습니다'));
     }
     if (!global.JSZip) return Promise.reject(new Error('문서를 읽는 부품(JSZip)을 불러오지 못했습니다. 새로고침해 주세요.'));
+    if (!file.size) return Promise.reject(new Error('파일이 비어 있습니다(0바이트). 다른 파일을 골라 주세요.'));
     if (kind === 'xlsx' && !global.XLSX) return Promise.reject(new Error('엑셀을 읽는 부품(SheetJS)을 불러오지 못했습니다. 새로고침해 주세요.'));
 
     if (file.size > 60 * 1024 * 1024) {
