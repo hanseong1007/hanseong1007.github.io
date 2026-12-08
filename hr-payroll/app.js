@@ -108,6 +108,8 @@
   var payMonth = '', taxMonth = '';
   var editId = null, attCell = null, psEmpId = '', psMonth = '', certKind = 'work', certEmpId = '';
   var payPicked = {};   /* 급여 탭에서 이미지로 저장할 직원 (empId → 1) */
+  var sendEmpId = '', sendMonth = '';        /* 발송 화면에서 지금 다루는 직원·귀속월 */
+  var sendQueue = [], sendQueueAt = 0;       /* 미발송부터 차례로 보내기 순서 */
   var printCleanup = null;
 
   /* ══════════ 작은 도구 ══════════ */
@@ -255,6 +257,10 @@
     $$('#tabs button[data-tab="tax"]').forEach(function (b) { b.hidden = ro; });
     if (ro && tab === 'tax') setTab('hr');
     var box = $('#ps-adj-box'); if (box) box.hidden = ro;
+    /* 발송은 관리자·본부장·대표만 — 일반 직원에게는 발송 버튼을 아예 보이지 않는다 (2026-12-08) */
+    ['#ps-send', '#btn-pay-send', '#pay-sendbar'].forEach(function (s) {
+      var b = $(s); if (b) b.hidden = ro;
+    });
     /* 조회 전용에서는 안내 버튼이 혼자 남아 줄을 다 채우지 않게 */
     var lh = $('#btn-leave-help'); if (lh) lh.style.flex = ro ? '0 0 auto' : '';
     var pn = $('#pay-note');
@@ -571,9 +577,14 @@
   }
   function afterReady() {
     /* 이 기기에서 처음 열 때 — 기본 설정을 먼저 만들면 시트의 회사정보·요율·AI 키를 덮어쓴다.
-       그래서 시트 자료를 먼저 받아 온 뒤 화면을 그린다. (2026-12-08) */
+       그래서 시트 자료를 먼저 받아 온 뒤 화면을 그린다. (2026-12-08)
+       다만 이 기기에만 있고 아직 시트로 올라가지 않은 기록이 있으면 그것부터 살린 뒤 합친다.
+       (1.5초 저장 대기 중에 새로고침해도 방금 한 일이 사라지지 않게 — 2026-12-08 발송 기록) */
     if (store && store.ready() && !store.doc) {
-      store.pull(true).then(bootScreen, bootScreen);
+      store.loadLocal().then(function (local) {
+        if (local) store.doc = local;
+        return store.pull(true);
+      }).then(bootScreen, bootScreen);
       return;
     }
     bootScreen();
@@ -814,17 +825,20 @@
     viewEmps().forEach(function (e) { if (e.status !== '퇴직') alive[e.id] = 1; });
     Object.keys(payPicked).forEach(function (id) { if (!alive[id]) delete payPicked[id]; });
 
+    var canSend = canViewAllHr();   /* 발송 열·버튼은 관리자·본부장·대표만 */
     var head = '<thead><tr><th class="chk"><input type="checkbox" class="pay-all" aria-label="전체 선택"></th><th>성명</th><th>근무</th><th>기본급</th><th>자가운전</th><th>식대</th><th>연장</th><th>야간</th><th>휴일</th><th>상여</th>' +
-      '<th>지급계</th><th>4대보험</th><th>소득세</th><th>주민세</th><th>공제계</th><th>실수령</th></tr></thead>';
+      '<th>지급계</th><th>4대보험</th><th>소득세</th><th>주민세</th><th>공제계</th><th>실수령</th>' +
+      (canSend ? '<th class="send">발송</th>' : '') + '</tr></thead>';
     var body = '', cards = '', sum = { gross: 0, ded: 0, net: 0, base: 0, car: 0, meal: 0, ot: 0, ins: 0, tax: 0 };
     list.forEach(function (e) {
       var c = calcPay(e, ym);
+      var sr = canSend ? sendRec(e.id, ym) : null;
       sum.gross += c.gross; sum.ded += c.ded; sum.net += c.net;
       sum.base += amtOf(c, 'P001'); sum.car += amtOf(c, 'P010'); sum.meal += amtOf(c, 'P002'); sum.ot += amtOf(c, 'P003');
       sum.ins += insuranceTotal(c); sum.tax += amtOf(c, 'D005') + amtOf(c, 'D006');
       body += '<tr data-pay="' + esc(e.id) + '">' +
         '<td class="chk"><input type="checkbox" class="pay-pick" data-pay="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' 선택"></td>' +
-        '<td class="nm">' + esc(e.name) + '<span class="sub2">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></td>' +
+        '<td class="nm">' + esc(e.name) + (sr ? '<span class="sbadge">발송</span>' : '') + '<span class="sub2">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></td>' +
         '<td>' + c.agg.workDays + '일</td>' +
         '<td>' + won(amtOf(c, 'P001')) + '</td>' +
         '<td>' + won(amtOf(c, 'P010')) + '</td>' +
@@ -838,22 +852,24 @@
         '<td>' + won(amtOf(c, 'D005')) + '</td>' +
         '<td>' + won(amtOf(c, 'D006')) + '</td>' +
         '<td>' + won(c.ded) + '</td>' +
-        '<td class="net">' + won(c.net) + '</td></tr>';
+        '<td class="net">' + won(c.net) + '</td>' +
+        (canSend ? '<td class="send"><button class="btn sm ' + (sr ? 'gray' : 'soft') + '" type="button" data-send="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' 명세서 발송">' + (sr ? '다시' : '보내기') + '</button></td>' : '') + '</tr>';
       cards += '<div class="item pay-card" data-pay="' + esc(e.id) + '">' +
         '<div class="tx"><div class="hd"><input type="checkbox" class="pay-pick" data-pay="' + esc(e.id) + '" aria-label="' + esc(e.name) + ' 선택">' +
-        '<b>' + esc(e.name) + '</b>' +
+        '<b>' + esc(e.name) + '</b>' + (sr ? '<span class="sbadge">발송</span>' : '') +
         '<span class="badge gray">' + c.agg.workDays + '일 근무</span><span class="sp"></span>' +
         '<span class="mini">' + esc(e.dept || '') + ' ' + esc(e.rank || '') + '</span></div>' +
         '<div class="paynums">' +
         '<div><i>지급계</i><b>' + won(c.gross) + '</b></div>' +
         '<div><i>공제계</i><b>' + won(c.ded) + '</b></div>' +
         '<div class="net"><i>실수령</i><b>' + won(c.net) + '</b></div>' +
-        '</div></div></div>';
+        '</div>' + (canSend ? '<div class="sendfoot"><button class="btn soft sm" type="button" data-send="' + esc(e.id) + '">💬 명세서 발송' + (sr ? ' (재발송)' : '') + '</button></div>' : '') +
+        '</div></div>';
     });
-    if (!list.length) body = '<tr><td colspan="16" style="padding:24px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
+    if (!list.length) body = '<tr><td colspan="' + (canSend ? 17 : 16) + '" style="padding:24px;color:var(--muted)">직원을 먼저 등록해 주세요.</td></tr>';
     else body += '<tr class="total"><td class="chk"></td><td>합계</td><td></td><td>' + won(sum.base) + '</td><td>' + won(sum.car) + '</td><td>' + won(sum.meal) + '</td><td>' + won(sum.ot) +
       '</td><td></td><td></td><td></td><td>' + won(sum.gross) + '</td><td>' + won(sum.ins) + '</td><td>' + won(sum.tax) +
-      '</td><td></td><td>' + won(sum.ded) + '</td><td class="net">' + won(sum.net) + '</td></tr>';
+      '</td><td></td><td>' + won(sum.ded) + '</td><td class="net">' + won(sum.net) + '</td>' + (canSend ? '<td class="send"></td>' : '') + '</tr>';
     $('#pay-table').innerHTML = head + '<tbody>' + body + '</tbody>';
     $('#pay-cards').innerHTML = cards || '<div class="empty">직원을 먼저 등록해 주세요.</div>';
     $('#pay-total').innerHTML = '<div class="dl"><dt>인원</dt><dd><b>' + list.length + '명</b></dd>' +
@@ -866,6 +882,7 @@
     }
     paintPayImgNote();
     paintPick();
+    paintSendBar();
   }
 
   /* ══════════ 급여명세서 이미지(PNG) 일괄 저장 ══════════
@@ -1042,6 +1059,254 @@
     }).catch(fail);
   }
 
+  /* ══════════ 급여명세서 발송 (카톡·복사·메일) ══════════
+     관리자·본부장·대표만 쓴다. 명세서 PNG 를 만들어
+       · 휴대폰·앱 : Web Share 로 카톡에 이미지+문구 함께 보내기
+       · PC       : PNG 를 클립보드에 넣어 카톡 대화창에 Ctrl+V
+       · 메일     : 직원 이메일로 mailto 창을 열고 PNG 를 함께 저장(첨부용)
+     보낸 기록(일시·방법)은 이 달·직원별로 한 건씩 두고 구글 시트에 함께 동기화한다. */
+  var SEND_METHOD = { kakao: '카톡 공유', clip: '이미지 복사', png: '이미지 저장', mail: '메일', manual: '직접 발송' };
+
+  function stampNow() {
+    var d = new Date();
+    return today() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  /* 이 달·직원의 발송 기록 — 한 건만 유지한다 */
+  function sendRec(empId, ym) {
+    return all().filter(function (i) { return i && i.kind === 'snd' && i.empId === empId && i.month === ym; })[0] || null;
+  }
+  function sendableEmps() {
+    return viewEmps().filter(function (e) { return e.status !== '퇴직'; });
+  }
+  function markSent(empId, ym, method) {
+    var old = sendRec(empId, ym);
+    var data = {
+      kind: 'snd', id: old ? old.id : ('snd-' + empId + '-' + ym),
+      empId: empId, month: ym, at: stampNow(),
+      method: method || 'manual', by: (me && (me.name || me.userId)) || ''
+    };
+    store.put(data);
+    setTimeout(afterSendChange, 60);
+    return data;
+  }
+  function clearSent(empId, ym) {
+    var old = sendRec(empId, ym);
+    if (!old) return;
+    store.remove(old.id);
+    setTimeout(afterSendChange, 60);
+  }
+  function afterSendChange() {
+    renderPay();
+    if ($('#modal-sendbox') && !$('#modal-sendbox').hidden) renderSendBox();
+    paintSendOneStatus();
+  }
+
+  /* 보낼 문구 — 실수령액 포함 / 간단 인사 */
+  function sendTextOf(e, ym, withAmount) {
+    var c = calcPay(e, ym), co = setting.company || {}, adj = adjOf(e.id, ym) || {};
+    var brand = String(co.name || '(주)경덕농수산');
+    var body = (withAmount === false)
+      ? fmtMonth(ym) + ' 급여명세서 보내 드립니다. 확인 부탁드립니다.'
+      : fmtMonth(ym) + ' 급여명세서 보내 드립니다.\n· 지급일: ' + fmtDate(payDateOf(ym, adj)) + '\n· 실수령액: ' + won(c.net) + '원';
+    return '[' + brand + '] ' + fmtMonth(ym) + ' 급여명세서\n' +
+      e.name + ' 님, 안녕하세요.\n' + body +
+      '\n\n궁금한 점은 회사로 연락 주세요. 감사합니다.\n※ 본인에게만 보내는 개인 급여 자료입니다.';
+  }
+  function mailtoOf(e, ym, txt) {
+    var co = setting.company || {};
+    var subject = '[' + String(co.name || '(주)경덕농수산') + '] ' + fmtMonth(ym) + ' 급여명세서 (' + e.name + ')';
+    return 'mailto:' + encodeURIComponent(String(e.email || '').trim()) +
+      '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(String(txt || ''));
+  }
+  function soMsg(t, isErr) {
+    var el = $('#so-msg'); if (!el) return;
+    el.textContent = t || '';
+    el.className = 'note msg' + (isErr ? ' err' : '');
+  }
+  function copyPlain(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(txt).then(function () { toast('문구를 복사했습니다'); return true; },
+        function () { fallbackCopy(txt); return false; });
+    }
+    fallbackCopy(txt); return Promise.resolve(false);
+  }
+  /* 명세서 PNG — 내려받기·공유에 쓸 Blob 과 File 을 함께 만든다 */
+  function slipBlobFile(e, ym) {
+    return renderSlipPng(e, ym).then(function (blob) {
+      var file = null;
+      try { file = new File([blob], pngNameOf(e, ym), { type: 'image/png' }); } catch (err) { file = null; }
+      return { blob: blob, file: file };
+    });
+  }
+
+  /* ── 발송 도우미(여러 직원) ── */
+  function openSendBox() {
+    if (isReadOnlyHr()) { toast('발송은 관리자·본부장·대표만 할 수 있습니다', true); return; }
+    if (!setting) return;
+    $('#sb-title').textContent = '💬 급여명세서 발송 · ' + fmtMonth(payMonth);
+    if ($('#sb-only-unsent')) $('#sb-only-unsent').checked = false;
+    renderSendBox();
+    $('#modal-sendbox').hidden = false;
+  }
+  function renderSendBox() {
+    var ym = payMonth;
+    var list = sendableEmps();
+    var sent = list.filter(function (e) { return !!sendRec(e.id, ym); });
+    $('#sb-cnt').textContent = '발송 ' + sent.length + ' / ' + list.length + '명';
+    $('#sb-month-note').innerHTML = fmtMonth(ym) + ' 명세서를 ' + (sent.length === list.length && list.length ? '<b>모두 보냈습니다</b>' : '보낼 수 있습니다') +
+      ' · 보낸 기록은 이 달·직원별로 저장됩니다.';
+    var onlyUnsent = !!($('#sb-only-unsent') || {}).checked;
+    var rows = onlyUnsent ? list.filter(function (e) { return !sendRec(e.id, ym); }) : list;
+    $('#sb-list').innerHTML = rows.map(function (e) {
+      var r = sendRec(e.id, ym);
+      var sub = r ? (esc(r.at) + ' · ' + esc(SEND_METHOD[r.method] || r.method) + (r.by ? ' · ' + esc(r.by) : ''))
+        : (e.email ? esc(e.email) : '이메일 없음 · 카톡·이미지로 보내세요');
+      return '<div class="send-row" data-sbrow="' + esc(e.id) + '">' +
+        '<div class="tx"><div class="nmline"><b>' + esc(e.name) + '</b>' +
+        (r ? '<span class="badge">발송완료</span>' : '<span class="badge gray">미발송</span>') +
+        '<span class="mini" style="margin:0">' + esc((e.dept || '') + ' ' + (e.rank || '')) + '</span></div>' +
+        '<span class="mini">' + sub + '</span></div>' +
+        '<button class="btn sm ' + (r ? 'gray' : 'soft') + '" type="button" data-sbgo="' + esc(e.id) + '">' + (r ? '다시 보내기' : '보내기') + '</button>' +
+        '</div>';
+    }).join('') || '<div class="empty">' + (onlyUnsent ? '모두 보냈습니다. 🎉' : '보낼 직원이 없습니다.') + '</div>';
+    var seq = $('#sb-seq');
+    if (seq) seq.disabled = sent.length === list.length;
+  }
+
+  /* ── 한 사람 발송 ── */
+  function openSendOne(empId, ym, queue, at) {
+    if (isReadOnlyHr()) { toast('발송은 관리자·본부장·대표만 할 수 있습니다', true); return; }
+    var e = empById(empId);
+    if (!e) return;
+    sendEmpId = empId; sendMonth = ym || payMonth;
+    sendQueue = queue || []; sendQueueAt = at || 0;
+    var c = calcPay(e, sendMonth);
+    $('#so-title').textContent = '💬 ' + e.name + ' · ' + fmtMonth(sendMonth) + ' 명세서';
+    $('#so-who').innerHTML = '<div class="dl">' +
+      '<dt>성명</dt><dd><b>' + esc(e.name) + '</b> <span class="mini">' + esc((e.dept || '') + ' ' + (e.rank || '')) + '</span></dd>' +
+      '<dt>귀속월</dt><dd>' + esc(fmtMonth(sendMonth)) + ' · 실수령 <b>' + won(c.net) + '원</b></dd>' +
+      '<dt>연락처</dt><dd>' + esc(e.phone || '없음') + '</dd>' +
+      '<dt>이메일</dt><dd>' + (e.email ? esc(e.email) : '<span class="mini">없음 · 메일로 보내려면 직원 정보에 넣어 주세요</span>') + '</dd></div>';
+    $('#so-text').value = sendTextOf(e, sendMonth, true);
+    soMsg('');
+    $('#so-hint').innerHTML = '💬 카톡으로 바로 보내기 = 명세서 <b>이미지+문구</b>를 폰에서 카톡으로 공유합니다. PC 에서는 <b>📋 이미지 복사</b> 후 카톡 대화창에 Ctrl+V 하세요.';
+    paintSendOneStatus();
+    paintSendQueue();
+    $('#modal-sendone').hidden = false;
+  }
+  function paintSendQueue() {
+    var b = $('#so-next'); if (!b) return;
+    var more = sendQueue.length > sendQueueAt + 1;
+    b.hidden = !more;
+    if (more) b.textContent = '다음 직원 (' + (sendQueueAt + 2) + '/' + sendQueue.length + ')';
+  }
+  function paintSendOneStatus() {
+    var box = $('#so-status'); if (!box) return;
+    if (!sendEmpId) { box.innerHTML = ''; return; }
+    var r = sendRec(sendEmpId, sendMonth);
+    if (!r) { box.innerHTML = '<p class="mini" style="margin:8px 0 0">아직 발송 기록이 없습니다.</p>'; return; }
+    box.innerHTML = '<div class="sentbox">✅ <b>발송완료</b> ' + esc(r.at) + ' · ' + esc(SEND_METHOD[r.method] || r.method) +
+      (r.by ? ' · ' + esc(r.by) : '') +
+      '<button class="btn sm gray" type="button" id="so-clear">기록 지우기</button></div>';
+    var b = $('#so-clear');
+    if (b) b.onclick = function () { clearSent(sendEmpId, sendMonth); soMsg('발송 기록을 지웠습니다'); };
+  }
+
+  /* ① 휴대폰·앱 — 카톡으로 바로(Web Share, 이미지+문구) */
+  function sendShare() {
+    var e = empById(sendEmpId); if (!e) return;
+    var txt = ($('#so-text').value || '').trim();
+    if (!window.KDWPDF || !window.KDWPDF.render) { soMsg('그림 도구를 불러오지 못했습니다', true); return; }
+    soMsg('명세서 이미지를 만드는 중…');
+    slipBlobFile(e, sendMonth).then(function (f) {
+      var data = { title: String((setting.company || {}).name || '경덕농수산') + ' ' + fmtMonth(sendMonth) + ' 급여명세서', text: txt };
+      if (f.file) data.files = [f.file];
+      if (data.files && navigator.share && navigator.canShare && navigator.canShare(data)) {
+        return navigator.share(data).then(function () {
+          markSent(sendEmpId, sendMonth, 'kakao');
+          soMsg('✅ 공유했습니다 · 보낸 기록을 남겼습니다');
+        });
+      }
+      /* 파일 공유가 막힌 브라우저·앱: PNG 저장 + 문구 공유/복사 */
+      downloadBlob(f.blob, pngNameOf(e, sendMonth));
+      var p = Promise.resolve(null);
+      if (navigator.share) p = navigator.share({ text: txt }).catch(function () { return null; });
+      else p = copyPlain(txt);
+      return p.then(function () {
+        soMsg('명세서 PNG를 저장했고 문구도 준비했습니다 · 카톡에서 사진을 골라 보낸 뒤 [✅ 발송완료 표시]를 눌러 주세요');
+      });
+    }).catch(function (err) {
+      var s = String((err && err.name) || err || '');
+      if (/Abort/i.test(s)) { soMsg('공유를 취소했습니다 · 보낸 기록은 남기지 않았습니다'); return; }
+      soMsg('공유하지 못했습니다 · ' + K.errText(err), true);
+    });
+  }
+
+  /* ② PC — PNG 클립보드 복사(카톡 Ctrl+V) + PNG 파일도 저장 */
+  function sendClip() {
+    var e = empById(sendEmpId); if (!e) return;
+    if (!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) {
+      soMsg('이 브라우저는 이미지 복사를 지원하지 않습니다 · [🖼️ 이미지 저장]으로 저장해 카톡에 올려 주세요', true);
+      return;
+    }
+    soMsg('명세서 이미지를 만드는 중…');
+    slipBlobFile(e, sendMonth).then(function (f) {
+      return navigator.clipboard.write([new ClipboardItem({ 'image/png': f.blob })]).then(function () {
+        markSent(sendEmpId, sendMonth, 'clip');
+        downloadBlob(f.blob, pngNameOf(e, sendMonth));
+        soMsg('✅ 이미지를 복사했습니다 · 카톡 대화창에서 Ctrl+V 로 붙여넣으세요 (PNG 파일도 저장했습니다)');
+      });
+    }).catch(function (err) {
+      soMsg('이미지를 복사하지 못했습니다 · [🖼️ 이미지 저장]으로 저장해 카톡에 올려 주세요 (' + K.errText(err) + ')', true);
+    });
+  }
+
+  /* ③ PNG 파일로 저장 */
+  function sendPng() {
+    var e = empById(sendEmpId); if (!e) return;
+    soMsg('명세서 이미지를 만드는 중…');
+    renderSlipPng(e, sendMonth).then(function (blob) {
+      downloadBlob(blob, pngNameOf(e, sendMonth));
+      soMsg('🖼️ ' + pngNameOf(e, sendMonth) + ' 를 저장했습니다 · 카톡에 올려 보낸 뒤 [✅ 발송완료 표시]를 눌러 주세요');
+    }).catch(function (err) { soMsg('이미지를 저장하지 못했습니다 · ' + K.errText(err), true); });
+  }
+
+  /* ④ 이메일 — mailto 로 열고 PNG 를 함께 저장(첨부용) */
+  function sendMail() {
+    var e = empById(sendEmpId); if (!e) return;
+    if (!String(e.email || '').trim()) {
+      soMsg('직원 정보에 이메일이 없습니다 · 인사 탭에서 이 직원의 [이메일]을 넣어 주세요', true);
+      return;
+    }
+    var txt = ($('#so-text').value || '').trim();
+    soMsg('메일 창을 여는 중…');
+    renderSlipPng(e, sendMonth).then(function (blob) { downloadBlob(blob, pngNameOf(e, sendMonth)); }).catch(function () {});
+    var a = document.createElement('a');
+    a.href = mailtoOf(e, sendMonth, txt); a.rel = 'noopener';
+    document.body.appendChild(a);
+    try { a.click(); } catch (err) { /* 메일 앱이 없으면 조용히 */ }
+    setTimeout(function () { a.remove(); }, 800);
+    markSent(sendEmpId, sendMonth, 'mail');
+    soMsg('✅ 메일 창을 열었고 명세서 PNG를 저장했습니다 · 메일 창에서 📎로 PNG를 첨부해 보내 주세요');
+  }
+
+  /* ── 급여 탭 안내 줄 ── */
+  function paintSendBar() {
+    var box = $('#pay-sendbar'); if (!box) return;
+    if (isReadOnlyHr() || !setting) { box.hidden = true; return; }
+    box.hidden = false;
+    var list = sendableEmps();
+    var sent = list.filter(function (e) { return !!sendRec(e.id, payMonth); });
+    var cnt = $('#pay-send-cnt');
+    if (cnt) cnt.textContent = '발송 ' + sent.length + ' / ' + list.length + '명';
+    var note = $('#pay-send-note');
+    if (!note) return;
+    if (!list.length) note.innerHTML = '직원을 먼저 등록해 주세요.';
+    else if (sent.length === list.length) note.innerHTML = '✅ 이 달 명세서를 <b>모두 보냈습니다</b>. 다시 보내려면 <b>💬 명세서 발송</b>을 누르세요.';
+    else note.innerHTML = '카톡·이미지 복사·메일로 보낼 수 있습니다. 보낸 기록은 시트에 함께 저장됩니다.' +
+      (sent.length ? ' 아직 <b>' + (list.length - sent.length) + '명</b>이 남았습니다.' : '');
+  }
+
   /* ── 세금 ── */
   function taxSummary(ym) {
     var list = viewEmps().filter(function (e) { return e.status !== '퇴직'; });
@@ -1181,6 +1446,7 @@
     $('#e-status-f').value = e ? e.status || '재직' : '재직';
     $('#e-emptype').value = e ? e.empType || '정규' : '정규';
     $('#e-phone').value = e ? e.phone || '' : '';
+    $('#e-email').value = e ? e.email || '' : '';
     $('#e-birth').value = e ? e.birth || '' : '';
     $('#e-base').value = e ? won(e.basePay || 0) : '';
     $('#e-car').value = e && e.carPay ? won(e.carPay) : '';
@@ -1247,6 +1513,7 @@
       empType: $('#e-emptype').value,
       workType: $('#e-worktype').value,
       phone: $('#e-phone').value.trim(),
+      email: $('#e-email').value.trim(),
       birth: $('#e-birth').value,
       rrn: $('#e-rrn').value.trim(),
       basePay: num($('#e-base').value),
@@ -2400,7 +2667,14 @@
   });
 
   /* 급여 */
-  $('#pay-month').addEventListener('change', function () { payMonth = this.value || thisMonth(); renderPay(); });
+  $('#pay-month').addEventListener('change', function () {
+    payMonth = this.value || thisMonth();
+    renderPay();
+    if ($('#modal-sendbox') && !$('#modal-sendbox').hidden) {
+      $('#sb-title').textContent = '💬 급여명세서 발송 · ' + fmtMonth(payMonth);
+      renderSendBox();
+    }
+  });
   $('#pay-q').addEventListener('input', renderPay);
   attachEmpPicker($('#pay-q'));
   $('#btn-pay-calc').onclick = function () { renderPay(); toast('다시 계산했습니다'); };
@@ -2409,11 +2683,15 @@
   $('#btn-pay-pdf').onclick = function () { savePdf(ledgerHtml(payMonth), fileName('급여대장', payMonth), true); };
   $('#pay-table').addEventListener('click', function (e) {
     if (e.target.closest('input')) return;
+    var sb = e.target.closest('[data-send]');
+    if (sb) { e.stopPropagation(); openSendOne(sb.getAttribute('data-send'), payMonth); return; }
     var tr = e.target.closest('[data-pay]'); if (!tr) return;
     openPayslip(tr.getAttribute('data-pay'), payMonth);
   });
   $('#pay-cards').addEventListener('click', function (e) {
     if (e.target.closest('input')) return;
+    var sb = e.target.closest('[data-send]');
+    if (sb) { e.stopPropagation(); openSendOne(sb.getAttribute('data-send'), payMonth); return; }
     var tr = e.target.closest('[data-pay]'); if (!tr) return;
     openPayslip(tr.getAttribute('data-pay'), payMonth);
   });
@@ -2449,6 +2727,55 @@
       fileName('급여명세서', e ? e.name : '', psMonth), false);
   };
   $('#ps-copy').onclick = psCopyText;
+  $('#ps-send').onclick = function () {
+    if (!psEmpId) return;
+    openSendOne(psEmpId, psMonth);
+  };
+
+  /* 급여명세서 발송 */
+  $('#btn-pay-send').onclick = openSendBox;
+  $('#sb-close').onclick = function () { $('#modal-sendbox').hidden = true; };
+  $('#sb-close2').onclick = function () { $('#modal-sendbox').hidden = true; };
+  $('#sb-only-unsent').addEventListener('change', renderSendBox);
+  $('#sb-list').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sbgo]'); if (!b) return;
+    openSendOne(b.getAttribute('data-sbgo'), payMonth);
+  });
+  $('#sb-seq').onclick = function () {
+    var q = sendableEmps().filter(function (e) { return !sendRec(e.id, payMonth); }).map(function (e) { return e.id; });
+    if (!q.length) { toast('이 달은 모두 보냈습니다'); return; }
+    openSendOne(q[0], payMonth, q, 0);
+  };
+  $('#so-close').onclick = function () { $('#modal-sendone').hidden = true; };
+  $('#so-close2').onclick = function () { $('#modal-sendone').hidden = true; };
+  $('#so-share').onclick = sendShare;
+  $('#so-clip').onclick = sendClip;
+  $('#so-png').onclick = sendPng;
+  $('#so-mail').onclick = sendMail;
+  $('#so-done').onclick = function () {
+    if (!sendEmpId) return;
+    markSent(sendEmpId, sendMonth, 'manual');
+    soMsg('✅ 발송완료로 표시했습니다');
+  };
+  $('#so-copy-text').onclick = function () {
+    copyPlain(($('#so-text').value || '').trim());
+  };
+  $('#so-preset-amount').onclick = function () {
+    var e = empById(sendEmpId); if (!e) return;
+    $('#so-text').value = sendTextOf(e, sendMonth, true);
+  };
+  $('#so-preset-simple').onclick = function () {
+    var e = empById(sendEmpId); if (!e) return;
+    $('#so-text').value = sendTextOf(e, sendMonth, false);
+  };
+  $('#so-next').onclick = function () {
+    if (sendQueue.length > sendQueueAt + 1) {
+      openSendOne(sendQueue[sendQueueAt + 1], sendMonth, sendQueue, sendQueueAt + 1);
+    } else {
+      $('#modal-sendone').hidden = true;
+      toast('이 달 명세서를 모두 처리했습니다');
+    }
+  };
 
   /* 세금 */
   $('#tax-month').addEventListener('change', function () { taxMonth = this.value || thisMonth(); renderTax(); });
@@ -2657,6 +2984,20 @@
       };
     },
     savePayImages: savePayImages, pngName: pngNameOf, zipStore: zipStore,
+    sendRec: sendRec, markSent: markSent, clearSent: clearSent, sendTextOf: sendTextOf, mailtoOf: mailtoOf,
+    openSendOne: openSendOne, openSendBox: openSendBox,
+    sendBox: function () {
+      return { open: !$('#modal-sendbox').hidden, cnt: ($('#sb-cnt') || {}).textContent || '',
+        rows: $$('#sb-list [data-sbrow]').length, seqDisabled: !!($('#sb-seq') || {}).disabled };
+    },
+    sendOne: function () {
+      return { open: !$('#modal-sendone').hidden, empId: sendEmpId, month: sendMonth,
+        title: ($('#so-title') || {}).textContent || '', text: ($('#so-text') || {}).value || '',
+        msg: ($('#so-msg') || {}).textContent || '', next: !!($('#so-next') && !$('#so-next').hidden),
+        nextLabel: ($('#so-next') || {}).textContent || '', status: ($('#so-status') || {}).textContent || '',
+        email: sendEmpId && empById(sendEmpId) ? (empById(sendEmpId).email || '') : '' };
+    },
+    sendable: function () { return sendableEmps().map(function (e) { return e.name; }); },
     ct: function () { return window.HRC ? window.HRC.debug() : null; },
     ctNew: function (t, e) { return window.HRC ? window.HRC.newContract(t, e) : null; },
     ctOpen: function (id) { if (window.HRC) window.HRC.openC(id); },

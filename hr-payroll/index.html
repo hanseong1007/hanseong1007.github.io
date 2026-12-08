@@ -196,6 +196,17 @@
         <p class="note" id="pay-img-note"></p>
         <p class="note msg" id="pay-img-msg" style="min-height:16px"></p>
       </div>
+
+      <div class="imgbar sendbar" id="pay-sendbar">
+        <div class="imgbar-hd">
+          <b style="font-size:13px">💬 명세서 발송</b>
+          <span class="pickcnt" id="pay-send-cnt">발송 0 / 0명</span>
+        </div>
+        <p class="note" id="pay-send-note"></p>
+        <div class="row" style="margin-top:9px">
+          <button class="btn" id="btn-pay-send" type="button">💬 명세서 발송</button>
+        </div>
+      </div>
     </div>
 
     <div class="tblwrap" id="pay-table-wrap">
@@ -372,6 +383,8 @@
           <select class="inp" id="e-worktype"></select></div>
         <div class="field"><label class="lbl" for="e-phone">연락처</label>
           <input class="inp" id="e-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="010-0000-0000"></div>
+        <div class="field"><label class="lbl" for="e-email">이메일 (명세서 메일 발송)</label>
+          <input class="inp" id="e-email" type="email" inputmode="email" autocomplete="off" placeholder="예: name@example.com"></div>
         <div class="field"><label class="lbl" for="e-birth">생년월일 (증명서용)</label>
           <input class="inp" id="e-birth" type="date"></div>
       </div>
@@ -605,9 +618,77 @@
       </div>
     </div>
     <div class="sheet-foot">
-      <button class="btn gray" id="ps-copy" type="button">카톡용 글 복사</button>
-      <button class="btn gray" id="ps-pdf" type="button">📥 PDF 저장</button>
-      <button class="btn" id="ps-print" type="button">🖨 A4 인쇄</button>
+      <button class="btn" id="ps-send" type="button">💬 발송</button>
+      <button class="btn gray" id="ps-copy" type="button">글 복사</button>
+      <button class="btn gray" id="ps-pdf" type="button">📥 PDF</button>
+      <button class="btn gray" id="ps-print" type="button">🖨 인쇄</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 급여명세서 발송 도우미 ══════════ -->
+<div class="mask" id="modal-sendbox" hidden>
+  <div class="sheet" style="max-width:720px">
+    <div class="sheet-head"><b id="sb-title">💬 급여명세서 발송</b><span class="sp"></span>
+      <button class="btn sm gray" id="sb-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+      <div class="imgbar-hd">
+        <label class="chk"><input type="checkbox" id="sb-only-unsent"> 미발송만 보기</label>
+        <span class="pickcnt" id="sb-cnt">발송 0 / 0명</span>
+      </div>
+      <p class="note" id="sb-month-note"></p>
+      <div class="send-list" id="sb-list"></div>
+      <p class="note">보낸 기록(일시·방법)은 이 달·직원별로 저장되어 구글 시트에 함께 동기화됩니다.</p>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn gray" id="sb-close2" type="button">닫기</button>
+      <button class="btn" id="sb-seq" type="button">미발송부터 차례로 보내기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 급여명세서 한 사람 발송 ══════════ -->
+<div class="mask" id="modal-sendone" hidden>
+  <div class="sheet" style="max-width:580px">
+    <div class="sheet-head"><b id="so-title">급여명세서 발송</b><span class="sp"></span>
+      <button class="btn sm gray" id="so-close" type="button">닫기</button></div>
+    <div class="sheet-body">
+      <div class="card softcard" style="margin:0 0 10px">
+        <div class="so-who" id="so-who"></div>
+      </div>
+
+      <div class="field" style="margin-bottom:7px">
+        <label class="lbl" for="so-text">보낼 문구 <span class="mini">· 그대로 복사·공유됩니다</span></label>
+        <textarea class="inp" id="so-text" rows="6"></textarea>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn gray sm" id="so-preset-amount" type="button">실수령액 포함</button>
+        <button class="btn gray sm" id="so-preset-simple" type="button">간단 인사 문구</button>
+        <button class="btn gray sm" id="so-copy-text" type="button">📝 문구만 복사</button>
+      </div>
+
+      <div class="row">
+        <button class="btn" id="so-share" type="button">💬 카톡으로 바로 보내기</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn soft" id="so-clip" type="button">📋 이미지 복사 (PC 카톡 Ctrl+V)</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn gray" id="so-png" type="button">🖼️ 이미지 저장</button>
+        <button class="btn soft" id="so-mail" type="button">✉️ 메일로 보내기</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn gray" id="so-done" type="button">✅ 발송완료 표시</button>
+      </div>
+
+      <p class="note msg" id="so-msg" style="min-height:16px"></p>
+      <p class="note privacy-note">🔒 급여명세서에는 개인 급여 정보가 들어 있습니다. <b>본인에게만</b> 보내고, 단체 채팅방에는 올리지 마세요.</p>
+      <p class="note" id="so-hint"></p>
+      <div id="so-status"></div>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn gray" id="so-close2" type="button">닫기</button>
+      <button class="btn" id="so-next" type="button" hidden>다음 직원</button>
     </div>
   </div>
 </div>
