@@ -64,7 +64,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 11px;line-height:1.5;resize
              display:grid;place-items:center;font-size:19px;overflow:hidden}
 .item .tx{flex:1;min-width:0}
 .item .tx b{display:block;font-size:15px;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .tx span{display:block;font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .tx > span{display:block;font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .rt{flex:0 0 auto;text-align:right;min-width:0}
 .item .rt b{display:block;font-size:15px;letter-spacing:-.3px}
 .item .rt .u{font-size:11px;color:var(--muted);font-weight:700}
@@ -138,7 +138,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 11px;line-height:1.5;resize
 .alertrow:last-child{border-bottom:0}
 .alertrow .tx{flex:1;min-width:0}
 .alertrow .tx b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.alertrow .tx span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alertrow .tx > span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* 거르기 칩 */
 .filters{margin:0 0 9px}
@@ -186,7 +186,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 11px;line-height:1.5;resize
   border-radius:12px;padding:9px 10px;margin-bottom:7px;min-width:0}
 .pickrow .tx{flex:1;min-width:0}
 .pickrow .tx b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pickrow .tx span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pickrow .tx > span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qtybox{display:flex;align-items:center;gap:8px}
 .qtybox .inp{text-align:center;font-size:19px;font-weight:800;height:50px}
 .qtybox .st{width:48px;height:50px;border:1px solid var(--line);background:#fff;border-radius:12px;font-size:20px;font-weight:800;color:var(--ink2);flex:0 0 auto}
@@ -208,7 +208,7 @@ textarea.inp{height:auto;min-height:76px;padding:9px 11px;line-height:1.5;resize
 .hrow.ret .ic{background:var(--warn-soft)}
 .hrow .tx{flex:1;min-width:0}
 .hrow .tx b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hrow .tx span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow .tx > span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hrow .rt{flex:0 0 auto;text-align:right}
 .hrow .rt b{font-size:13.5px;white-space:nowrap}
 .hrow.cancel .tx b{text-decoration:line-through;color:var(--muted)}
