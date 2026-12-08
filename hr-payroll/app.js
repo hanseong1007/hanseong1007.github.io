@@ -1130,12 +1130,19 @@
     }
     fallbackCopy(txt); return Promise.resolve(false);
   }
-  /* 명세서 PNG — 내려받기·공유에 쓸 Blob 과 File 을 함께 만든다 */
+  /* 명세서 PNG — 내려받기·공유에 쓸 Blob 과 File 을 함께 만든다.
+     카톡 공유는 '누른 순간'에 불러야 하는 브라우저가 있어(아이폰·일부 크롬),
+     발송 창을 열 때 미리 만들어 두고 누를 때는 그것을 바로 쓴다. */
+  var sendBlobCache = {};
   function slipBlobFile(e, ym) {
+    var key = e.id + '|' + ym;
+    if (sendBlobCache[key]) return Promise.resolve(sendBlobCache[key]);
     return renderSlipPng(e, ym).then(function (blob) {
       var file = null;
       try { file = new File([blob], pngNameOf(e, ym), { type: 'image/png' }); } catch (err) { file = null; }
-      return { blob: blob, file: file };
+      var out = { blob: blob, file: file };
+      sendBlobCache[key] = out;
+      return out;
     });
   }
 
@@ -1193,6 +1200,8 @@
     paintSendOneStatus();
     paintSendQueue();
     $('#modal-sendone').hidden = false;
+    /* 누를 때 바로 공유할 수 있게 명세서 그림을 미리 만든다 */
+    slipBlobFile(e, sendMonth).catch(function () { /* 실패하면 누를 때 다시 시도한다 */ });
   }
   function paintSendQueue() {
     var b = $('#so-next'); if (!b) return;
@@ -1238,6 +1247,10 @@
     }).catch(function (err) {
       var s = String((err && err.name) || err || '');
       if (/Abort/i.test(s)) { soMsg('공유를 취소했습니다 · 보낸 기록은 남기지 않았습니다'); return; }
+      if (/NotAllowed|not allowed/i.test(String((err && err.message) || ''))) {
+        soMsg('공유 창을 열지 못했습니다 · 한 번 더 눌러 주세요 (명세서 그림은 이미 만들어 두었습니다)', true);
+        return;
+      }
       soMsg('공유하지 못했습니다 · ' + K.errText(err), true);
     });
   }
@@ -1674,6 +1687,7 @@
   }
   function openPayslip(empId, ym) {
     psEmpId = empId; psMonth = ym;
+    sendBlobCache = {};   /* 조정이 바뀌면 명세서 그림도 새로 만든다 */
     var e = empById(empId);
     if (!e) return;
     var adj = adjOf(empId, ym) || {};
@@ -1822,6 +1836,7 @@
       store.put(data);
     }
     setTimeout(function () {
+      sendBlobCache = {};
       renderPsPreview();
       renderPay(); renderTax();
       toast('조정을 저장했습니다');
