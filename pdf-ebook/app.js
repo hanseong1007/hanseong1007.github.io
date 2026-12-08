@@ -780,6 +780,12 @@
     exportHtml(book, true).then(function (out) {
       var text2 = title + ' — PDF 디지털 이북';
       if (apk) {
+        /* 아주 큰 이북은 웹뷰 다리로 넘기면 무거우니 파일로 저장해 두고 안내한다 */
+        if (out.blob.size > 8 * 1024 * 1024) {
+          downloadBlob(out.blob, out.name);
+          toast('이북이 커서 파일로 저장했습니다. 다운로드 폴더의 파일을 카톡으로 보내 주세요', 5000);
+          return;
+        }
         return blobToBase64(out.blob).then(function (b64) {
           window.KdwApp.shareFile(out.name, 'text/html', b64, text2);
         });
