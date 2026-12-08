@@ -12,6 +12,15 @@
 
   var DEFAULT_SHELVES = ['업무·카탈로그', '교회·주보', '문서·엑셀', '개인'];
 
+  /* 화면 스크롤 잠금을 확실히 푼다 — 이북·문서를 닫았는데 홈이 안 내려가는 일 방지 */
+  function unlockScroll() {
+    document.body.classList.remove('fb-lock');
+    if (!document.querySelector('.dv')) document.body.classList.remove('dv-open');
+    document.body.style.overflow = '';
+    document.body.style.position = '';
+    document.documentElement.style.overflow = '';
+  }
+
   var state = {
     quality: (localStorage.getItem('pdfebook.quality') || 'high'),
     books: [],
@@ -372,17 +381,20 @@
   function importPdfs(files) {
     if (!window.pdfjsLib) { toast(PDF_MISSING, 4000); return Promise.reject(new Error(PDF_MISSING)); }
     var targetW = state.quality === 'high' ? 1600 : 1100;
-    var sorted = files.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+    var sorted = files.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || ''), 'ko'); });
     var loaded = [];
     var totalPages = 0;
     var aspect = null;
     var outline = [];
+    var bad = [];
     busy(true, 'PDF를 읽는 중…', sorted[0].name);
     return sorted.reduce(function (p, file) {
       return p.then(function () {
+        if (file.size > 120 * 1024 * 1024) { bad.push(file.name + ' (너무 큼)'); return; }
         return file.arrayBuffer().then(function (buf) {
           return window.pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
         }).then(function (doc) {
+          if (!doc || !doc.numPages) { bad.push(file.name + ' (빈 PDF)'); return; }
           totalPages += doc.numPages;
           if (aspect == null) {
             return doc.getPage(1).then(function (pg) {
@@ -392,10 +404,16 @@
             });
           }
           loaded.push({ doc: doc, file: file });
+        }).catch(function () {
+          /* 깨졌거나 암호가 걸린 PDF 한 개 때문에 전부 못 열지 않게 건너뛴다 */
+          bad.push(file.name);
         });
       });
     }, Promise.resolve()).then(function () {
-      if (!loaded.length) throw new Error('PDF를 열 수 없습니다');
+      if (!loaded.length) {
+        throw new Error(bad.length ? ('PDF를 열 수 없습니다: ' + bad.slice(0, 3).join(', ') + (bad.length > 3 ? ' 외 ' + (bad.length - 3) + '개' : '') + ' — 암호가 걸렸거나 파일이 깨졌을 수 있어요.') : 'PDF를 열 수 없습니다');
+      }
+      if (bad.length) toast(bad.length + '개 PDF는 열지 못해 건너뛰었습니다: ' + bad.slice(0, 2).join(', '), 4600);
       var pages = [];
       var done = 0;
       busy(true, '이북으로 만드는 중…', 'PDF ' + totalPages + '쪽');
@@ -415,13 +433,19 @@
                     pages.push(src);
                     done++;
                     busyProgress(done, totalPages, '변환');
+                  })
+                  .catch(function () {
+                    /* 한 쪽이 그려지지 않아도 나머지 쪽은 살린다 */
+                    done++;
+                    busyProgress(done, totalPages, '변환');
                   });
               });
             }, Promise.resolve());
           });
         });
       }, Promise.resolve()).then(function () {
-        var first = loaded[0].file.name.replace(/\.pdf$/i, '');
+        if (!pages.length) throw new Error('PDF 쪽을 그림으로 만들지 못했습니다. 다른 PDF로 해 보세요.');
+        var first = String(loaded[0].file.name || 'PDF').replace(/\.pdf$/i, '');
         return {
           title: sorted.length > 1 ? (first + ' 외 ' + (sorted.length - 1) + '개') : first,
           subtitle: '',
@@ -457,8 +481,10 @@
     busyProgress(0, list.length, '변환');
     var aspect = null;
     var pages = [];
+    var skipped = [];
     return list.reduce(function (p, file) {
       return p.then(function () {
+        if (file.size > 40 * 1024 * 1024) { skipped.push(file.name); return; }
         return loadImage(file).then(function (o) {
           if (aspect == null) aspect = o.img.naturalWidth / o.img.naturalHeight;
           var targetH = Math.round(targetW / aspect);
@@ -473,10 +499,12 @@
           c.width = c.height = 1;
           URL.revokeObjectURL(o.url);
           busyProgress(pages.length, list.length, '변환');
-        });
+        }).catch(function () { skipped.push(file.name); });
       });
     }, Promise.resolve()).then(function () {
-      var base = list[0].name.replace(/\.[a-z0-9]+$/i, '');
+      if (!pages.length) throw new Error('사진을 열지 못했습니다. JPG·PNG 파일인지 확인해 주세요.');
+      if (skipped.length) toast(skipped.length + '장은 열지 못해 건너뛰었습니다', 3600);
+      var base = String(list[0].name || '사진').replace(/\.[a-z0-9]+$/i, '');
       return {
         title: base || '사진 이북',
         subtitle: list.length + '장',
@@ -700,7 +728,8 @@
     }
     v.innerHTML = '';
     v.hidden = true;
-    document.body.style.overflow = window.DocViewer && document.querySelector('.dv') ? 'hidden' : '';
+    unlockScroll();
+    if (window.DocViewer && document.querySelector('.dv')) document.body.classList.add('dv-open');
     state.current = null;
     refreshLibrary();
   }
@@ -709,7 +738,7 @@
     var v = $('#viewer');
     state.current = book;
     v.hidden = false;
-    document.body.style.overflow = 'hidden';
+    unlockScroll();
     var menu = [];
     if (!book.sample) {
       menu.push({ em: '⬇️', label: '단일 HTML 이북으로 저장', run: function () { exportHtml(book, false); } });
@@ -1167,7 +1196,11 @@
   }
 
   /* ── 파일 받기 ────────────────────────────────────────────────── */
-  function isDocFile(f) { return /\.(xlsx|xls|csv|hwpx|pptx)$/i.test(f.name); }
+  var DOC_EXT = /^(xlsx|xls|csv|hwpx|pptx|docx|doc|docm|md|markdown|txt|epub|hwp)$/i;
+  function isDocFile(f) {
+    var m = /\.([a-z0-9]+)$/i.exec(f.name || '');
+    return !!(m && DOC_EXT.test(m[1]));
+  }
 
   function openDocFile(file) {
     if (!window.DocViewer) { toast('문서를 읽는 부품을 불러오지 못했습니다. 새로고침해 주세요', 4200); return; }
@@ -1184,7 +1217,7 @@
       if (!view) toast('문서를 열지 못했습니다', 4000);
     }).catch(function (err) {
       busy(false);
-      toast((err && err.message) || '문서를 열지 못했습니다', 4500);
+      toast((err && err.message) || '문서를 열지 못했습니다', 5000);
     });
   }
 
@@ -1210,10 +1243,9 @@
       importImages(imgs).then(function (book) { return finishNew(book); }).catch(function (err) {
         toast((err && err.message) || '사진을 이북으로 만들지 못했습니다', 4200);
       });
+      return;
     }
-    if (!pdfs.length && !imgs.length) {
-      toast('PDF · 사진 · 엑셀 · 한글(hwpx) · 파워포인트(pptx) 파일을 골라 주세요', 4600);
-    }
+    toast('PDF · 사진 · 워드(docx) · 한글(hwpx·hwp) · 엑셀 · 파워포인트 · 마크다운 · 전자책(epub) 파일을 골라 주세요', 4600);
   }
 
   function openUrlFlow() {
@@ -1238,7 +1270,9 @@
       return r.blob();
     }).then(function (blob) {
       if (blob.size < 100) throw new Error('PDF 파일이 비어 있습니다');
-      var name = decodeURIComponent((url.split('?')[0].split('#')[0].split('/').pop() || 'pdf'));
+      var raw = (url.split('?')[0].split('#')[0].split('/').pop() || 'pdf');
+      var name = raw;
+      try { name = decodeURIComponent(raw); } catch (e) { name = raw; }
       if (!/\.pdf$/i.test(name)) name += '.pdf';
       var file = new File([blob], name, { type: 'application/pdf' });
       return importPdfs([file]);
@@ -1254,6 +1288,24 @@
     });
   }
 
+  /* ── 새 문서(마크다운) 쓰기 ─────────────────────────────────────── */
+  function newDocFlow() {
+    if (!window.OfficeDocs || !window.DocViewer) {
+      toast('문서 편집기를 불러오지 못했습니다. 새로고침해 주세요', 4200);
+      return;
+    }
+    busy(true, '새 문서를 준비하는 중…', '마크다운');
+    Promise.resolve().then(function () {
+      return window.OfficeDocs.newMarkdown();
+    }).then(function (view) {
+      busy(false);
+      if (view) toast('새 문서입니다 — 쓰고 💾 를 누르면 .md로 저장됩니다', 3600);
+    }).catch(function (err) {
+      busy(false);
+      toast((err && err.message) || '새 문서를 열지 못했습니다', 4200);
+    });
+  }
+
   /* ── 안내 ─────────────────────────────────────────────────────── */
   function helpSheet() {
     dialog({
@@ -1262,11 +1314,59 @@
       cancel: '닫기',
       text:
         '<b>1. 만들기</b> — ‘PDF 파일 열기’ 또는 ‘사진으로 만들기’를 누르고 파일을 고르세요.<br>' +
-        '<b>2. 보기</b> — 좌우로 밀거나 화살표로 책장을 넘깁니다. 아래 막대로 원하는 쪽으로 바로 갈 수 있어요.<br>' +
-        '<b>3. 보내기</b> — ‘더 보기 → 단일 HTML 이북으로 저장’ 후 그 파일을 카톡·문자로 보내면, 받는 사람은 앱 없이 브라우저에서 바로 봅니다.<br>' +
-        '<b>4. 보관</b> — 만든 이북은 이 기기 보관함에 남아 다시 열 수 있습니다.<br><br>' +
+        '<b>2. 문서 고치기</b> — ‘문서 열기·편집’으로 워드(docx)·한글(hwpx)·엑셀·파워포인트·마크다운·전자책(epub)·옛 한글(hwp)을 열어 글자를 고칩니다. 마크다운은 왼쪽에 쓰면 오른쪽에 바로 보입니다.<br>' +
+        '<b>3. 보기</b> — 좌우로 밀거나 화살표로 책장을 넘깁니다. 아래 막대로 원하는 쪽으로 바로 갈 수 있어요.<br>' +
+        '<b>4. AI</b> — 문서 화면의 <b>✨ AI</b>를 누르면 요약·다듬기·맞춤법·번역·표 정리를 합니다(키 없이도 요약 가능).<br>' +
+        '<b>5. PDF 도구</b> — 여러 PDF를 합치거나 ‘1-3, 5’처럼 원하는 쪽만 뽑아 새 PDF로 저장합니다.<br>' +
+        '<b>6. 보내기</b> — ‘더 보기 → 단일 HTML 이북으로 저장’ 후 그 파일을 카톡·문자로 보내면, 받는 사람은 앱 없이 브라우저에서 바로 봅니다.<br>' +
+        '<b>7. 보관</b> — 만든 이북은 이 기기 보관함에 남아 다시 열 수 있습니다.<br>' +
+        '<b>8. 기본 문서 앱</b> — 안드로이드 앱(APK)에서 한글·워드·엑셀·PPT·PDF를 눌렀을 때 이 앱으로 바로 열리게 등록합니다.<br><br>' +
         '<span style="color:#6c7d74">PDF 주소로 열기는 공개 주소만 됩니다. 로그인이 필요한 링크는 파일로 내려받아 올려 주세요.</span>'
     });
+  }
+
+  /* ── 기본 문서 앱 등록 ──────────────────────────────────────────── */
+  function apkBridge() {
+    return (window.KdwApp && typeof window.KdwApp.defaultDocAppInfo === 'function') ? window.KdwApp : null;
+  }
+
+  function refreshDefaultApp() {
+    var tx = $('#defapp-state');
+    var bridge = apkBridge();
+    if (!bridge) {
+      if (tx) tx.textContent = '브라우저에서 쓰는 중입니다. 안드로이드 앱(APK)을 설치하면 한글·워드·엑셀·PPT·PDF를 눌렀을 때 이 앱으로 바로 열리게 등록할 수 있어요.';
+      return;
+    }
+    try {
+      var info = JSON.parse(bridge.defaultDocAppInfo() || '{}');
+      if (tx) {
+        tx.textContent = info.isDefault
+          ? '이 앱이 한글·워드·엑셀·PPT·PDF의 기본 문서 앱으로 등록되어 있습니다. 다른 앱으로 바꾸려면 눌러서 설정을 열 수 있어요.'
+          : '아직 기본 문서 앱이 아닙니다. ‘등록 · 확인’을 누르면 안드로이드 설정에서 이 앱을 기본으로 고를 수 있어요.';
+      }
+    } catch (e) {}
+  }
+
+  function defaultAppFlow() {
+    var bridge = apkBridge();
+    if (!bridge) {
+      dialog({
+        title: '📎 기본 문서 앱 등록',
+        ok: '알겠습니다',
+        cancel: '닫기',
+        text: '지금은 브라우저에서 실행 중이라 기본 문서 앱으로 등록할 수 없습니다.<br><br>' +
+          '<b>안드로이드 앱(APK)</b>을 설치하면 앱을 열자마자 <b>“한글·파워포인트·엑셀·워드·PDF를 이 앱으로 열까요?”</b> 하고 물어보고, ' +
+          '앱 안의 <b>📎 기본 문서 앱</b> 버튼으로 언제든 등록·해제할 수 있습니다.<br><br>' +
+          '<span style="color:#6c7d74">APK 파일: 다운로드 폴더의 <b>PDF디지털이북.apk</b> · 폰에서 한 번 설치하면 웹앱이 바뀌어도 그대로 최신 화면이 열립니다.</span>'
+      });
+      return;
+    }
+    try {
+      bridge.openDefaultAppSettings();
+      setTimeout(refreshDefaultApp, 700);
+    } catch (e) {
+      toast('설정 화면을 열지 못했습니다');
+    }
   }
 
   /* ── 시작 ─────────────────────────────────────────────────────── */
@@ -1277,11 +1377,19 @@
         if (a === 'pdf') $('#file-pdf').click();
         else if (a === 'images') $('#file-img').click();
         else if (a === 'doc') { if ($('#file-doc')) $('#file-doc').click(); }
+        else if (a === 'newdoc') newDocFlow();
+        else if (a === 'pdftools') { if (window.PdfTools) window.PdfTools.open(); else toast('PDF 도구를 불러오지 못했습니다'); }
+        else if (a === 'defapp') defaultAppFlow();
         else if (a === 'sample') openBook(sampleBook());
         else if (a === 'url') openUrlFlow();
         else if (a === 'help') helpSheet();
       });
     });
+    var defBtn = $('#btn-default-app');
+    if (defBtn) defBtn.addEventListener('click', defaultAppFlow);
+    var defCard = document.querySelector('[data-act="defapp"]');
+    if (defCard) defCard.addEventListener('click', function (e) { e.preventDefault(); });
+    refreshDefaultApp();
 
     $('#file-pdf').addEventListener('change', function (e) {
       var files = e.target.files;
@@ -1380,6 +1488,7 @@
   }
 
   function boot() {
+    unlockScroll();
     wire();
     refreshLibrary();
     /* ?pdf=주소 로 바로 이북 열기 */
@@ -1390,7 +1499,68 @@
         toast(err.message || '주소의 PDF를 열지 못했습니다', 5200);
       });
     }
+    /* 앱이 다른 앱에서 넘겨준 파일을 열 때 */
+    if (window.KdwApp && typeof window.KdwApp.takeExternalFile === 'function' && !window.__pendingExternal) {
+      try {
+        var json = window.KdwApp.takeExternalFile();
+        if (json) openExternalFile(json);
+      } catch (e) {}
+    }
   }
+
+  /* ── 외부에서 넘어온 파일 열기 ─────────────────────────────────────
+     APK 가 카톡·내 파일·메일에서 넘겨준 문서를 base64 로 건네준다.
+     window.__openExternalFile({ name, mime, base64 }) 또는 { name, mime, parts:[...] } */
+  var pendingExternal = null;
+
+  function b64ToBlob(b64, mime) {
+    var bin = atob(b64);
+    var len = bin.length;
+    var u8 = new Uint8Array(len);
+    for (var i = 0; i < len; i++) u8[i] = bin.charCodeAt(i) & 0xff;
+    return new Blob([u8], { type: mime || 'application/octet-stream' });
+  }
+
+  function openExternalFile(opt) {
+    if (typeof opt === 'string') {
+      try { opt = JSON.parse(opt); } catch (e) { opt = null; }
+    }
+    if (!opt) return;
+    /* 아직 페이지가 준비되지 않았으면 잠시 보관했다가 시작할 때 처리 */
+    if (document.readyState === 'loading') { pendingExternal = opt; return; }
+    try {
+      var b64 = opt.base64;
+      if (!b64 && opt.parts && opt.parts.length) b64 = opt.parts.join('');
+      if (!b64) { toast('빈 파일이라 열지 못했습니다'); return; }
+      if (b64.length > 48 * 1024 * 1024) {
+        toast('파일이 너무 커서 앱에서 바로 열 수 없습니다(약 ' + Math.round(b64.length * 0.75 / 1048576) + 'MB). 내 파일에서 열어 주세요', 5200);
+        return;
+      }
+      var blob = b64ToBlob(b64, opt.mime);
+      var name = opt.name || '문서';
+      /* 이름·형식이 비어 있으면 MIME 으로 확장자를 붙인다 */
+      if (!/\.[a-z0-9]+$/i.test(name)) {
+        var m = String(opt.mime || '');
+        var ext = m.indexOf('pdf') >= 0 ? '.pdf' : m.indexOf('word') >= 0 ? '.docx' :
+          m.indexOf('presentation') >= 0 ? '.pptx' : m.indexOf('spreadsheet') >= 0 ? '.xlsx' :
+          m.indexOf('epub') >= 0 ? '.epub' : m.indexOf('hwp') >= 0 ? '.hwpx' :
+          /^image\//.test(m) ? '.' + m.split('/')[1] : '';
+        name += ext;
+      }
+      var file = new File([blob], name, { type: opt.mime || blob.type || '' });
+      toast('‘' + name + '’ 을(를) 여는 중…', 2600);
+      handleFiles([file]);
+    } catch (e) {
+      toast('넘어온 파일을 읽지 못했습니다: ' + (e && e.message ? e.message : '형식 오류'), 4200);
+    }
+  }
+  window.__openExternalFile = openExternalFile;
+  window.__extChunks = null;
+
+  window.addEventListener('pageshow', unlockScroll);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && !document.querySelector('.fb') && !document.querySelector('.dv')) unlockScroll();
+  });
 
   window.__ebook = {
     state: state,
@@ -1402,9 +1572,17 @@
     buildExportHtml: buildExportHtml,
     refreshLibrary: refreshLibrary,
     books: function () { return state.books.slice(); },
-    openSaved: openSaved
+    openSaved: openSaved,
+    openExternalFile: openExternalFile,
+    toast: toast,
+    unlockScroll: unlockScroll,
+    newDocFlow: newDocFlow,
+    defaultAppFlow: defaultAppFlow
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () {
+    boot();
+    if (pendingExternal) { var o = pendingExternal; pendingExternal = null; setTimeout(function () { openExternalFile(o); }, 400); }
+  });
   else boot();
 })();

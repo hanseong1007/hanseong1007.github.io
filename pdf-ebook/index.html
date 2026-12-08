@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14663c">
-<meta name="description" content="PDF·사진·엑셀·한글·파워포인트를 책장 넘기는 디지털 이북으로 만들고, 필기하고, 카톡·파일·링크로 바로 공유하세요.">
-<title>PDF 디지털 이북 · 경덕농수산</title>
+<meta name="description" content="PDF·워드·한글·엑셀·파워포인트·마크다운·전자책을 열고 고치고, 책장 넘기는 디지털 이북으로 만들고, 필기하고, 카톡·파일·링크로 바로 공유하세요.">
+<title>PDF 디지털 이북</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2314663c'/%3E%3Cpath d='M22 26h26a10 10 0 0 1 10 10v40H32a10 10 0 0 1-10-10z' fill='%23d8f0e2'/%3E%3Cpath d='M78 26H58v50h20z' fill='%237fd7a4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css?v=20261208b">
-<link rel="stylesheet" href="book.css?v=20261208b">
-<link rel="stylesheet" href="doc.css?v=20261208b">
+<link rel="stylesheet" href="app.css?v=20261209a">
+<link rel="stylesheet" href="book.css?v=20261209a">
+<link rel="stylesheet" href="doc.css?v=20261209a">
 </head>
 <body>
 
@@ -18,9 +18,9 @@
     <div class="logo" aria-hidden="true">📖</div>
     <div class="top-name">
       <b>PDF 디지털 이북</b>
-      <span>PDF·사진·엑셀·한글·PPT → 필기되는 이북 · 로그인 없이</span>
+      <span>PDF·워드·한글·엑셀·PPT·전자책 → 필기되는 이북 · 로그인 없이</span>
     </div>
-    <a class="portal-link" href="../" aria-label="통합포털로 이동">🏠 통합포털</a>
+    <button class="top-btn" id="btn-default-app" type="button" aria-label="기본 문서 앱으로 등록">📎 <span>기본 문서 앱</span></button>
   </div>
 </header>
 
@@ -28,13 +28,13 @@
 
   <section class="hero">
     <div class="hero-tx">
-      <h1>PDF·사진·문서를<br>필기되는 이북으로</h1>
-      <p>브로슈어·카탈로그·주보·안내서는 물론 엑셀·한글(hwpx)·파워포인트까지. 책처럼 넘기고, 펜으로 밑줄 긋고 메모하세요. 카톡으로 파일 하나만 보내도 상대방 폰에서 그대로 열립니다.</p>
+      <h1>문서를 열고 고치고,<br>필기되는 이북으로</h1>
+      <p>워드(docx)·한글(hwpx·hwp)·엑셀·파워포인트·마크다운·전자책(epub)·PDF를 이 기기 안에서 바로 열어 봅니다. 글자를 고쳐 원래 형식으로 저장하고, 📖 이북으로 바꿔 책처럼 넘기며 펜으로 밑줄·메모하세요. 카톡으로 파일 하나만 보내도 상대방 폰에서 그대로 열립니다.</p>
     </div>
     <div class="hero-ic" aria-hidden="true">📚</div>
   </section>
 
-  <div class="sect-title">이북 만들기 <small>무료 · 설치 없음</small></div>
+  <div class="sect-title">문서 열기 · 이북 만들기 <small>무료 · 설치 없음 · 서버 전송 없음</small></div>
   <div class="acts">
     <button class="act primary" type="button" data-act="pdf">
       <span class="em" aria-hidden="true">📄</span>
@@ -46,11 +46,19 @@
     </button>
     <button class="act" type="button" data-act="doc">
       <span class="em" aria-hidden="true">📊</span>
-      <span class="tx"><b>문서 열기 · 편집</b><span>엑셀 · 한글(hwpx) · 파워포인트</span></span>
+      <span class="tx"><b>문서 열기 · 편집</b><span>워드(docx) · 한글(hwpx·hwp) · 엑셀 · 파워포인트 · 마크다운 · 전자책(epub)</span></span>
+    </button>
+    <button class="act" type="button" data-act="newdoc">
+      <span class="em" aria-hidden="true">✍️</span>
+      <span class="tx"><b>새 문서 쓰기</b><span>마크다운으로 쓰고 미리보기 · .md/.html 저장</span></span>
     </button>
     <button class="act" type="button" data-act="images">
       <span class="em" aria-hidden="true">🖼️</span>
       <span class="tx"><b>사진으로 만들기</b><span>여러 장을 한 번에 골라 순서대로</span></span>
+    </button>
+    <button class="act" type="button" data-act="pdftools">
+      <span class="em" aria-hidden="true">🧩</span>
+      <span class="tx"><b>PDF 도구</b><span>여러 PDF 합치기 · 원하는 쪽만 뽑기 · 쪽 회전</span></span>
     </button>
     <button class="act" type="button" data-act="sample">
       <span class="em" aria-hidden="true">🎨</span>
@@ -73,6 +81,14 @@
       <button class="chip on" type="button" data-q="high">고화질 (선명하게)</button>
     </div>
   </div>
+
+  <section class="cardx" id="defapp-card">
+    <div class="cardx-tx">
+      <b>📎 기본 문서 앱으로 등록</b>
+      <span id="defapp-state">한글(hwpx·hwp)·파워포인트·엑셀·워드·PDF를 내 파일·카톡에서 눌렀을 때 이 앱으로 바로 열리게 할 수 있어요. (안드로이드 앱을 설치했을 때)</span>
+    </div>
+    <button class="btnx" type="button" data-act="defapp">등록 · 확인</button>
+  </section>
 
   <div class="sect-title">📚 내 책꽂이 <small id="lib-count"></small></div>
   <div class="shelf-top">
@@ -98,21 +114,22 @@
   <div class="note">
     <b>알아 두세요</b>
     <ul>
-      <li>올린 파일은 <b>서버로 보내지 않고</b> 이 기기 안에서만 이북으로 만듭니다.</li>
+      <li>올린 파일은 <b>서버로 보내지 않고</b> 이 기기 안에서만 열고 이북으로 만듭니다.</li>
       <li><b>✏️ 필기</b> — 이북 위쪽 ✏️를 누르면 펜·형광펜·메모로 쓰고, 쪽마다 자동 저장됩니다. <b>📤 내보내기</b>로 필기만 파일(.json)로 백업하고 다른 기기에서 <b>📥 불러오기</b>할 수 있어요.</li>
-      <li>엑셀·한글·파워포인트는 <b>문서 열기</b>로 열어 칸·글자를 고치고 원래 형식으로 저장할 수 있고, <b>📖 이북으로</b>를 누르면 책처럼 넘기며 필기할 수 있습니다.</li>
+      <li>워드·한글·엑셀·파워포인트·마크다운은 <b>문서 열기</b>로 열어 글자를 고치고 원래 형식으로 저장할 수 있고, <b>📖 이북으로</b>를 누르면 책처럼 넘기며 필기할 수 있습니다. 옛 한글(.hwp)은 글자만 읽어 안내합니다(원본 저장은 .txt).</li>
+      <li><b>✨ AI 도우미</b> — 문서 화면의 ✨ 버튼으로 요약·다듬기·번역을 합니다. 무료 Gemini 키를 넣으면 더 똑똑해지고, 키가 없어도 요약·통계는 이 기기에서 됩니다(키는 이 브라우저에만 저장).</li>
       <li>카톡·문자로 보내려면 <b>[더 보기 → 단일 HTML 이북으로 저장]</b> 후 그 파일을 보내면 됩니다(필기도 함께 담깁니다). 받는 사람은 앱 설치 없이 브라우저에서 바로 열 수 있어요.</li>
     </ul>
   </div>
 </main>
 
 <!-- 파일 고르기 -->
-<input type="file" id="file-pdf" accept="application/pdf,.pdf,.xlsx,.xls,.csv,.hwpx,.pptx" hidden>
+<input type="file" id="file-pdf" accept="application/pdf,.pdf" hidden>
 <input type="file" id="file-img" accept="image/*" multiple hidden>
-<input type="file" id="file-doc" accept=".xlsx,.xls,.csv,.hwpx,.pptx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/hwp+zip,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
+<input type="file" id="file-doc" accept=".xlsx,.xls,.csv,.hwpx,.pptx,.docx,.doc,.md,.markdown,.txt,.epub,.hwp,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/hwp+zip,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,application/epub+zip,application/x-hwp" hidden>
 
 <!-- 끌어다 놓기 안내 -->
-<div class="drop-set" id="drop" hidden><div>여기에 놓으면 이북으로 만들어 드려요<br><small>PDF · 사진(JPG·PNG·WEBP) · 엑셀 · 한글(hwpx) · 파워포인트</small></div></div>
+<div class="drop-set" id="drop" hidden><div>여기에 놓으면 이북으로 만들어 드려요<br><small>PDF · 사진(JPG·PNG·WEBP) · 워드 · 한글 · 엑셀 · 파워포인트 · 마크다운 · 전자책</small></div></div>
 
 <!-- 뷰어 -->
 <div id="viewer" hidden></div>
@@ -129,11 +146,16 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="vendor/pdf.min.js?v=20261208b"></script>
-<script src="vendor/jszip.min.js?v=20261208b"></script>
-<script src="vendor/xlsx.full.min.js?v=20261208b"></script>
-<script src="book.js?v=20261208b"></script>
-<script src="doc.js?v=20261208b"></script>
-<script src="app.js?v=20261208b"></script>
+<script src="vendor/pdf.min.js?v=20261209a"></script>
+<script src="vendor/jszip.min.js?v=20261209a"></script>
+<script src="vendor/xlsx.full.min.js?v=20261209a"></script>
+<script src="vendor/pako.min.js?v=20261209a"></script>
+<script src="vendor/pdf-lib.min.js?v=20261209a"></script>
+<script src="book.js?v=20261209a"></script>
+<script src="doc.js?v=20261209a"></script>
+<script src="office.js?v=20261209a"></script>
+<script src="ai.js?v=20261209a"></script>
+<script src="pdf-tools.js?v=20261209a"></script>
+<script src="app.js?v=20261209a"></script>
 </body>
 </html>

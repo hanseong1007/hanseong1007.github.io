@@ -133,6 +133,7 @@
       '<div class="dv-head">' +
         '<button class="dv-btn" data-a="close" aria-label="닫기">✕</button>' +
         '<div class="dv-title"><b>' + esc(file.name) + '</b><span>' + esc(meta.sub || '') + '</span></div>' +
+        '<button class="dv-btn" data-a="ai" title="AI 도우미">✨ <i>AI</i></button>' +
         '<button class="dv-btn" data-a="save" title="이 기기에 저장">💾 <i>저장</i></button>' +
         '<button class="dv-btn primary" data-a="ebook" title="책장 넘기는 이북으로">📖 <i>이북으로</i></button>' +
       '</div>' +
@@ -181,7 +182,27 @@
       }
       if (a === 'save') { if (api.onSave) api.onSave(); return; }
       if (a === 'ebook') { if (api.onEbook) api.onEbook(); return; }
+      if (a === 'ai') {
+        if (!global.AIDoc) { api.toast('AI 도우미를 불러오지 못했습니다. 새로고침해 주세요'); return; }
+        var getText = api.getText || function () { return ''; };
+        global.AIDoc.open({
+          title: file.name,
+          getText: getText,
+          applyText: api.applyAiText || null,
+          undo: api.undoAiText || null
+        });
+        return;
+      }
     });
+    /* 문서를 닫으면 스크롤 잠금을 반드시 풉니다 */
+    var origDestroy = api.destroy;
+    api.destroy = function () {
+      if (global.AIDoc) global.AIDoc.close();
+      document.body.classList.remove('dv-open');
+      document.body.style.overflow = '';
+      document.documentElement.style.overflow = '';
+      origDestroy();
+    };
     current = api;
     return api;
   }
@@ -230,8 +251,14 @@
     var XLSX = global.XLSX;
     var wb = readWorkbook(file, buf);
     var isCsv = /\.csv$/i.test(file.name);
-    var sheets = wb.SheetNames.map(function (name) {
-      return { name: name, aoa: sheetToAoa(wb.Sheets[name], XLSX), dirty: {}, structural: false };
+    var sheetNames = (wb && wb.SheetNames) || [];
+    if (!sheetNames.length) throw new Error('이 엑셀 파일에는 읽을 수 있는 시트가 없습니다. 다른 파일인지 확인해 주세요.');
+    var sheets = sheetNames.map(function (name) {
+      var ws = wb.Sheets ? wb.Sheets[name] : null;
+      var aoa;
+      try { aoa = ws ? sheetToAoa(ws, XLSX) : [['']]; }
+      catch (e) { aoa = [['']]; }   /* 깨진 시트 하나 때문에 문서 전체를 못 열지 않게 */
+      return { name: name, aoa: aoa && aoa.length ? aoa : [['']], dirty: {}, structural: false };
     });
     if (!sheets.length) sheets = [{ name: 'Sheet1', aoa: [['']] }];
 
@@ -240,6 +267,13 @@
     });
     var st = { sheets: sheets, active: 0, wb: wb, isCsv: isCsv };
     view.state = st;
+    view.getText = function () {
+      return st.sheets.map(function (s) {
+        return '[' + s.name + ']\n' + s.aoa.map(function (r) {
+          return r.map(function (c) { return cellText(c); }).join(' | ');
+        }).join('\n');
+      }).join('\n\n');
+    };
 
     /* 탭 */
     view.tabs.hidden = sheets.length < 2;
@@ -687,6 +721,60 @@
     });
     var view = shell(file, { sub: '한글(HWPX) · 글 ' + paras + '문단 · 표 ' + tables + '개 · 글자를 눌러 고칠 수 있어요' });
     view.state = { sections: sections, zip: zip };
+    view.getText = function () {
+      var out = [];
+      sections.forEach(function (s) {
+        s.blocks.forEach(function (b) {
+          if (b.type === 'p') { if (b.text) out.push(b.text); }
+          else {
+            b.rows.forEach(function (row) {
+              out.push(row.map(function (c) { return c.text || ''; }).join(' | '));
+            });
+          }
+        });
+      });
+      return out.join('\n');
+    };
+    var aiAdded = [];
+    view.applyAiText = function (text) {
+      var first = sections[0];
+      if (!first) return;
+      var docEl = first.doc;
+      var root = docEl.documentElement;
+      var si = 0;
+      var lines = String(text == null ? '' : text).split(/\n/);
+      lines.forEach(function (ln) {
+        if (!ln.trim()) return;
+        var p = docEl.createElementNS(HP, 'hp:p');
+        p.setAttribute('id', '0');
+        p.setAttribute('paraPrIDRef', '0');
+        p.setAttribute('styleIDRef', '0');
+        var run = docEl.createElementNS(HP, 'hp:run');
+        run.setAttribute('charPrIDRef', '0');
+        var t = docEl.createElementNS(HP, 'hp:t');
+        t.textContent = ln;
+        run.appendChild(t);
+        p.appendChild(run);
+        root.appendChild(p);
+        var bi = first.blocks.length;
+        first.blocks.push({ type: 'p', el: p, text: ln });
+        var div = h('div', 'dv-p', esc(ln));
+        div.setAttribute('contenteditable', 'true');
+        div.setAttribute('data-s', String(si));
+        div.setAttribute('data-b', String(bi));
+        view.body.appendChild(div);
+        aiAdded.push({ p: p, div: div });
+      });
+      view.dirty = true;
+    };
+    view.undoAiText = function () {
+      aiAdded.reverse().forEach(function (item) {
+        if (item.p.parentNode) item.p.parentNode.removeChild(item.p);
+        if (item.div.parentNode) item.div.parentNode.removeChild(item.div);
+      });
+      aiAdded = [];
+      view.dirty = true;
+    };
 
     var html = '';
     sections.forEach(function (s, si) {
@@ -1290,9 +1378,22 @@
     var kind = /^(xlsx|xls|csv)$/.test(ext) ? 'xlsx'
       : ext === 'hwpx' ? 'hwpx'
       : ext === 'pptx' ? 'pptx' : '';
-    if (!kind) return Promise.reject(new Error('엑셀·한글(hwpx)·파워포인트(pptx) 파일만 열 수 있습니다'));
+    if (!kind) {
+      /* 워드·마크다운·전자책·옛 한글은 office.js 가 맡는다 */
+      if (global.OfficeDocs && global.OfficeDocs.kinds().indexOf(ext) >= 0) {
+        return global.OfficeDocs.open(file, opts).then(function (view) {
+          if (view) view.onBook = opts.onBook || null;
+          return view;
+        });
+      }
+      return Promise.reject(new Error('엑셀·한글(hwpx·hwp)·워드(docx)·파워포인트(pptx)·마크다운(md)·전자책(epub) 파일만 열 수 있습니다'));
+    }
     if (!global.JSZip) return Promise.reject(new Error('문서를 읽는 부품(JSZip)을 불러오지 못했습니다. 새로고침해 주세요.'));
     if (kind === 'xlsx' && !global.XLSX) return Promise.reject(new Error('엑셀을 읽는 부품(SheetJS)을 불러오지 못했습니다. 새로고침해 주세요.'));
+
+    if (file.size > 60 * 1024 * 1024) {
+      return Promise.reject(new Error('파일이 너무 큽니다(' + Math.round(file.size / 1048576) + 'MB). 60MB 이하 문서를 열어 주세요.'));
+    }
 
     return file.arrayBuffer().then(function (buf) {
       var p;
@@ -1301,10 +1402,9 @@
       } else if (kind === 'hwpx') p = openHwpx(file, buf);
       else p = openPptx(file, buf);
       return p.then(function (view) {
-        if (!view) return null;
+        if (!view) throw new Error('문서 화면을 만들지 못했습니다');
         view.kind = kind;
         view.onBook = opts.onBook || null;
-        view.el.addEventListener('transitionend', function () {});
         return view;
       });
     }).catch(function (err) {
@@ -1316,7 +1416,15 @@
   global.DocViewer = {
     open: open,
     close: closeViewer,
-    kinds: { xlsx: '엑셀', hwpx: '한글', pptx: '파워포인트' },
+    kinds: { xlsx: '엑셀', hwpx: '한글', pptx: '파워포인트', docx: '워드', md: '마크다운', epub: '전자책', hwp: '한글' },
+    /* office.js 가 같은 화면 틀과 그리기 도구를 쓰도록 열어 둔다 */
+    ui: {
+      shell: shell,
+      close: closeViewer,
+      h: h, esc: esc, extOf: extOf, baseName: baseName, download: download,
+      canvas: canvas, font: font, fitText: fitText, wrapLines: wrapLines,
+      today: today, rebuildZip: rebuildZip, askConfirm: askConfirm
+    },
     /* 시험용 */
     _renderSheetPage: renderSheetPage,
     _parseHwpxSection: parseHwpxSection
