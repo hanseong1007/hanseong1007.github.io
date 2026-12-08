@@ -313,10 +313,17 @@
   border-radius: 18px 18px 0 0;
   box-shadow: 0 -14px 34px rgba(0, 0, 0, .45);
   transform: translateY(102%);
-  transition: transform .26s cubic-bezier(.3, .8, .3, 1);
+  transition: transform .26s cubic-bezier(.3, .8, .3, 1), visibility 0s .26s;
   z-index: 40;
+  pointer-events: none;
+  visibility: hidden;
 }
-.fb-drawer.on { transform: translateY(0); }
+.fb-drawer.on {
+  transform: translateY(0);
+  pointer-events: auto;
+  visibility: visible;
+  transition: transform .26s cubic-bezier(.3, .8, .3, 1);
+}
 .fb-dw-head {
   display: flex;
   align-items: center;
