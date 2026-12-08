@@ -604,13 +604,10 @@
   function shareKeys(r) {
     if (!store || !store.password) return;
     if (!canViewAllHr()) return;
-    var KEY = 'kdhr.share.v1';
-    var last = K.lsGet(KEY) || {};
-    var now = Date.now();
-    if (last.at && now - last.at < 6 * 3600 * 1000 && last.rev === store.rev && last.uid === (me && me.userId)) return;
+    if (store._shared) return;      /* 한 번 열린 화면에서 한 번만 */
+    store._shared = true;
     store.shareToDeviceAccounts(idCanViewAll).then(function (n) {
-      K.lsSet(KEY, { at: Date.now(), rev: store.rev, uid: (me && me.userId) || '', n: n || 0 });
-      if (n) toast('이 기기의 다른 계정에도 열쇠를 나눠 두었습니다 (' + n + ')');
+      if (n) toast('이 기기의 다른 계정에도 자료 열쇠를 나누어 두었습니다');
     }).catch(function () {});
   }
   function autoInit() {
