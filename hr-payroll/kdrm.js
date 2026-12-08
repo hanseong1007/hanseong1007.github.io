@@ -178,6 +178,21 @@
     }).catch(function () { return false; });
   }
   function kekGet(id) { return idbGet(KEK_DB, KEK_STORE, 'u:' + normId(id)); }
+  /* 이 기기에 저장된 포털 열쇠의 계정 아이디 목록 (계정을 바꿔 로그인해도 남아 있다) */
+  function kekIds() {
+    return idbOpen(KEK_DB, KEK_STORE).then(function (db) {
+      return new Promise(function (res) {
+        var st = db.transaction(KEK_STORE, 'readonly').objectStore(KEK_STORE);
+        if (!st.getAllKeys) return res([]);
+        var rq = st.getAllKeys();
+        rq.onsuccess = function () {
+          res((rq.result || []).map(function (k) { return String(k); })
+            .filter(function (k) { return k.indexOf('u:') === 0; }).map(function (k) { return k.slice(2); }));
+        };
+        rq.onerror = function () { res([]); };
+      });
+    }).catch(function () { return []; });
+  }
 
   /* ══════════ 시트 API ══════════ */
   function api(payload, timeoutMs) {
@@ -265,13 +280,30 @@
   Store.prototype = {
     ready: function () { return !!(this.key && SYNC_URL && SYNC_URL.indexOf('PLACEHOLDER') < 0); },
 
-    /* ── 열기: 포털 열쇠로 감싼 비밀번호를 풀어 자료 열쇠를 만든다 ── */
-    unlock: function () {
+    keyIdFor: function (id) { return (this.scope ? this.scope + ':' : '') + normId(id); },
+
+    /* ── 열기: 포털 열쇠로 감싼 비밀번호를 풀어 자료 열쇠를 만든다 ──
+       ① 이 계정의 열쇠로 ② 실패하면 이 기기에 남아 있는 다른 계정(전체 열람 권한)의 열쇠로
+       한 번 더 시도한다. 포털에서 계정만 바꿔 로그인했을 때 자료 비밀번호를 다시 묻지 않게. (2026-12-08) */
+    unlock: function (opts) {
       var self = this, s = session();
+      opts = opts || {};
       if (!s) return Promise.resolve({ ok: false, reason: 'nosession' });
       this.userId = normId(s.userId);
       this.userName = s.name || s.userId;
-      this.keyId = (this.scope ? this.scope + ':' : '') + this.userId;
+      this.keyId = this.keyIdFor(this.userId);
+      return this.openWithOwnKek().then(function (r) {
+        if (r && r.ok) return r;
+        if (opts.recover === false) return r;      /* 권한 밖 계정은 복구하지 않는다 */
+        return self.recoverFromDevice(opts.allow).then(function (r2) {
+          return (r2 && r2.ok) ? r2 : r;
+        });
+      });
+    },
+
+    /* 이 계정의 포털 열쇠로 감싼 자료 비밀번호를 푼다 */
+    openWithOwnKek: function () {
+      var self = this;
       var localWrap = lsGet(LS.wrap + this.keyId);
       return kekGet(this.userId).then(function (k) {
         if (!k || !k.key) return { reason: 'nokek' };
@@ -282,23 +314,98 @@
             .catch(function () { return null; });
         }
         return tryBox(localWrap).then(function (o) {
-          if (o && o.pw) return o;
+          if (o && o.pw) return { box: o, from: 'local' };
           return api({ action: 'key_get', id: self.keyId }).then(function (j) {
-            if (!j.found) return null;
+            if (!j || !j.found) return { missing: true };
             var box = { iv: j.iv, ct: j.ct };
             return tryBox(box).then(function (o2) {
-              if (o2 && o2.pw) { lsSet(LS.wrap + self.keyId, box); return o2; }
-              return null;
+              if (o2 && o2.pw) { lsSet(LS.wrap + self.keyId, box); return { box: o2, from: 'sheet' }; }
+              return { stale: true };
             });
-          }).catch(function () { return null; });
+          }).catch(function () { return { missing: true }; });
         });
       }).then(function (o) {
         if (o && o.reason === 'nokek') return { ok: false, reason: 'nokek' };
-        if (!o || !o.pw) return { ok: false, reason: 'needauth' };
-        self.password = o.pw;
-        self.salt = o.salt;
-        return deriveKey(o.pw, o.salt).then(function (key) { self.key = key; return { ok: true }; });
+        if (o && o.stale) return { ok: false, reason: 'badwrap' };    /* 열쇠는 있는데 안 풀린다 = 포털 비밀번호가 바뀌었다 */
+        if (!o || !o.box || !o.box.pw) return { ok: false, reason: 'nowrap' };  /* 이 계정 몫의 열쇠가 아직 없다 */
+        self.password = o.box.pw;
+        self.salt = o.box.salt;
+        return deriveKey(o.box.pw, o.box.salt).then(function (key) {
+          self.key = key;
+          return { ok: true, via: o.from };
+        }).catch(function () { return { ok: false, reason: 'badwrap' }; });
       });
+    },
+
+    /* 이 기기에 남아 있는 다른 포털 계정의 열쇠로 감싼 자료 비밀번호를 풀어 본다.
+       (같은 기기에서 관리자 계정으로 한 번 열어 둔 적이 있으면 바로 열린다.) */
+    recoverFromDevice: function (allow) {
+      var self = this;
+      var mine = normId(this.userId);
+      return kekIds().then(function (ids) {
+        var others = ids.filter(function (id) {
+          if (!id || normId(id) === mine) return false;
+          try { return allow ? !!allow(id) : true; } catch (e) { return false; }
+        });
+        if (!others.length) return null;
+        var i = 0;
+        function next() {
+          if (i >= others.length) return null;
+          var other = others[i++];
+          return kekGet(other).then(function (k) {
+            if (!k || !k.key) return next();
+            return api({ action: 'key_get', id: self.keyIdFor(other) }).then(function (j) {
+              if (!j || !j.found) return next();
+              return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(j.iv) }, k.key, b64d(j.ct))
+                .then(function (buf) { return JSON.parse(dec(new Uint8Array(buf))); })
+                .catch(function () { return null; })
+                .then(function (o) {
+                  if (!o || !o.pw) return next();
+                  return deriveKey(o.pw, o.salt).then(function (key) {
+                    self.password = o.pw; self.salt = o.salt; self.key = key;
+                    /* 받은 열쇠를 이 계정 몫으로도 감싸 둔다 (다음부터는 바로 열린다) */
+                    return self.mintWrap(o.pw, o.salt).catch(function () { return false; })
+                      .then(function () { return { ok: true, via: 'device', from: other }; });
+                  }).catch(function () { return next(); });
+                });
+            }).catch(function () { return next(); });
+          });
+        }
+        return next();
+      });
+    },
+
+    /* 이 기기에 열쇠가 남아 있는 다른 계정 몫으로 자료 비밀번호를 감싸 시트에 올려 둔다.
+       allow(id) 가 true 인 계정(전체 열람 권한)에만 나눠 준다. 이미 있으면 건드리지 않는다. */
+    shareToDeviceAccounts: function (allow) {
+      var self = this;
+      if (!this.key || !this.password || !this.salt) return Promise.resolve(0);
+      var mine = normId(this.userId);
+      return kekIds().then(function (ids) {
+        var others = ids.filter(function (id) { return id && normId(id) !== mine; });
+        var done = 0, i = 0;
+        function next() {
+          if (i >= others.length) return done;
+          var other = others[i++];
+          try { if (allow && !allow(other)) return next(); } catch (e) { return next(); }
+          return kekGet(other).then(function (k) {
+            if (!k || !k.key) return next();
+            return api({ action: 'key_get', id: self.keyIdFor(other) }).then(function (j) {
+              if (j && j.found) return next();
+              var iv = randBytes(12);
+              return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k.key,
+                enc(JSON.stringify({ v: 1, pw: self.password, salt: self.salt, at: Date.now() })))
+                .then(function (ct) {
+                  var box = { iv: b64e(iv), ct: b64e(new Uint8Array(ct)) };
+                  lsSet(LS.wrap + self.keyIdFor(other), box);
+                  return api({ action: 'key_put', id: self.keyIdFor(other), iv: box.iv, ct: box.ct })
+                    .then(function () { done++; return next(); }).catch(function () { return next(); });
+                }).catch(function () { return next(); });
+            }).catch(function () { return next(); });
+          });
+        }
+        return next();
+      }).catch(function () { return 0; });
     },
 
     /* ── 처음 시작: 자료 비밀번호를 만들어 열쇠로 감싸 둔다 ── */
@@ -605,7 +712,7 @@
     $: $, $$: $$, esc: esc, uid: uid, toast: toast,
     isoDate: isoDate, todayIso: todayIso, fmtDateKo: fmtDateKo, fmtDateShort: fmtDateShort, parseShort: parseShort,
     addMonths: addMonths, daysLeft: daysLeft, chosung: chosung, matchQuery: matchQuery, normKey: normKey,
-    session: session, kekGet: kekGet, portalUrl: portalUrl, goPortal: goPortal,
+    session: session, kekGet: kekGet, kekIds: kekIds, portalUrl: portalUrl, goPortal: goPortal,
     deriveKey: deriveKey, seal: seal, unseal: unseal, sealText: sealText, unsealText: unsealText,
     api: api, Store: Store, dev: DEV, shrinkImage: shrinkImage,
     lsGet: lsGet, lsSet: lsSet, lsDel: lsDel, b64e: b64e, b64d: b64d,

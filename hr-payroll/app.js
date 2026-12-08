@@ -228,6 +228,26 @@
     if (nm && VIEW_ALL_NAMES.indexOf(nm) >= 0) return true;
     return false;
   }
+  /* 이 계정(포털 아이디)이 전체 열람 권한인지 — 포털 계정 목록을 보며 판단한다
+     (자료 열쇠를 나눠 줄 수 있는 계정인지 확인할 때 쓴다) */
+  function portalUserOf(id) {
+    try {
+      var d = JSON.parse(localStorage.getItem('kd.portal.users.v1') || 'null');
+      var list = (d && d.users) || [];
+      for (var i = 0; i < list.length; i++) if (whoOf(list[i].id) === whoOf(id)) return list[i];
+    } catch (e) {}
+    return null;
+  }
+  function idCanViewAll(id) {
+    var w = whoOf(id);
+    if (!w) return false;
+    if (VIEW_ALL_IDS.indexOf(w) >= 0) return true;
+    var rec = portalUserOf(w);
+    if (!rec) return false;
+    var role = String(rec.role || '').toLowerCase(), appr = String(rec.apprRole || '').toLowerCase();
+    if (role === 'admin' || appr === 'chief' || appr === 'ceo' || appr === 'all') return true;
+    return VIEW_ALL_NAMES.indexOf(whoOf(rec.name)) >= 0;
+  }
   /* 로그인 계정에 해당하는 직원 기록 — 사번 또는 성명이 같으면 본인으로 본다 */
   function myEmps() {
     if (!me) return [];
@@ -534,24 +554,39 @@
     payMonth = payMonth || thisMonth();
     taxMonth = taxMonth || thisMonth();
     setAttView(window.innerWidth < 760 ? 'cal' : 'table');
-    store.unlock().then(function (r) {
-      if (r.ok) { openApp(); return; }
+    /* 이 기기에 남아 있는 다른 계정의 열쇠로도 열어 보는 것은 전체 열람 권한 계정끼리만 */
+    store.unlock({ recover: canViewAllHr(), allow: idCanViewAll }).then(function (r) {
+      if (r.ok) { openApp(r); return; }
       afterUnlockFail(r);
     }).catch(function () { afterUnlockFail({ reason: 'error' }); });
   }
   function afterUnlockFail(r) {
     if (r && r.reason === 'nosession') { showGate('gate-nosession'); return; }
-    var noKek = !!(r && r.reason === 'nokek');
+    var why = (r && r.reason) || 'error';
     K.api({ action: 'get', doc: 'hr' }).then(function (j) {
       if (j && j.iv) {
         showGate('gate-lock');
         $('#lock-msg').textContent = '';
-        $('#lock-note').textContent = noKek ? '이 기기에는 포털 열쇠가 없습니다. 포털에서 한 번 다시 로그인하면 자료 비밀번호를 묻지 않고 열립니다.' : '';
-        $('#btn-lock-portal').hidden = !noKek;
+        /* 왜 물어보는지·무엇을 하면 되는지 늘 한 줄 적어 준다 (2026-12-08) */
+        var note = '', canRelogin = true;
+        if (why === 'nokek') {
+          note = '이 기기에는 포털 열쇠가 없습니다. 포털에서 한 번 다시 로그인하면 자료 비밀번호를 묻지 않고 열립니다.';
+        } else if (why === 'badwrap') {
+          note = '포털 비밀번호를 바꾼 뒤라 이 기기에 저장된 열쇠가 오래되었습니다. 포털에서 다시 로그인하면 바로 열립니다.';
+        } else if (why === 'nowrap') {
+          note = canViewAllHr()
+            ? '이 계정 몫의 열쇠가 아직 이 기기에 없습니다. 관리자 계정으로 이 기기에서 인사·급여를 한 번 열어 두면 열쇠가 자동으로 나뉘어 다음부터는 묻지 않습니다. 지금 열려면 아래에 자료 비밀번호를 넣어 주세요.'
+            : '자료를 만든 사람에게 받은 자료 비밀번호를 넣어 주세요.';
+        } else {
+          note = '시트에 연결하지 못해 자료를 열지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+          canRelogin = false;
+        }
+        $('#lock-note').textContent = note;
+        $('#btn-lock-portal').hidden = !canRelogin;
         return;
       }
       showGate('gate-new');
-      if (noKek) {
+      if (why === 'nokek') {
         $('#new-pw-note').textContent = '이 기기에는 포털 열쇠가 없어 새 자료 비밀번호를 자동으로 감싸 둘 수 없습니다. 포털에서 한 번 다시 로그인한 뒤 여는 것을 권합니다.';
         $('#btn-new').hidden = true;
         $('#btn-new-portal').hidden = false;
@@ -563,6 +598,20 @@
       showGate('gate-err');
       $('#gate-err-m').innerHTML = '시트에 연결하지 못했습니다 · ' + esc(K.errText(e)) + '<br>인터넷을 확인한 뒤 다시 시도해 주세요.';
     });
+  }
+  /* 자료를 연 뒤 — 이 기기에 열쇠가 남아 있는 다른 전체 열람 계정에도 열쇠를 나눠 둔다
+     (폰에서 관리자 계정으로 한 번 열면, 같은 폰의 박한성 계정이 비밀번호 없이 열린다) */
+  function shareKeys(r) {
+    if (!store || !store.password) return;
+    if (!canViewAllHr()) return;
+    var KEY = 'kdhr.share.v1';
+    var last = K.lsGet(KEY) || {};
+    var now = Date.now();
+    if (last.at && now - last.at < 6 * 3600 * 1000 && last.rev === store.rev && last.uid === (me && me.userId)) return;
+    store.shareToDeviceAccounts(idCanViewAll).then(function (n) {
+      K.lsSet(KEY, { at: Date.now(), rev: store.rev, uid: (me && me.userId) || '', n: n || 0 });
+      if (n) toast('이 기기의 다른 계정에도 열쇠를 나눠 두었습니다 (' + n + ')');
+    }).catch(function () {});
   }
   function autoInit() {
     showGate(null);
@@ -608,7 +657,10 @@
     store.start();
     renderAll();
   }
-  function openApp() { afterReady(); }
+  function openApp(r) {
+    afterReady();
+    shareKeys(r);
+  }
 
   function normalizeSetting(s) {
     var d = DEF_SET();
@@ -2948,7 +3000,7 @@
     if (!pw) { $('#lock-msg').textContent = '자료 비밀번호를 넣어 주세요'; return; }
     $('#lock-msg').textContent = '확인 중…';
     store.unlockWith(pw).then(function (r) {
-      if (r.ok) { toast('자료를 열었습니다'); $('#lock-pw').value = ''; openApp(); return; }
+      if (r.ok) { toast('자료를 열었습니다'); $('#lock-pw').value = ''; openApp(r); return; }
       $('#lock-msg').textContent = r.reason === 'badpw' ? '비밀번호가 맞지 않습니다' :
         (r.reason === 'nodata' ? '시트에 자료가 없습니다' : ('열지 못했습니다 · ' + (r.error || '')));
     });
