@@ -1141,7 +1141,7 @@
       contact: book.contact || {},
       outline: book.outline || [],
       bookmarks: [],
-      shelf: opts.shelf || book.shelf || defShelf,
+      shelf: (state.shelves.indexOf(opts.shelf || book.shelf) >= 0 ? (opts.shelf || book.shelf) : defShelf),
       source: book.source || null,
       lastPage: 0,
       notePages: 0

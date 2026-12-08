@@ -1092,7 +1092,11 @@
         else if (k === 'thin') setWidth(2, 'thin');
         else if (k === 'mid') setWidth(3.5, 'mid');
         else if (k === 'thick') setWidth(6, 'thick');
-        else if (k === 'save') toast('필기 ' + flushNotes(true) + '쪽을 저장했습니다');
+        else if (k === 'save') {
+          var cnt = flushNotes(true);
+          toast(book.id ? ('필기 ' + cnt + '쪽을 저장했습니다')
+            : ('필기 ' + cnt + '쪽 — 이 이북은 기기에 저장되지 않아요. 📤 내보내기로 백업하세요'), 3600);
+        }
         else if (k === 'exp') exportNotes();
         else if (k === 'imp') importNotes();
         else if (k === 'clear') clearPageInk();
