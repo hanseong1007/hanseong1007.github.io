@@ -692,12 +692,19 @@ function applyPaperUI(){
 }
 
 /* ---------- 시트 통신 ---------- */
+/* 2026-12-08 두 토큰을 나눴다.
+   token  = 포털(보안 서버) 세션 토큰 … 서버가 '누구인지' 확인할 때 쓴다.
+   stoken = 이 앱의 시트 토큰(180일)    … 서버가 '시트를 쓸 수 있는지' 확인할 때 쓴다.
+   예전에는 포털 토큰이 token 칸을 덮어써서 목록·저장·삭제가 늘 '로그인 정보가 만료'로 실패했다. */
 function api(payload,timeoutMs){
   var ms=timeoutMs||25000;
   if(!PL_URL) return Promise.reject(new Error('시트 주소가 아직 설정되지 않았습니다'));
   var body={}, k;
   for(k in payload){ body[k]=payload[k]; }
-  if(window.KDWSEC && KDWSEC.token()) body.token=KDWSEC.token();      /* 2026-11-27 서버 세션 토큰 */
+  if(body.token && !body.stoken) body.stoken=body.token;    /* 옛 호출 방식 호환 */
+  delete body.token;
+  body.token=(window.KDWSEC && KDWSEC.token())?KDWSEC.token():'';
+  body.ua=(navigator.userAgent||'').slice(0,90);
   var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
   var t=setTimeout(function(){ if(ctl) ctl.abort(); }, ms);
   return fetch(PL_URL,{
@@ -726,9 +733,13 @@ function sharedUsers(){
   return fetch(SHARED_USERS+q,{cache:'no-store',redirect:'follow'})
     .then(function(r){ return r.text(); })
     .then(function(txt){
-      var j=JSON.parse(txt);
-      if(j && j.needLogin) throw new Error('로그인이 필요합니다');
-      var doc=JSON.parse(j.usersJson||'{}');
+      var j=null;
+      try{ j=JSON.parse(txt); }catch(e){ throw new Error('계정 목록 응답을 읽지 못했습니다'); }
+      if(j && j.needLogin) throw new Error('포털 로그인이 필요합니다');
+      /* usersJson 이 없을 때 JSON.parse("undefined") 로 터지지 않게 한다 */
+      var raw=(j&&typeof j.usersJson==='string')?j.usersJson:'';
+      var doc=null;
+      try{ doc=JSON.parse(raw||'{}'); }catch(e){ doc=null; }
       if(!doc||!Array.isArray(doc.users)) throw new Error('계정 목록을 읽지 못했습니다');
       return doc.users;
     });
@@ -778,6 +789,50 @@ function getSession(){
 }
 function clearSession(){ LS.del(K_SESS); LS.sdel(K_TMP); }
 
+/* ---------- 시트 토큰(이 앱 전용 180일 열쇠) ---------- */
+function savedToken(){
+  if(!S.user) return '';
+  var t=LS.get(kTok(S.user.id),null);
+  if(t&&t.token&&Number(t.exp)>Date.now()) return t.token;
+  return '';
+}
+function storeToken(j){
+  if(!S.user||!j||!j.token) return '';
+  S.token=j.token;
+  LS.set(kTok(S.user.id),{v:1,token:j.token,exp:j.exp,at:Date.now()});
+  return j.token;
+}
+/* 비밀번호 없이 연결: ① 이 기기에 저장된 토큰 ② 포털 로그인으로 서버에서 바로 발급(stoken) */
+function ensureSheetToken(force){
+  if(!force&&S.token) return Promise.resolve(S.token);
+  if(!force){ var old=savedToken(); if(old){ S.token=old; return Promise.resolve(old); } }
+  if(window.KDWSEC && KDWSEC.token()){
+    return api({action:'stoken'}).then(function(j){ return storeToken(j); }).catch(function(){ return ''; });
+  }
+  return Promise.resolve('');
+}
+/* 시트 요청 하나 — 토큰이 만료됐으면 새 토큰(또는 비밀번호 한 번)으로 한 번 더 시도한다 */
+function sheetAction(payload){
+  var body={}, k;
+  for(k in payload){ body[k]=payload[k]; }
+  function attempt(){
+    if(!body.stoken) body.stoken=S.token||savedToken();
+    return api(body);
+  }
+  return attempt().catch(function(e){
+    if(!(e&&e.needLogin)) throw e;
+    if(S.user) LS.del(kTok(S.user.id));
+    S.token='';
+    return ensureSheetToken(true).then(function(tok){
+      if(tok){ body.stoken=tok; return api(body); }
+      return askSheetLogin().then(function(t2){
+        if(!t2) throw e;
+        body.stoken=t2; return api(body);
+      });
+    });
+  });
+}
+
 /* ---------- 열쇠 ---------- */
 function ensureKey(u){
   var W=LS.get(kWrap(u.id),null);
@@ -819,7 +874,7 @@ function fetchAll(token){
   var all=[],page=1,pages=1,size=900,guard=0;
   function step(){
     if(page>pages||guard++>12) return Promise.resolve(all);
-    return api({action:'list',id:S.user.id,token:token,page:page,size:size}).then(function(j){
+    return api({action:'list',id:S.user.id,stoken:token,page:page,size:size}).then(function(j){
       pages=j.pages||1;
       var part=rowsFromSheet(j.rows||[]);
       for(var i=0;i<part.length;i++) all.push(part[i]);
@@ -1139,39 +1194,44 @@ function sheetLogin(id,pw){
     return j;
   });
 }
-function loadRows(){
+function loadRows(tries){
+  tries=tries||0;
   var cached=loadCache();
   if(cached.length){ S.rows=cached; S.src='cache'; applyFilter(); }
-  var tok=S.token;
-  if(!tok){
-    var t=LS.get(kTok(S.user.id),null);
-    if(t&&t.token&&t.exp>Date.now()) tok=t.token;
-  }
-  if(!tok){ setSync('시트 로그인이 필요합니다 · 아래 🔄 새로고침을 눌러 다시 로그인하세요','warn'); return Promise.resolve(); }
-  S.token=tok;
+  if(!S.user) return Promise.resolve();
   setSync('시트에서 거래처 목록을 불러오는 중…');
-  return fetchAll(tok).then(function(rows){
-    if(!rows.length){ setSync('시트에서 받은 자료가 없습니다','warn'); return; }
-    S.rows=rows; S.src='sheet';
-    saveCache();
-    S.sel=null;
-    applyFilter();
-    var at=new Date();
-    setSync('구글 시트 연동 · '+rows.length.toLocaleString()+'곳 · '+at.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 기준');
-  }).catch(function(e){
-    if(e&&e.needLogin&&S.user){
-      /* 포털 로그인 토큰이 만료됐다 — 만료된 표시를 지우고 다시 받을 수 있게 한다 */
-      LS.del(kTok(S.user.id)); S.token='';
-      setSync('시트 로그인이 만료되었습니다 · 비밀번호를 한 번 넣어 다시 연결해 주세요','warn');
-      if(cached.length){ S.rows=cached; S.src='cache'; applyFilter(); }
-      askSheetLogin();
-      return;
+  return ensureSheetToken(false).then(function(tok){
+    if(!tok){
+      if(cached.length){ setSync('이 기기에 저장된 목록을 표시 중입니다 · 🔄 시트 새로고침을 누르면 시트에서 새로 받습니다','warn'); return; }
+      setSync('시트 로그인이 필요합니다 · 비밀번호를 한 번 넣어 연결해 주세요','warn');
+      return askSheetLogin().then(function(t2){ if(t2&&tries<1) return loadRows(tries+1); });
     }
-    if(cached.length){
-      setSync('시트 연결 실패 — 이 기기에 저장된 목록으로 표시 중 ('+cached.length.toLocaleString()+'곳)','warn');
-    } else {
-      setSync('시트에 연결하지 못했습니다 · '+e.message,'err');
-    }
+    return fetchAll(tok).then(function(rows){
+      if(!rows.length){ setSync('시트에서 받은 자료가 없습니다','warn'); return; }
+      S.rows=rows; S.src='sheet';
+      saveCache();
+      S.sel=null;
+      applyFilter();
+      var at=new Date();
+      setSync('구글 시트 연동 · '+rows.length.toLocaleString()+'곳 · '+at.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 기준');
+    }).catch(function(e){
+      if(e&&e.needLogin&&S.user){
+        /* 시트 토큰이 만료됐다 — 지우고 새로 받는다(포털 세션이 살아 있으면 비밀번호 없이) */
+        LS.del(kTok(S.user.id)); S.token='';
+        setSync('시트 로그인이 만료되었습니다 · 비밀번호를 한 번 넣어 다시 연결해 주세요','warn');
+        if(cached.length){ S.rows=cached; S.src='cache'; applyFilter(); }
+        if(tries>=1) return;
+        return ensureSheetToken(true).then(function(t2){
+          if(t2) return loadRows(tries+1);
+          return askSheetLogin().then(function(t3){ if(t3) return loadRows(tries+1); });
+        });
+      }
+      if(cached.length){
+        setSync('시트 연결 실패 — 이 기기에 저장된 목록으로 표시 중 ('+cached.length.toLocaleString()+'곳)','warn');
+      } else {
+        setSync('시트에 연결하지 못했습니다 · '+e.message,'err');
+      }
+    });
   });
 }
 
@@ -1251,21 +1311,13 @@ function trySSO(){
   setSession(S.user,true);
   $('#gate').hidden=true; $('#app').hidden=false;
   $('#hd-who').textContent=(S.user.name||S.user.id)+' 님';
-  var t=LS.get(kTok(u.id),null);
-  if(t&&t.token&&t.exp>Date.now()) S.token=t.token;
+  S.token=savedToken();
   var cached=loadCache();
   if(cached.length){ S.rows=cached; S.src='cache'; applyFilter(); }
   fitPreview();
-  if(S.token){
-    /* 포털 로그인 때 함께 받아 둔 시트 토큰 — 비밀번호를 다시 묻지 않고 바로 연결한다 */
-    setSync('포털 로그인으로 들어왔습니다 · 시트에서 거래처 목록을 불러오는 중…');
-    loadRows();
-  } else if(!cached.length){
-    askSheetLogin();          /* 포털 로그인 없이 이 화면만 연 경우: 비밀번호 한 번으로 180일 열쇠 */
-  } else {
-    setSync('이 기기에 저장된 목록을 표시 중입니다 · 🔄 를 누르면 시트에서 새로 받습니다','warn');
-    toast('새 자료를 받으려면 🔄 시트 새로고침을 누르세요');
-  }
+  /* 포털 로그인으로 들어왔으면 서버에서 시트 토큰을 바로 받아 비밀번호 없이 연결한다(2026-12-08) */
+  setSync('포털 로그인으로 들어왔습니다 · 시트에 연결하는 중…');
+  loadRows();
   return true;
 }
 function logout(){
@@ -1277,8 +1329,10 @@ function logout(){
 }
 
 /* ---------- 시트 다시 연결 (토큰 없음/만료) ---------- */
+/* 창을 띄우고, 연결되면 시트 토큰을, 닫으면 ''을 돌려주는 Promise */
+var _sheetLoginPromise=null;
 function askSheetLogin(){
-  if(document.getElementById('reLogin')) return;
+  if(_sheetLoginPromise) return _sheetLoginPromise;
   var m=document.createElement('div');
   m.className='modal'; m.id='reLogin';
   m.innerHTML='<div class="box"><h3>시트 다시 연결</h3>'
@@ -1291,20 +1345,40 @@ function askSheetLogin(){
     +'<button class="btn primary" id="rl-ok" type="button">연결</button></div></div>';
   document.body.appendChild(m);
   $('#rl-pw').focus();
-  function close(){ m.remove(); }
-  $('#rl-cancel').onclick=close;
-  m.addEventListener('click',function(e){ if(e.target===m) close(); });
   $('#rl-pw').addEventListener('keydown',function(e){ if(e.key==='Enter') $('#rl-ok').click(); });
-  $('#rl-ok').onclick=function(){
-    var id=$('#rl-id').value.trim(), pw=$('#rl-pw').value;
-    if(!id||!pw){ $('#rl-msg').textContent='아이디와 비밀번호를 넣어 주세요'; return; }
-    this.disabled=true; $('#rl-msg').textContent='연결 중…';
-    api({action:'login',id:id,pw:pw}).then(function(j){
-      S.token=j.token;
-      LS.set(kTok(S.user.id),{v:1,token:j.token,exp:j.exp});
-      close(); loadRows();
-    }).catch(function(e){ $('#rl-ok').disabled=false; $('#rl-msg').textContent='연결하지 못했습니다 · '+e.message; });
-  };
+  _sheetLoginPromise=new Promise(function(resolve){
+    var done=false;
+    function finish(tok){
+      if(done) return;
+      done=true; _sheetLoginPromise=null;
+      try{ m.remove(); }catch(e){}
+      resolve(tok||'');
+    }
+    $('#rl-cancel').onclick=function(){ finish(''); };
+    m.addEventListener('click',function(e){ if(e.target===m) finish(''); });
+    $('#rl-ok').onclick=function(){
+      var id=$('#rl-id').value.trim(), pw=$('#rl-pw').value;
+      var msg=$('#rl-msg');
+      if(!id||!pw){ msg.textContent='아이디와 비밀번호를 넣어 주세요'; return; }
+      this.disabled=true; msg.textContent='연결 중…';
+      /* ① 포털 세션부터 새로 받는다(만료됐어도 비밀번호를 아는 이 순간에 갱신)
+         ② 그 토큰으로 이 앱의 시트 토큰을 받는다 */
+      var sec=window.KDWSEC;
+      var step=(sec&&sec.login)?sec.login(id,pw,{app:'parcel'}):Promise.resolve({ok:true});
+      step.then(function(sj){
+        if(sj&&sj.ok===false) throw new Error(sec.loginMessage?sec.loginMessage(sj):'로그인하지 못했습니다');
+        return api({action:'login',id:id,pw:pw});
+      }).then(function(j){
+        var tok=storeToken(j);
+        toast('시트에 연결했습니다');
+        finish(tok);
+      }).catch(function(e){
+        var b=$('#rl-ok'); if(b) b.disabled=false;
+        if(msg) msg.textContent='연결하지 못했습니다 · '+((e&&e.message)||e);
+      });
+    };
+  });
+  return _sheetLoginPromise;
 }
 
 /* ---------- 거래처 편집 ---------- */
@@ -1335,8 +1409,8 @@ function openEditor(row){
       addr:$('#ed-addr').value.trim(), biz:$('#ed-biz').value.trim() };
     if(!row2.name && !row2.code){ $('#ed-msg').textContent='고객명을 넣어 주세요'; return; }
     var btn=this; btn.disabled=true; $('#ed-msg').textContent='저장 중…';
-    api({action:'save',id:S.user.id,token:S.token,row:row2}).then(function(j){
-      var saved=j.saved;
+    sheetAction({action:'save',id:S.user.id,stoken:S.token,row:row2}).then(function(j){
+      var saved=j.saved||row2;
       var idx=-1;
       for(var i=0;i<S.rows.length;i++) if(S.rows[i].code===saved.code){ idx=i; break; }
       if(idx>=0) S.rows[idx]=saved; else S.rows.unshift(saved);
@@ -1351,7 +1425,7 @@ function openEditor(row){
     if(!isAdmin(S.user)){ $('#ed-msg').textContent='삭제는 관리자만 할 수 있습니다'; return; }
     if(!confirm('['+(row.code||'')+'] '+(row.name||'')+' 거래처를 시트에서 지울까요?')) return;
     del.disabled=true;
-    api({action:'del',id:S.user.id,token:S.token,code:row.code}).then(function(){
+    sheetAction({action:'del',id:S.user.id,stoken:S.token,code:row.code}).then(function(){
       var out=[];
       for(var i=0;i<S.rows.length;i++) if(S.rows[i].code!==row.code) out.push(S.rows[i]);
       S.rows=out; if(S.sel&&S.sel.code===row.code) S.sel=null;
@@ -1476,8 +1550,7 @@ function wire(){
   $('#hd-add').onclick=function(){ openEditor(null); };
   $('#hd-refresh').onclick=function(){
     if(!S.user) return;
-    if(!S.token){ askSheetLogin(); return; }
-    loadRows();
+    loadRows();          /* 저장된 토큰 → 없으면 포털 토큰으로 발급 → 그래도 안 되면 비밀번호 한 번 */
   };
   $('#hd-portal').onclick=function(){ location.href=portalHome(); };
   $('#hd-logout').onclick=function(){ if(confirm('로그아웃할까요?')) logout(); };
@@ -1512,8 +1585,7 @@ function boot(){
       S.key=ensureKey(u);
       $('#gate').hidden=true; $('#app').hidden=false;
       $('#hd-who').textContent=(S.user.name||S.user.id)+' 님';
-      var t=LS.get(kTok(u.id),null);
-      if(t&&t.token&&t.exp>Date.now()){ S.token=t.token; }
+      S.token=savedToken();
       fitPreview();
       loadRows();
       return;

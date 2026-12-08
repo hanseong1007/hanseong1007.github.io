@@ -1044,7 +1044,9 @@
     return fetch(PL_URL, {
       method:'POST', cache:'no-store', redirect:'follow',
       headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify({ action:'login', id:normId(id), pw:String(pw) }),
+      body: JSON.stringify({ action:'login', id:normId(id), pw:String(pw),
+        /* 2026-12-08: 시트가 계정 목록을 확인하려면 포털 세션 토큰이 함께 있어야 한다 */
+        token:(window.KDWSEC && KDWSEC.token()) || '' }),
       signal: ctl ? ctl.signal : undefined
     }).then(function(r){
       if(!r.ok) throw new Error('HTTP ' + r.status);
