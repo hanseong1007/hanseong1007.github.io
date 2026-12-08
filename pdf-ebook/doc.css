@@ -1,0 +1,319 @@
+/* ==========================================================================
+   문서 열기·편집 화면 (엑셀 · 한글 · 파워포인트)  — doc.css
+   ========================================================================== */
+body.dv-open { overflow: hidden; }
+
+.dv {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  background: #f2f6f3;
+  color: #16211c;
+  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic",
+               "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+}
+.dv * { box-sizing: border-box; }
+
+.dv-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc(7px + env(safe-area-inset-top)) 8px 7px;
+  background: #14663c;
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(16, 72, 44, .25);
+}
+.dv-title { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
+.dv-title b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dv-title span {
+  display: block;
+  font-size: 10.5px;
+  color: #cfe9da;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dv-btn {
+  flex: 0 0 auto;
+  appearance: none;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+  white-space: nowrap;
+}
+.dv-btn i { font-style: normal; }
+.dv-btn.primary { background: #7fd7a4; border-color: #7fd7a4; color: #0c4025; }
+.dv-btn:active { transform: scale(.96); }
+
+.dv-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding: 7px 8px;
+  background: #fff;
+  border-bottom: 1px solid #dfe7e2;
+  scrollbar-width: none;
+}
+.dv-tabs::-webkit-scrollbar { display: none; }
+.dv-tabs[hidden] { display: none !important; }
+.dv-tab {
+  flex: 0 0 auto;
+  border: 1px solid #dfe7e2;
+  background: #f7faf8;
+  color: #4c5c53;
+  border-radius: 9px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dv-tab.on { background: #14663c; border-color: #14663c; color: #fff; }
+
+.dv-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dv-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #dfe7e2;
+  overflow-x: auto;
+}
+.dv-foot[hidden] { display: none !important; }
+.dv-mini {
+  flex: 0 0 auto;
+  border: 1px solid #dfe7e2;
+  background: #f7faf8;
+  color: #35513f;
+  border-radius: 9px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dv-hint { margin-left: auto; font-size: 11.5px; color: #7a8a80; white-space: nowrap; }
+
+/* ── 엑셀 표 ─────────────────────────────────────────────────────────── */
+.dv-gridwrap { overflow: auto; background: #fff; border: 1px solid #dfe7e2; border-radius: 10px; }
+.dv-grid { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; }
+.dv-grid th, .dv-grid td {
+  border-right: 1px solid #e6ede8;
+  border-bottom: 1px solid #e6ede8;
+  padding: 0;
+}
+.dv-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #eaf4ee;
+  color: #2f5a44;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 6px 8px;
+  min-width: 80px;
+}
+.dv-grid thead th.cnr { left: 0; z-index: 3; min-width: 38px; width: 38px; }
+.dv-grid tbody th.rh {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #f3f8f5;
+  color: #7a8a80;
+  font-size: 11px;
+  font-weight: 700;
+  width: 38px;
+  min-width: 38px;
+  text-align: center;
+  padding: 4px 2px;
+}
+.dv-grid td {
+  min-width: 80px;
+  max-width: 260px;
+  padding: 5px 8px;
+  vertical-align: top;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #1d2a23;
+  outline: none;
+}
+.dv-grid td:focus { background: #eefbf3; box-shadow: inset 0 0 0 2px #7fd7a4; }
+.dv-more { margin-top: 8px; font-size: 11.5px; color: #7a8a80; }
+
+/* ── 한글(hwpx) ───────────────────────────────────────────────────────── */
+.dv-p {
+  background: #fff;
+  border: 1px solid #e6ede8;
+  border-radius: 8px;
+  padding: 9px 12px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.62;
+  color: #1d2a23;
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 22px;
+}
+.dv-p:focus { border-color: #9ccdb3; box-shadow: 0 0 0 2px #dff1e7; background: #fbfefc; }
+.dv-p-empty { min-height: 26px; }
+.dv-ptable {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4px 0 12px;
+  background: #fff;
+  font-size: 12.5px;
+  table-layout: fixed;
+}
+.dv-ptable td {
+  border: 1px solid #cfdcd4;
+  padding: 6px 8px;
+  vertical-align: top;
+  outline: none;
+  word-break: break-word;
+  white-space: pre-wrap;
+  color: #1d2a23;
+}
+.dv-ptable td:focus { background: #eefbf3; box-shadow: inset 0 0 0 2px #7fd7a4; }
+.dv-sec {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #6c7d74;
+  margin: 12px 2px 6px;
+  letter-spacing: .3px;
+}
+
+/* ── 파워포인트 ───────────────────────────────────────────────────────── */
+.dv-slide {
+  background: #fff;
+  border: 1px solid #dfe7e2;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 6px 16px rgba(18, 40, 29, .08);
+}
+.dv-slide img { display: block; width: 100%; height: auto; }
+.dv-note { font-size: 11.8px; color: #6c7d74; margin: 8px 2px; line-height: 1.6; }
+.dv-boxes { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.dv-box {
+  display: block;
+  background: #fff;
+  border: 1px solid #dfe7e2;
+  border-radius: 10px;
+  padding: 8px 10px 10px;
+}
+.dv-box span { display: block; font-size: 11px; font-weight: 800; color: #6c7d74; margin-bottom: 5px; }
+.dv-box textarea {
+  width: 100%;
+  border: 1px solid #e2eae6;
+  border-radius: 8px;
+  padding: 8px 9px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-family: inherit;
+  color: #1d2a23;
+  resize: vertical;
+  background: #fbfdfc;
+}
+.dv-box textarea:focus { outline: 2px solid #bfe0cd; border-color: #9ccdb3; background: #fff; }
+
+/* ── 진행 · 알림 ─────────────────────────────────────────────────────── */
+.dv-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 20, 15, .45);
+}
+.dv-busy[hidden] { display: none !important; }
+.dv-busy-in {
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px 22px;
+  text-align: center;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, .28);
+}
+.dv-busy-in b { display: block; font-size: 14px; margin-bottom: 4px; }
+.dv-busy-in span { font-size: 12px; color: #6c7d74; }
+.dv-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%) translateY(8px);
+  max-width: 86%;
+  padding: 10px 15px;
+  border-radius: 12px;
+  background: rgba(12, 24, 18, .94);
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.5;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s, transform .2s;
+  z-index: 8;
+  text-align: center;
+}
+.dv-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (max-width: 760px) {
+  .dv-btn i { display: none; }
+  .dv-head { gap: 4px; }
+  .dv-title b { font-size: 12.5px; }
+  .dv-body { padding: 8px; }
+  .dv-grid thead th { min-width: 68px; }
+  .dv-grid td { min-width: 68px; }
+}
+
+/* 닫기 확인 (안드로이드 WebView 에 confirm 이 없어 직접 띄웁니다) */
+.dv-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(10, 20, 15, .5);
+}
+.dv-confirm-card {
+  width: min(340px, 100%);
+  background: #fff;
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .3);
+}
+.dv-confirm-card b { display: block; font-size: 14px; line-height: 1.5; margin-bottom: 14px; }
+.dv-confirm-row { display: flex; justify-content: flex-end; gap: 8px; }
+.dv-mini.danger { background: #14663c; border-color: #14663c; color: #fff; }

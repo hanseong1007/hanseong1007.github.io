@@ -477,3 +477,109 @@ button { cursor: pointer; }
 @media (max-width: 380px) {
   .lib { grid-template-columns: 1fr; }
 }
+
+/* ── 책꽂이 (내 이북 보관함 → 📚 내 책꽂이) ───────────────────────────── */
+.shelf-top { margin: 0 0 10px; }
+.shelf-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 9px;
+  scrollbar-width: none;
+}
+.shelf-tabs::-webkit-scrollbar { display: none; }
+.stab {
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #4c5c53;
+  white-space: nowrap;
+}
+.stab.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.shelf-tools { display: flex; gap: 7px; align-items: center; }
+#lib-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--ink);
+}
+#lib-search:focus { outline: 2px solid #bfe0cd; border-color: #9ccdb3; }
+#lib-sort {
+  flex: 0 0 auto;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #4c5c53;
+  padding: 0 6px;
+}
+#lib-add { flex: 0 0 auto; height: 38px; border-radius: 11px; }
+
+.shelves { display: flex; flex-direction: column; gap: 18px; }
+.shelfblk {
+  position: relative;
+  padding: 12px 12px 0;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(180deg, #f9fcf9, #f1f6f2);
+  border: 1px solid #e3ece6;
+  border-bottom: 0;
+}
+.shelfhd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.shelfhd b { font-size: 13px; color: #2f4038; letter-spacing: -.2px; }
+.shelfhd small { font-size: 11px; color: var(--muted); }
+.shelfrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding-bottom: 10px;
+}
+.shelfrow .bcard { box-shadow: 0 8px 16px rgba(18, 40, 29, .1); }
+.shelfplate {
+  height: 13px;
+  margin: 0 -12px;
+  border-radius: 0 0 9px 9px;
+  background: linear-gradient(180deg, #dbc8a7, #c3ab85);
+  box-shadow: 0 10px 16px rgba(90, 70, 40, .16), inset 0 1px 0 rgba(255, 255, 255, .45);
+}
+
+.bcard .cov .prog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, .35);
+  z-index: 2;
+}
+.bcard .cov .prog i { display: block; height: 100%; background: #7fd7a4; }
+.bcard .cov .n { bottom: 9px; z-index: 2; }
+.bcard .cov .inkb {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #eafff2;
+  background: rgba(20, 102, 60, .88);
+  padding: 2px 7px;
+  border-radius: 7px;
+  z-index: 2;
+}
+
+@media (max-width: 720px) {
+  .shelf-tools { flex-wrap: wrap; }
+  #lib-search { flex: 1 1 100%; order: -1; }
+  .shelfrow { grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 10px; }
+}

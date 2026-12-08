@@ -45,7 +45,8 @@
 
     var aspect = book.aspect || 0.7071;
     var narrow = function () { return global.innerWidth < 760; };
-    var mode = opts.mode || (narrow() ? 'single' : 'spread');
+    /* 가로로 넓은 쪽(엑셀·파워포인트)은 두 쪽을 나란히 두면 너무 작아져서 한 쪽으로 보여 줍니다 */
+    var mode = opts.mode || ((narrow() || aspect > 1.05) ? 'single' : 'spread');
     if (n === 1) mode = 'single';
 
     var state = { spread: 0, page: 0, zoom: 1, panX: 0, panY: 0, busy: false };
@@ -57,12 +58,44 @@
         '<button class="fb-btn" data-a="close" aria-label="닫기">' + SVG.close + '</button>' +
         '<div class="fb-title"><b></b><span></span></div>' +
         '<button class="fb-btn" data-a="mode" title="1쪽 / 2쪽 보기"><span class="lb">2쪽</span></button>' +
+        '<button class="fb-btn" data-a="pen" title="필기"><span class="pem">✏️</span><span class="lb">필기</span></button>' +
         '<button class="fb-btn" data-a="toc" aria-label="목차">' + SVG.list + '</button>' +
         '<button class="fb-btn" data-a="thumbs" aria-label="쪽 미리보기">' + SVG.grid + '</button>' +
         '<button class="fb-btn only-pc" data-a="zoomOut" aria-label="축소">' + SVG.zoomOut + '</button>' +
         '<button class="fb-btn only-pc" data-a="zoomIn" aria-label="확대">' + SVG.zoomIn + '</button>' +
         '<button class="fb-btn" data-a="full" aria-label="전체 화면">' + SVG.expand + '</button>' +
         '<button class="fb-btn" data-a="more" aria-label="더 보기">' + SVG.more + '</button>' +
+      '</div>' +
+      '<div class="fb-tools" hidden>' +
+        '<div class="fb-trow">' +
+          '<button class="fb-tbtn on" data-t="pen">✏️ 펜</button>' +
+          '<button class="fb-tbtn" data-t="hl">🖍 형광펜</button>' +
+          '<button class="fb-tbtn" data-t="text">🅣 메모</button>' +
+          '<button class="fb-tbtn" data-t="er">🧽 지우개</button>' +
+          '<span class="fb-tsep"></span>' +
+          '<button class="fb-tbtn sq" data-t="undo" title="실행 취소">↶</button>' +
+          '<button class="fb-tbtn sq" data-t="redo" title="다시 실행">↷</button>' +
+        '</div>' +
+        '<div class="fb-trow">' +
+          '<span class="fb-colors">' +
+            '<button class="fb-col on" data-c="#1f2933" style="--c:#1f2933" aria-label="검정"></button>' +
+            '<button class="fb-col" data-c="#e53935" style="--c:#e53935" aria-label="빨강"></button>' +
+            '<button class="fb-col" data-c="#1e64d8" style="--c:#1e64d8" aria-label="파랑"></button>' +
+            '<button class="fb-col" data-c="#159a4b" style="--c:#159a4b" aria-label="초록"></button>' +
+            '<button class="fb-col" data-c="#ffd60a" style="--c:#ffd60a" aria-label="형광노랑"></button>' +
+            '<button class="fb-col" data-c="#ff5fa2" style="--c:#ff5fa2" aria-label="형광분홍"></button>' +
+          '</span>' +
+          '<span class="fb-tsep"></span>' +
+          '<button class="fb-tbtn" data-t="thin">얇게</button>' +
+          '<button class="fb-tbtn on" data-t="mid">보통</button>' +
+          '<button class="fb-tbtn" data-t="thick">굵게</button>' +
+        '</div>' +
+        '<div class="fb-trow">' +
+          '<button class="fb-tbtn" data-t="save">💾 필기 저장</button>' +
+          '<button class="fb-tbtn" data-t="exp">📤 내보내기</button>' +
+          '<button class="fb-tbtn" data-t="imp">📥 불러오기</button>' +
+          '<button class="fb-tbtn danger" data-t="clear">🗑 이 쪽 지우기</button>' +
+        '</div>' +
       '</div>' +
       '<div class="fb-stage">' +
         '<button class="fb-arrow prev" data-a="prev" aria-label="이전 쪽">' + SVG.prev + '</button>' +
@@ -72,6 +105,8 @@
           '<div class="fb-spine"></div>' +
           '<div class="fb-leaf"><div class="fb-face front"></div><div class="fb-face back"></div></div>' +
           '<div class="fb-single"></div>' +
+          '<canvas class="fb-ink left"></canvas>' +
+          '<canvas class="fb-ink right"></canvas>' +
         '</div>' +
         '<button class="fb-arrow next" data-a="next" aria-label="다음 쪽">' + SVG.next + '</button>' +
         '<div class="fb-toast"></div>' +
@@ -110,6 +145,468 @@
     var toastEl = $('.fb-toast');
     var titleEl = $('.fb-title b');
     var subEl = $('.fb-title span');
+    var inkLeft = $('.fb-ink.left');
+    var inkRight = $('.fb-ink.right');
+
+    /* ── 필기(잉크) 레이어 ─────────────────────────────────────────
+       필기는 쪽마다 0~1 로 정규화한 좌표로 저장합니다. 그래서 화면 크기·
+       확대·인쇄·단일 HTML 이북 어디에서든 같은 자리에 그려집니다. */
+    var INK_FONT = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+    var ink = {
+      on: false,
+      tool: 'pen',
+      color: '#1f2933',
+      width: 3.5,
+      notes: (opts.notes && typeof opts.notes === 'object') ? opts.notes
+             : (book.notes && typeof book.notes === 'object') ? book.notes : {},
+      hist: {},
+      hi: {},
+      drawing: null,
+      dragText: null,
+      eraseOn: false,
+      erasePage: 0,
+      eraseBefore: null,
+      saveTimer: 0
+    };
+
+    function inkOf(p) {
+      var it = ink.notes[p];
+      if (!it) { it = ink.notes[p] = { strokes: [], texts: [] }; }
+      if (!it.strokes) it.strokes = [];
+      if (!it.texts) it.texts = [];
+      return it;
+    }
+    function inkHas(p) {
+      var it = ink.notes[p];
+      return !!(it && ((it.strokes && it.strokes.length) || (it.texts && it.texts.length)));
+    }
+    function inkPageCount() {
+      var c = 0;
+      Object.keys(ink.notes).forEach(function (k) { if (inkHas(Number(k))) c++; });
+      return c;
+    }
+    function snapOf(p) { var it = inkOf(p); return JSON.stringify({ s: it.strokes, t: it.texts }); }
+    function restoreSnap(p, json) {
+      try {
+        var o = JSON.parse(json);
+        ink.notes[p] = { strokes: o.s || [], texts: o.t || [] };
+      } catch (e) {}
+    }
+    function commitWith(p, before) {
+      var arr = ink.hist[p];
+      if (!arr) { arr = ink.hist[p] = [before]; ink.hi[p] = 0; }
+      var i = ink.hi[p] == null ? arr.length - 1 : ink.hi[p];
+      arr = arr.slice(0, i + 1);
+      arr.push(snapOf(p));
+      if (arr.length > 60) arr.shift();
+      ink.hist[p] = arr;
+      ink.hi[p] = arr.length - 1;
+      scheduleSave();
+    }
+    function undoInk() {
+      var p = state.page;
+      var arr = ink.hist[p] || (ink.hist[p] = [snapOf(p)]);
+      var i = ink.hi[p] == null ? arr.length - 1 : ink.hi[p];
+      if (i <= 0) { toast('되돌릴 필기가 없습니다'); return; }
+      ink.hi[p] = i - 1;
+      restoreSnap(p, arr[i - 1]);
+      redrawInk();
+      scheduleSave();
+    }
+    function redoInk() {
+      var p = state.page;
+      var arr = ink.hist[p];
+      if (!arr) { toast('다시 실행할 필기가 없습니다'); return; }
+      var i = ink.hi[p] == null ? arr.length - 1 : ink.hi[p];
+      if (i >= arr.length - 1) { toast('다시 실행할 필기가 없습니다'); return; }
+      ink.hi[p] = i + 1;
+      restoreSnap(p, arr[i + 1]);
+      redrawInk();
+      scheduleSave();
+    }
+
+    function scheduleSave() {
+      clearTimeout(ink.saveTimer);
+      ink.saveTimer = setTimeout(flushNotes, 600);
+    }
+    function flushNotes(quiet) {
+      clearTimeout(ink.saveTimer);
+      ink.saveTimer = 0;
+      Object.keys(ink.notes).forEach(function (k) {
+        if (!inkHas(Number(k))) delete ink.notes[k];
+      });
+      if (opts.onNotesChange) {
+        try { opts.onNotesChange(ink.notes, inkPageCount()); } catch (e) {}
+      }
+      if (!quiet) return inkPageCount();
+    }
+
+    function fitCanvas(cv) {
+      var r = cv.getBoundingClientRect();
+      var dpr = Math.min(2, global.devicePixelRatio || 1);
+      var w = Math.max(1, Math.round(r.width * dpr));
+      var hh = Math.max(1, Math.round(r.height * dpr));
+      if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
+    }
+
+    function drawInkOn(g, page, W, H) {
+      if (!inkHas(page)) return;
+      var it = ink.notes[page];
+      (it.strokes || []).forEach(function (s) {
+        var pts = s.p || [];
+        if (pts.length < 2) return;
+        g.save();
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.strokeStyle = s.c || '#1f2933';
+        var lw = (s.w || 3) * W / 1000;
+        if (s.t === 'hl') {
+          g.globalAlpha = 0.34;
+          g.lineWidth = Math.max(lw * 3.2, 10 * W / 1000);
+          g.lineCap = 'butt';
+        } else {
+          g.globalAlpha = 1;
+          g.lineWidth = Math.max(lw, 1.1);
+        }
+        g.beginPath();
+        g.moveTo(pts[0] * W, pts[1] * H);
+        for (var i = 2; i < pts.length; i += 2) g.lineTo(pts[i] * W, pts[i + 1] * H);
+        if (pts.length === 2) g.lineTo(pts[0] * W + 0.1, pts[1] * H + 0.1);
+        g.stroke();
+        g.restore();
+      });
+      (it.texts || []).forEach(function (t) {
+        var fs = Math.max(9, (t.s || 0.032) * H);
+        g.save();
+        g.fillStyle = t.c || '#1f2933';
+        g.font = '600 ' + fs + 'px ' + INK_FONT;
+        g.textBaseline = 'top';
+        String(t.text || '').split('\n').forEach(function (ln, i) {
+          g.fillText(ln, t.x * W, t.y * H + i * fs * 1.25);
+        });
+        g.restore();
+      });
+    }
+
+    function drawPage(cv, page) {
+      fitCanvas(cv);
+      var g = cv.getContext('2d');
+      g.clearRect(0, 0, cv.width, cv.height);
+      if (page < 0 || page >= n) return;
+      drawInkOn(g, page, cv.width, cv.height);
+    }
+    function redrawInk() {
+      if (isSpread()) {
+        drawPage(inkLeft, leftOf(state.spread));
+        drawPage(inkRight, rightOf(state.spread));
+        inkRight.style.display = '';
+      } else {
+        drawPage(inkLeft, state.page);
+        inkRight.style.display = 'none';
+      }
+    }
+    function drawIncremental(cv, stroke, from) {
+      var g = cv.getContext('2d');
+      var W = cv.width, H = cv.height;
+      var pts = stroke.p;
+      if (pts.length < 4) return;
+      g.save();
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.strokeStyle = stroke.c;
+      var lw = (stroke.w || 3) * W / 1000;
+      if (stroke.t === 'hl') { g.globalAlpha = 0.34; g.lineWidth = Math.max(lw * 3.2, 10 * W / 1000); g.lineCap = 'butt'; }
+      else { g.lineWidth = Math.max(lw, 1.1); }
+      g.beginPath();
+      g.moveTo(pts[from] * W, pts[from + 1] * H);
+      for (var i = from + 2; i < pts.length; i += 2) g.lineTo(pts[i] * W, pts[i + 1] * H);
+      g.stroke();
+      g.restore();
+    }
+
+    function inkPos(e, cv) {
+      var r = cv.getBoundingClientRect();
+      return {
+        x: Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width))),
+        y: Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height)))
+      };
+    }
+    function pageOfCanvas(cv) {
+      if (!isSpread()) return state.page;
+      return cv === inkRight ? rightOf(state.spread) : leftOf(state.spread);
+    }
+    function hitText(it, pos, cv) {
+      for (var i = (it.texts || []).length - 1; i >= 0; i--) {
+        var t = it.texts[i];
+        var fs = (t.s || 0.032);
+        var lines = String(t.text || '').split('\n');
+        var hgt = lines.length * fs * 1.25;
+        var wNorm = 0;
+        for (var j = 0; j < lines.length; j++) {
+          wNorm = Math.max(wNorm, (lines[j].length * fs * 0.62 * cv.height) / Math.max(1, cv.width));
+        }
+        if (pos.x >= t.x - 0.015 && pos.x <= t.x + wNorm + 0.015 &&
+            pos.y >= t.y - 0.012 && pos.y <= t.y + hgt + 0.012) return t;
+      }
+      return null;
+    }
+    function eraseAt(it, pos, cv) {
+      var changed = false;
+      var rx = 14 / Math.max(1, cv.width), ry = 14 / Math.max(1, cv.height);
+      for (var i = it.strokes.length - 1; i >= 0; i--) {
+        var pts = it.strokes[i].p || [];
+        for (var j = 0; j < pts.length; j += 2) {
+          if (Math.abs(pts[j] - pos.x) < rx * 1.5 && Math.abs(pts[j + 1] - pos.y) < ry * 1.5) {
+            it.strokes.splice(i, 1); changed = true; break;
+          }
+        }
+      }
+      for (var k = (it.texts || []).length - 1; k >= 0; k--) {
+        var t = it.texts[k];
+        if (Math.abs(t.x - pos.x) < 0.07 && Math.abs(t.y - pos.y) < 0.035) {
+          it.texts.splice(k, 1); changed = true;
+        }
+      }
+      return changed;
+    }
+
+    function bindInk(cv) {
+      if (!cv) return;
+      cv.addEventListener('pointerdown', function (e) {
+        if (!ink.on) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var p = pageOfCanvas(cv);
+        if (p < 0 || p >= n) return;
+        try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+        var pos = inkPos(e, cv);
+        var it = inkOf(p);
+        if (ink.tool === 'text') {
+          var hit = hitText(it, pos, cv);
+          if (hit) {
+            ink.dragText = { page: p, item: hit, dx: hit.x - pos.x, dy: hit.y - pos.y, moved: false, before: snapOf(p) };
+            return;
+          }
+          askText('메모 입력', '', function (v) {
+            if (v == null) return;
+            var txt = String(v).trim();
+            if (!txt) return;
+            var before = snapOf(p);
+            it.texts.push({
+              x: +pos.x.toFixed(4), y: +pos.y.toFixed(4), text: txt,
+              c: ink.color, s: +Math.max(0.02, ink.width * 0.011).toFixed(4)
+            });
+            commitWith(p, before);
+            redrawInk();
+            toast('메모를 넣었습니다 — ‘메모’ 도구로 끌어 옮길 수 있어요');
+          });
+          return;
+        }
+        if (ink.tool === 'er') {
+          ink.eraseOn = true;
+          ink.erasePage = p;
+          ink.eraseBefore = snapOf(p);
+          if (eraseAt(it, pos, cv)) redrawInk();
+          return;
+        }
+        var before = snapOf(p);
+        var stroke = {
+          t: ink.tool === 'hl' ? 'hl' : 'pen',
+          c: ink.color, w: ink.width,
+          p: [+pos.x.toFixed(4), +pos.y.toFixed(4)]
+        };
+        it.strokes.push(stroke);
+        ink.drawing = { page: p, stroke: stroke, cv: cv, before: before };
+      });
+
+      cv.addEventListener('pointermove', function (e) {
+        if (!ink.on) return;
+        var pos;
+        if (ink.drawing) {
+          e.preventDefault();
+          pos = inkPos(e, cv);
+          var pts = ink.drawing.stroke.p;
+          var lx = pts[pts.length - 2], ly = pts[pts.length - 1];
+          if (Math.abs(pos.x - lx) * cv.width < 1.2 && Math.abs(pos.y - ly) * cv.height < 1.2) return;
+          var from = pts.length - 2;
+          pts.push(+pos.x.toFixed(4), +pos.y.toFixed(4));
+          drawIncremental(cv, ink.drawing.stroke, from);
+          return;
+        }
+        if (ink.dragText) {
+          e.preventDefault();
+          pos = inkPos(e, cv);
+          var d = ink.dragText;
+          d.item.x = +Math.min(0.97, Math.max(0, pos.x + d.dx)).toFixed(4);
+          d.item.y = +Math.min(0.97, Math.max(0, pos.y + d.dy)).toFixed(4);
+          d.moved = true;
+          redrawInk();
+          return;
+        }
+        if (ink.eraseOn) {
+          e.preventDefault();
+          pos = inkPos(e, cv);
+          if (eraseAt(inkOf(ink.erasePage), pos, cv)) redrawInk();
+        }
+      });
+
+      var end = function (e) {
+        if (!ink.on) return;
+        if (ink.drawing) {
+          var d = ink.drawing;
+          ink.drawing = null;
+          commitWith(d.page, d.before);
+          redrawInk();
+        }
+        if (ink.dragText) {
+          var t = ink.dragText;
+          ink.dragText = null;
+          if (t.moved) commitWith(t.page, t.before);
+        }
+        if (ink.eraseOn) {
+          ink.eraseOn = false;
+          commitWith(ink.erasePage, ink.eraseBefore);
+        }
+      };
+      cv.addEventListener('pointerup', end);
+      cv.addEventListener('pointercancel', end);
+      cv.addEventListener('dblclick', function (e) {
+        if (!ink.on || ink.tool !== 'text') return;
+        var p = pageOfCanvas(cv);
+        var it = inkOf(p);
+        var hit = hitText(it, inkPos(e, cv), cv);
+        if (!hit) return;
+        var before = snapOf(p);
+        askText('메모 고치기', hit.text, function (v) {
+          if (v == null) return;
+          hit.text = String(v).trim() || hit.text;
+          commitWith(p, before);
+          redrawInk();
+        });
+      });
+    }
+    bindInk(inkLeft);
+    bindInk(inkRight);
+
+    function toggleInk(force) {
+      ink.on = force == null ? !ink.on : !!force;
+      wrap.classList.toggle('inking', ink.on);
+      var btn = wrap.querySelector('[data-a="pen"]');
+      if (btn) btn.classList.toggle('on', ink.on);
+      var tools = wrap.querySelector('.fb-tools');
+      tools.hidden = !ink.on;
+      if (ink.on) {
+        closeDrawers();
+        if (state.zoom > 1.01) setZoom(1);
+        layout();
+        redrawInk();
+        toast('필기 모드 — 그리면 자동 저장됩니다. 손가락을 떼면 다음 쪽으로 넘길 수 있어요');
+      } else {
+        flushNotes();
+        redrawInk();
+      }
+    }
+
+    function setTool(t) {
+      ink.tool = t;
+      Array.prototype.forEach.call(
+        wrap.querySelectorAll('[data-t="pen"],[data-t="hl"],[data-t="text"],[data-t="er"]'),
+        function (b) { b.classList.toggle('on', b.getAttribute('data-t') === t); }
+      );
+    }
+    function setWidth(w, btnLabel) {
+      ink.width = w;
+      Array.prototype.forEach.call(wrap.querySelectorAll('[data-t="thin"],[data-t="mid"],[data-t="thick"]'), function (b) {
+        b.classList.toggle('on', b.getAttribute('data-t') === btnLabel);
+      });
+    }
+
+    function downloadBlob(blob, name) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+      }, 300);
+    }
+
+    function exportNotes() {
+      flushNotes(true);
+      var data = {
+        format: 'pdf-ebook-notes', version: 1,
+        book: book.title || '', pages: n,
+        exportedAt: new Date().toISOString(),
+        notes: ink.notes
+      };
+      var name = String(book.title || '이북').replace(/[\\/:*?"<>|\n\r\t]/g, ' ').trim().slice(0, 40) || '이북';
+      downloadBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), name + '-필기.json');
+      toast('필기 ' + inkPageCount() + '쪽을 파일로 내보냈습니다');
+    }
+
+    function importNotes() {
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.json,application/json';
+      inp.style.display = 'none';
+      document.body.appendChild(inp);
+      inp.addEventListener('change', function () {
+        var f = inp.files && inp.files[0];
+        if (!f) { document.body.removeChild(inp); return; }
+        var fr = new FileReader();
+        fr.onload = function () {
+          document.body.removeChild(inp);
+          var data = null;
+          try { data = JSON.parse(String(fr.result || '')); } catch (e) {}
+          var notes = data && data.notes;
+          if (!notes || typeof notes !== 'object') { toast('이 앱에서 내보낸 필기 파일이 아닙니다'); return; }
+          askChoice('필기를 불러옵니다', [
+            { k: 'merge', label: '이어 붙이기', sub: '지금 필기 위에 더합니다' },
+            { k: 'replace', label: '덮어쓰기', sub: '지금 필기를 모두 지우고 불러옵니다' }
+          ], function (k) {
+            if (!k) return;
+            if (k === 'replace') ink.notes = {};
+            Object.keys(notes).forEach(function (p) {
+              var src = notes[p];
+              if (!src) return;
+              var dst = inkOf(Number(p));
+              if (k === 'merge' && (dst.strokes.length || dst.texts.length)) {
+                dst.strokes = dst.strokes.concat(src.strokes || []);
+                dst.texts = dst.texts.concat(src.texts || []);
+              } else {
+                ink.notes[p] = { strokes: (src.strokes || []).slice(), texts: (src.texts || []).slice() };
+              }
+            });
+            ink.hist = {};
+            ink.hi = {};
+            redrawInk();
+            flushNotes();
+            toast('필기 ' + inkPageCount() + '쪽을 불러왔습니다');
+          });
+        };
+        fr.readAsText(f);
+      });
+      inp.click();
+    }
+
+    function clearPageInk() {
+      var p = state.page;
+      if (!inkHas(p)) { toast('이 쪽에 지울 필기가 없습니다'); return; }
+      askChoice('이 쪽 필기를 지울까요?', [
+        { k: 'yes', label: '지우기', sub: '이 쪽에 그린 펜·형광펜·메모를 모두 지웁니다' }
+      ], function (k) {
+        if (!k) return;
+        var before = snapOf(p);
+        ink.notes[p] = { strokes: [], texts: [] };
+        commitWith(p, before);
+        redrawInk();
+        toast((p + 1) + '쪽 필기를 지웠습니다 (실행 취소로 되돌릴 수 있어요)');
+      });
+    }
 
     titleEl.textContent = book.title || '나의 이북';
     subEl.textContent = book.subtitle || (n + '쪽');
@@ -128,6 +625,11 @@
     /* ── 화면 배치 ────────────────────────────────────────────────── */
     function isSpread() { return mode === 'spread' && n > 1; }
 
+    /* 잉크 캔버스 크기를 책 크기에 맞춘다 */
+    function sizeInk() {
+      [inkLeft, inkRight].forEach(function (cv) { if (cv) fitCanvas(cv); });
+    }
+
     function layout() {
       var r = stage.getBoundingClientRect();
       var cols = isSpread() ? 2 : 1;
@@ -140,7 +642,10 @@
       bookEl.style.width = Math.round(pageW * cols) + 'px';
       bookEl.style.height = Math.round(pageH) + 'px';
       bookEl.classList.toggle('single', !isSpread());
+      inkRight.style.display = isSpread() ? '' : 'none';
+      sizeInk();
       applyZoom();
+      redrawInk();
     }
 
     function applyZoom() {
@@ -203,6 +708,7 @@
       wrap.querySelector('[data-a="prev"]').disabled = state.page <= 0;
       wrap.querySelector('[data-a="next"]').disabled = state.page >= n - 1;
       if (isSpread()) updateArrows();
+      redrawInk();
     }
 
     function updateArrows() {
@@ -404,8 +910,27 @@
         run: function () { toggleBookmark(); }
       });
       items.push({
+        em: '📑', label: '목차 · 책갈피',
+        run: function () { buildToc(); openDrawer('toc'); }
+      });
+      items.push({
         em: '🖨️', label: '인쇄 · PDF로 저장',
         run: function () { printBook(); }
+      });
+      items.push({
+        em: '✏️', label: ink.on ? '필기 끄기' : '필기 켜기',
+        run: function () { toggleInk(); }
+      });
+      items.push({
+        em: '🖥️', label: '전체 화면',
+        run: function () {
+          try {
+            if (!document.fullscreenElement) {
+              var pr = wrap.requestFullscreen ? wrap.requestFullscreen() : null;
+              if (pr && pr.catch) pr.catch(function () {});
+            } else document.exitFullscreen();
+          } catch (err) { toast('전체 화면을 켤 수 없는 화면입니다'); }
+        }
       });
       (opts.menu || []).forEach(function (m) { items.push(m); });
       items.push({
@@ -449,6 +974,28 @@
       });
     }
 
+    /* 고르기 창 (필기 불러오기·쪽 지우기 확인) */
+    function askChoice(title, options, cb) {
+      var box = h('div', 'fb-ask');
+      var html = '<div class="fb-ask-card"><b>' + esc(title) + '</b>';
+      options.forEach(function (o, i) {
+        html += '<button class="fb-opt" data-opt="' + i + '">' +
+          '<span class="nm">' + esc(o.label) + '</span>' +
+          (o.sub ? '<span class="sb">' + esc(o.sub) + '</span>' : '') + '</button>';
+      });
+      html += '<div class="fb-ask-row"><button class="fb-btn" data-opt="-1">취소</button></div></div>';
+      box.innerHTML = html;
+      wrap.appendChild(box);
+      box.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-opt]');
+        if (!b) { if (e.target === box) { cleanup(); cb(null); } return; }
+        var i = Number(b.getAttribute('data-opt'));
+        cleanup();
+        cb(i < 0 ? null : options[i].k);
+      });
+      function cleanup() { if (box.parentNode) box.parentNode.removeChild(box); }
+    }
+
     /* 안드로이드 WebView에는 window.prompt 가 없어 직접 입력창을 띄웁니다 */
     function askText(title, value, cb) {
       var old = wrap.querySelector('.fb-ask');
@@ -477,27 +1024,53 @@
       });
     }
 
+    /* 인쇄·PDF 저장 — 필기까지 종이 위에 함께 찍히도록 그림을 합칩니다 */
+    function composedPage(i) {
+      return new Promise(function (res) {
+        var out = document.createElement('img');
+        out.alt = (i + 1) + '쪽';
+        if (!inkHas(i)) { out.src = pages[i]; res(out); return; }
+        var img = new Image();
+        img.onload = function () {
+          var c = document.createElement('canvas');
+          c.width = img.naturalWidth || 1000;
+          c.height = img.naturalHeight || Math.round(1000 / aspect);
+          var g = c.getContext('2d');
+          g.fillStyle = '#fff';
+          g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(img, 0, 0, c.width, c.height);
+          drawInkOn(g, i, c.width, c.height);
+          out.src = c.toDataURL('image/png');
+          res(out);
+        };
+        img.onerror = function () { out.src = pages[i]; res(out); };
+        img.src = pages[i];
+      });
+    }
+
     function printBook() {
       var old = document.getElementById('fb-print');
       if (old) old.parentNode.removeChild(old);
-      var box = h('div', '');
-      box.id = 'fb-print';
-      for (var i = 0; i < n; i++) {
-        var p = h('div', 'pp');
-        var im = document.createElement('img');
-        im.src = pages[i];
-        im.alt = (i + 1) + '쪽';
-        p.appendChild(im);
-        box.appendChild(p);
-      }
-      document.body.appendChild(box);
-      var clean = function () {
-        var b = document.getElementById('fb-print');
-        if (b) b.parentNode.removeChild(b);
-      };
-      global.addEventListener('afterprint', clean, { once: true });
-      setTimeout(function () { global.print(); }, 200);
-      setTimeout(clean, 60000);
+      flushNotes(true);
+      var jobs = [];
+      for (var i = 0; i < n; i++) jobs.push(composedPage(i));
+      Promise.all(jobs).then(function (els) {
+        var box = h('div', '');
+        box.id = 'fb-print';
+        els.forEach(function (el) {
+          var p = h('div', 'pp');
+          p.appendChild(el);
+          box.appendChild(p);
+        });
+        document.body.appendChild(box);
+        var clean = function () {
+          var b = document.getElementById('fb-print');
+          if (b) b.parentNode.removeChild(b);
+        };
+        global.addEventListener('afterprint', clean, { once: true });
+        setTimeout(function () { global.print(); }, 200);
+        setTimeout(clean, 60000);
+      });
     }
 
     var toastTimer = 0;
@@ -510,10 +1083,34 @@
 
     /* ── 버튼 연결 ────────────────────────────────────────────────── */
     wrap.addEventListener('click', function (e) {
+      var tb = e.target.closest('[data-t]');
+      if (tb && tb.classList.contains('fb-tbtn')) {
+        var k = tb.getAttribute('data-t');
+        if (k === 'pen' || k === 'hl' || k === 'text' || k === 'er') setTool(k);
+        else if (k === 'undo') undoInk();
+        else if (k === 'redo') redoInk();
+        else if (k === 'thin') setWidth(2, 'thin');
+        else if (k === 'mid') setWidth(3.5, 'mid');
+        else if (k === 'thick') setWidth(6, 'thick');
+        else if (k === 'save') toast('필기 ' + flushNotes(true) + '쪽을 저장했습니다');
+        else if (k === 'exp') exportNotes();
+        else if (k === 'imp') importNotes();
+        else if (k === 'clear') clearPageInk();
+        return;
+      }
+      var col = e.target.closest('.fb-col');
+      if (col) {
+        ink.color = col.getAttribute('data-c');
+        Array.prototype.forEach.call(wrap.querySelectorAll('.fb-col'), function (b) {
+          b.classList.toggle('on', b === col);
+        });
+        return;
+      }
       var t = e.target.closest('[data-a]');
       if (t) {
         var a = t.getAttribute('data-a');
         if (a === 'close') { if (opts.onClose) opts.onClose(); return; }
+        if (a === 'pen') { toggleInk(); return; }
         if (a === 'next') { next(); return; }
         if (a === 'prev') { prev(); return; }
         if (a === 'mode') {
@@ -564,7 +1161,7 @@
       if (dw) return;
       /* 무대 좌우 클릭으로 넘기기 (마우스가 있는 화면에서만 — 휴대폰은 밀어서 넘김) */
       var fine = global.matchMedia ? global.matchMedia('(pointer: fine)').matches : true;
-      if (fine && e.target.closest('.fb-book') && state.zoom < 1.01) {
+      if (fine && !ink.on && e.target.closest('.fb-book') && state.zoom < 1.01) {
         var r = bookEl.getBoundingClientRect();
         var x = e.clientX - r.left;
         if (x > r.width * 0.62) next();
@@ -597,6 +1194,7 @@
     /* 터치·마우스 밀기 */
     var down = null;
     stage.addEventListener('pointerdown', function (e) {
+      if (ink.on) return;
       if (e.target.closest('button')) return;
       down = { x: e.clientX, y: e.clientY, t: Date.now() };
       if (state.zoom > 1.01) {
@@ -628,10 +1226,12 @@
     /* 두 번 두드리면 확대/원래대로 */
     var lastTap = 0;
     stage.addEventListener('dblclick', function (e) {
+      if (ink.on) return;
       if (e.target.closest('button')) return;
       setZoom(state.zoom > 1.01 ? 1 : 2);
     });
     stage.addEventListener('touchend', function (e) {
+      if (ink.on) return;
       if (e.target.closest('button')) return;
       var now = Date.now();
       if (now - lastTap < 320) {
@@ -662,8 +1262,14 @@
       goToPage: jump,
       next: next,
       prev: prev,
+      page: function () { return state.page; },
+      notes: function () { return ink.notes; },
+      notePages: inkPageCount,
+      saveNotes: function () { return flushNotes(true); },
+      setInk: toggleInk,
       destroy: function () {
         document.removeEventListener('keydown', onKey);
+        flushNotes(true);
         wrap.parentNode && wrap.parentNode.removeChild(wrap);
       }
     };

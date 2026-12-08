@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14663c">
-<meta name="description" content="PDF와 사진을 책장 넘기는 디지털 이북으로 만들고, 카톡·파일·링크로 바로 공유하세요.">
+<meta name="description" content="PDF·사진·엑셀·한글·파워포인트를 책장 넘기는 디지털 이북으로 만들고, 필기하고, 카톡·파일·링크로 바로 공유하세요.">
 <title>PDF 디지털 이북 · 경덕농수산</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2314663c'/%3E%3Cpath d='M22 26h26a10 10 0 0 1 10 10v40H32a10 10 0 0 1-10-10z' fill='%23d8f0e2'/%3E%3Cpath d='M78 26H58v50h20z' fill='%237fd7a4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css?v=20261208a">
-<link rel="stylesheet" href="book.css?v=20261208a">
+<link rel="stylesheet" href="app.css?v=20261208b">
+<link rel="stylesheet" href="book.css?v=20261208b">
+<link rel="stylesheet" href="doc.css?v=20261208b">
 </head>
 <body>
 
@@ -17,7 +18,7 @@
     <div class="logo" aria-hidden="true">📖</div>
     <div class="top-name">
       <b>PDF 디지털 이북</b>
-      <span>PDF·사진 → 책장 넘기는 이북 · 로그인 없이</span>
+      <span>PDF·사진·엑셀·한글·PPT → 필기되는 이북 · 로그인 없이</span>
     </div>
     <a class="portal-link" href="../" aria-label="통합포털로 이동">🏠 통합포털</a>
   </div>
@@ -27,8 +28,8 @@
 
   <section class="hero">
     <div class="hero-tx">
-      <h1>PDF·사진을<br>책장 넘기는 이북으로</h1>
-      <p>브로슈어·카탈로그·주보·안내서를 올리면 바로 책처럼 넘겨 볼 수 있어요. 카톡으로 파일 하나만 보내도 상대방 폰에서 그대로 열립니다.</p>
+      <h1>PDF·사진·문서를<br>필기되는 이북으로</h1>
+      <p>브로슈어·카탈로그·주보·안내서는 물론 엑셀·한글(hwpx)·파워포인트까지. 책처럼 넘기고, 펜으로 밑줄 긋고 메모하세요. 카톡으로 파일 하나만 보내도 상대방 폰에서 그대로 열립니다.</p>
     </div>
     <div class="hero-ic" aria-hidden="true">📚</div>
   </section>
@@ -42,6 +43,10 @@
         <span>PDF를 고르면 바로 이북으로 만들어 열어 드려요</span>
       </span>
       <span class="go">PDF 고르기</span>
+    </button>
+    <button class="act" type="button" data-act="doc">
+      <span class="em" aria-hidden="true">📊</span>
+      <span class="tx"><b>문서 열기 · 편집</b><span>엑셀 · 한글(hwpx) · 파워포인트</span></span>
     </button>
     <button class="act" type="button" data-act="images">
       <span class="em" aria-hidden="true">🖼️</span>
@@ -57,7 +62,7 @@
     </button>
     <button class="act" type="button" data-act="help">
       <span class="em" aria-hidden="true">❓</span>
-      <span class="tx"><b>이렇게 쓰세요</b><span>1분 안내 · 카톡 공유 방법</span></span>
+      <span class="tx"><b>이렇게 쓰세요</b><span>필기 · 책꽂이 · 카톡 공유 안내</span></span>
     </button>
   </div>
 
@@ -69,31 +74,45 @@
     </div>
   </div>
 
-  <div class="sect-title">내 이북 보관함 <small id="lib-count"></small></div>
+  <div class="sect-title">📚 내 책꽂이 <small id="lib-count"></small></div>
+  <div class="shelf-top">
+    <div class="shelf-tabs" id="lib-tabs"></div>
+    <div class="shelf-tools">
+      <input id="lib-search" type="search" placeholder="🔍 제목으로 찾기" aria-label="이북 찾기">
+      <select id="lib-sort" aria-label="정렬">
+        <option value="recent">최근 본 순</option>
+        <option value="name">이름 순</option>
+        <option value="created">만든 순</option>
+      </select>
+      <button class="chip" id="lib-add" type="button">＋ 책장</button>
+    </div>
+  </div>
   <div id="lib-wrap">
     <div class="empty" id="lib-empty">
-      <b>아직 만든 이북이 없어요</b>
-      위에서 PDF나 사진을 골라 보세요.<br>만든 이북은 이 기기에 저장되어 다시 열 수 있습니다.
+      <b>아직 꽂은 책이 없어요</b>
+      위에서 PDF·사진·문서를 골라 보세요.<br>만든 이북은 이 기기 책꽂이에 남아 다시 열 수 있습니다.
     </div>
-    <div class="lib" id="lib" hidden></div>
+    <div class="shelves" id="lib" hidden></div>
   </div>
 
   <div class="note">
     <b>알아 두세요</b>
     <ul>
       <li>올린 파일은 <b>서버로 보내지 않고</b> 이 기기 안에서만 이북으로 만듭니다.</li>
-      <li>카톡·문자로 보내려면 <b>[더 보기 → 단일 HTML 이북으로 저장]</b> 후 그 파일을 보내면 됩니다. 받는 사람은 앱 설치 없이 브라우저에서 바로 열 수 있어요.</li>
-      <li>PDF 주소로 열기는 <b>누구나 접근할 수 있는 공개 주소</b>만 됩니다(로그인·비공개 링크는 열리지 않아요).</li>
+      <li><b>✏️ 필기</b> — 이북 위쪽 ✏️를 누르면 펜·형광펜·메모로 쓰고, 쪽마다 자동 저장됩니다. <b>📤 내보내기</b>로 필기만 파일(.json)로 백업하고 다른 기기에서 <b>📥 불러오기</b>할 수 있어요.</li>
+      <li>엑셀·한글·파워포인트는 <b>문서 열기</b>로 열어 칸·글자를 고치고 원래 형식으로 저장할 수 있고, <b>📖 이북으로</b>를 누르면 책처럼 넘기며 필기할 수 있습니다.</li>
+      <li>카톡·문자로 보내려면 <b>[더 보기 → 단일 HTML 이북으로 저장]</b> 후 그 파일을 보내면 됩니다(필기도 함께 담깁니다). 받는 사람은 앱 설치 없이 브라우저에서 바로 열 수 있어요.</li>
     </ul>
   </div>
 </main>
 
 <!-- 파일 고르기 -->
-<input type="file" id="file-pdf" accept="application/pdf,.pdf" hidden>
+<input type="file" id="file-pdf" accept="application/pdf,.pdf,.xlsx,.xls,.csv,.hwpx,.pptx" hidden>
 <input type="file" id="file-img" accept="image/*" multiple hidden>
+<input type="file" id="file-doc" accept=".xlsx,.xls,.csv,.hwpx,.pptx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/hwp+zip,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
 
 <!-- 끌어다 놓기 안내 -->
-<div class="drop-set" id="drop" hidden><div>여기에 놓으면 이북으로 만들어 드려요<br><small>PDF · 사진(JPG·PNG·WEBP)</small></div></div>
+<div class="drop-set" id="drop" hidden><div>여기에 놓으면 이북으로 만들어 드려요<br><small>PDF · 사진(JPG·PNG·WEBP) · 엑셀 · 한글(hwpx) · 파워포인트</small></div></div>
 
 <!-- 뷰어 -->
 <div id="viewer" hidden></div>
@@ -110,8 +129,11 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="vendor/pdf.min.js?v=20261208a"></script>
-<script src="book.js?v=20261208a"></script>
-<script src="app.js?v=20261208a"></script>
+<script src="vendor/pdf.min.js?v=20261208b"></script>
+<script src="vendor/jszip.min.js?v=20261208b"></script>
+<script src="vendor/xlsx.full.min.js?v=20261208b"></script>
+<script src="book.js?v=20261208b"></script>
+<script src="doc.js?v=20261208b"></script>
+<script src="app.js?v=20261208b"></script>
 </body>
 </html>

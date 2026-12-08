@@ -10,12 +10,32 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
+  var DEFAULT_SHELVES = ['업무·카탈로그', '교회·주보', '문서·엑셀', '개인'];
+
   var state = {
     quality: (localStorage.getItem('pdfebook.quality') || 'high'),
     books: [],
     current: null,
-    fb: null
+    fb: null,
+    shelves: readShelves(),
+    shelfTab: '전체',
+    search: '',
+    sort: (localStorage.getItem('pdfebook.sort') || 'recent')
   };
+
+  function readShelves() {
+    try {
+      var raw = localStorage.getItem('pdfebook.shelves');
+      if (raw) {
+        var arr = JSON.parse(raw);
+        if (Array.isArray(arr) && arr.length) return arr.filter(function (s) { return typeof s === 'string' && s.trim(); });
+      }
+    } catch (e) {}
+    return DEFAULT_SHELVES.slice();
+  }
+  function saveShelves() {
+    try { localStorage.setItem('pdfebook.shelves', JSON.stringify(state.shelves)); } catch (e) {}
+  }
 
   /* ── 작은 도구들 ────────────────────────────────────────────────── */
   function esc(s) {
@@ -180,7 +200,7 @@
 
   /* ── IndexedDB 보관함 ─────────────────────────────────────────── */
   var DB_NAME = 'pdf-ebook';
-  var DB_VER = 1;
+  var DB_VER = 2;
   var dbPromise = null;
   function db() {
     if (dbPromise) return dbPromise;
@@ -191,6 +211,7 @@
         var d = req.result;
         if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('pages')) d.createObjectStore('pages', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('notes')) d.createObjectStore('notes', { keyPath: 'id' });
       };
       req.onsuccess = function () { res(req.result); };
       req.onerror = function () { rej(req.error || new Error('보관함을 열 수 없습니다')); };
@@ -248,13 +269,33 @@
   function deleteBook(id) {
     return db().then(function (d) {
       return new Promise(function (res, rej) {
-        var t = d.transaction(['books', 'pages'], 'readwrite');
+        var t = d.transaction(['books', 'pages', 'notes'], 'readwrite');
         t.objectStore('books').delete(id);
         t.objectStore('pages').delete(id);
+        t.objectStore('notes').delete(id);
         t.oncomplete = function () { res(true); };
         t.onerror = function () { rej(t.error); };
       });
     });
+  }
+
+  /* ── 필기 보관 ─────────────────── */
+  function getNotes(id) {
+    return tx('notes', 'readonly', function (s) { return s.get(id); })
+      .then(function (row) { return (row && row.data) ? row.data : {}; })
+      .catch(function () { return {}; });
+  }
+  function saveNotes(id, notes) {
+    return tx('notes', 'readwrite', function (s) { return s.put({ id: id, data: notes, saved: Date.now() }); })
+      .catch(function () { return false; });
+  }
+  function notesPageCount(notes) {
+    var c = 0;
+    Object.keys(notes || {}).forEach(function (k) {
+      var it = notes[k];
+      if (it && ((it.strokes && it.strokes.length) || (it.texts && it.texts.length))) c++;
+    });
+    return c;
   }
 
   /* ── 변환: PDF ────────────────────────────────────────────────── */
@@ -643,11 +684,25 @@
   /* ── 이북 열기 ────────────────────────────────────────────────── */
   function closeViewer() {
     var v = $('#viewer');
-    if (state.fb) { try { state.fb.destroy(); } catch (e) {} state.fb = null; }
+    if (state.fb) {
+      var cur = state.current;
+      try {
+        var pg = state.fb.page ? state.fb.page() : 0;
+        if (cur && cur.id) {
+          patchBook(cur.id, { lastPage: pg, lastRead: Date.now() }).catch(function () {});
+          state.books.forEach(function (b) {
+            if (b.id === cur.id) { b.lastPage = pg; b.lastRead = Date.now(); }
+          });
+        }
+      } catch (e) {}
+      try { state.fb.destroy(); } catch (e) {}
+      state.fb = null;
+    }
     v.innerHTML = '';
     v.hidden = true;
-    document.body.style.overflow = '';
+    document.body.style.overflow = window.DocViewer && document.querySelector('.dv') ? 'hidden' : '';
     state.current = null;
+    refreshLibrary();
   }
 
   function openBook(book) {
@@ -689,11 +744,24 @@
     }
     state.fb = window.FlipBook.mount(v, book, {
       menu: menu,
+      notes: book.notes || {},
+      startPage: book.startPage || 0,
       onClose: closeViewer,
       onBookmark: function (marks) {
         if (!book.id) return;
         patchBook(book.id, { bookmarks: marks }).catch(function () {});
         state.books.forEach(function (b) { if (b.id === book.id) b.bookmarks = marks; });
+      },
+      onNotesChange: function (notes, pages) {
+        book.notes = notes;
+        if (!book.id) return;
+        saveNotes(book.id, notes);
+        patchBook(book.id, {
+          notePages: pages, hasNotes: pages > 0, lastRead: Date.now(), lastPage: state.fb && state.fb.page ? state.fb.page() : 0
+        }).catch(function () {});
+        state.books.forEach(function (b) {
+          if (b.id === book.id) { b.notePages = pages; b.hasNotes = pages > 0; }
+        });
       }
     });
   }
@@ -719,6 +787,7 @@
         contact: book.contact || {},
         outline: book.outline || [],
         bookmarks: book.bookmarks || [],
+        notes: book.notes || {},
         date: book.date || ''
       };
       var json = JSON.stringify(data)
@@ -738,9 +807,15 @@
         '</head>\n<body>\n<div id="book"></div>\n' +
         '<script>window.__BOOK__=' + json + ';<\/script>\n' +
         '<script>' + js + '<\/script>\n' +
-        '<script>(function(){try{FlipBook.mount(document.getElementById("book"),window.__BOOK__,' +
-        '{standalone:true});}catch(e){document.getElementById("book").innerHTML=' +
-        '"<p style=\\"color:#fff;font:14px sans-serif;padding:24px\\">이북을 열지 못했습니다.</p>";}})();<\/script>\n' +
+        '<script>' +
+          '(function(){var B=window.__BOOK__;var key="fbnotes:"+(B.title||"");' +
+          'try{var raw=localStorage.getItem(key);if(raw){var st=JSON.parse(raw);' +
+          'if(st&&typeof st==="object"&&(!B.notes||!Object.keys(B.notes).length))B.notes=st;}}catch(e){}' +
+          'try{FlipBook.mount(document.getElementById("book"),B,{standalone:true,notes:B.notes,' +
+          'onNotesChange:function(n){try{localStorage.setItem(key,JSON.stringify(n));}catch(e){}}});}' +
+          'catch(e){document.getElementById("book").innerHTML=' +
+          '"<p style=\\"color:#fff;font:14px sans-serif;padding:24px\\">이북을 열지 못했습니다.</p>";}})();' +
+        '<\/script>\n' +
         '</body>\n</html>';
     });
   }
@@ -845,11 +920,50 @@
     return d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate());
   }
 
+  function bookShelf(b) {
+    return (b.shelf && state.shelves.indexOf(b.shelf) >= 0) ? b.shelf : (b.shelf && b.shelf !== '' ? b.shelf : '개인');
+  }
+
+  function sortBooks(list) {
+    var arr = list.slice();
+    if (state.sort === 'name') {
+      arr.sort(function (a, b) { return String(a.title || '').localeCompare(String(b.title || ''), 'ko'); });
+    } else if (state.sort === 'created') {
+      arr.sort(function (a, b) { return (b.created || 0) - (a.created || 0); });
+    } else {
+      arr.sort(function (a, b) { return (b.lastRead || b.created || 0) - (a.lastRead || a.created || 0); });
+    }
+    return arr;
+  }
+
+  function cardHtml(b) {
+    var total = b.n || 1;
+    var pct = b.lastRead ? Math.round((((b.lastPage || 0) + 1) / total) * 100) : 0;
+    if (pct > 100) pct = 100;
+    return '<button class="bcard" data-id="' + esc(b.id) + '">' +
+      '<div class="cov">' + (b.cover ? '<img alt="" src="' + b.cover + '">' : '') +
+      '<span class="n">' + (b.n || 0) + '쪽</span>' +
+      (b.notePages ? '<span class="inkb" title="필기 ' + b.notePages + '쪽">✏️ ' + b.notePages + '</span>' : '') +
+      '<span class="more" data-menu="' + esc(b.id) + '" role="button" aria-label="이북 메뉴">⋯</span>' +
+      (pct > 0 ? '<span class="prog"><i style="width:' + pct + '%"></i></span>' : '') +
+      '</div>' +
+      '<div class="meta"><b>' + esc(b.title) + '</b>' +
+      '<span>' + (b.subtitle ? esc(b.subtitle) + ' · ' : '') + fmtDate(b.created) + '</span></div>' +
+      '</button>';
+  }
+
   function renderLibrary() {
     var lib = $('#lib');
     var empty = $('#lib-empty');
     var books = state.books;
     $('#lib-count').textContent = books.length ? books.length + '권' : '';
+
+    var tabs = ['전체'].concat(state.shelves);
+    if (tabs.indexOf(state.shelfTab) < 0) state.shelfTab = '전체';
+    $('#lib-tabs').innerHTML = tabs.map(function (t) {
+      return '<button class="stab' + (t === state.shelfTab ? ' on' : '') + '" data-shelf-tab="' + esc(t) + '">' + esc(t) + '</button>';
+    }).join('');
+
     if (!books.length) {
       lib.hidden = true;
       lib.innerHTML = '';
@@ -858,15 +972,39 @@
     }
     empty.hidden = true;
     lib.hidden = false;
-    lib.innerHTML = books.map(function (b) {
-      return '<button class="bcard" data-id="' + esc(b.id) + '">' +
-        '<div class="cov">' + (b.cover ? '<img alt="" src="' + b.cover + '">' : '') +
-        '<span class="n">' + (b.n || 0) + '쪽</span>' +
-        '<span class="more" data-menu="' + esc(b.id) + '" role="button" aria-label="이북 메뉴">⋯</span>' +
-        '</div>' +
-        '<div class="meta"><b>' + esc(b.title) + '</b>' +
-        '<span>' + (b.subtitle ? esc(b.subtitle) + ' · ' : '') + fmtDate(b.created) + '</span></div>' +
-        '</button>';
+
+    var q = String(state.search || '').trim().toLowerCase();
+    var list = books.filter(function (b) {
+      if (!q) return true;
+      return String(b.title || '').toLowerCase().indexOf(q) >= 0 ||
+             String(b.subtitle || '').toLowerCase().indexOf(q) >= 0;
+    });
+    if (state.shelfTab !== '전체') list = list.filter(function (b) { return bookShelf(b) === state.shelfTab; });
+    list = sortBooks(list);
+
+    if (!list.length) {
+      lib.innerHTML = '<div class="empty"><b>맞는 책이 없어요</b>다른 책장을 고르거나 검색어를 지워 보세요.</div>';
+      return;
+    }
+
+    var groups = [];
+    if (state.shelfTab === '전체') {
+      state.shelves.forEach(function (name) {
+        var g = list.filter(function (b) { return bookShelf(b) === name; });
+        if (g.length) groups.push({ name: name, items: g });
+      });
+      var rest = list.filter(function (b) { return state.shelves.indexOf(bookShelf(b)) < 0; });
+      if (rest.length) groups.push({ name: '기타', items: rest });
+    } else {
+      groups.push({ name: state.shelfTab, items: list });
+    }
+
+    lib.innerHTML = groups.map(function (g) {
+      return '<div class="shelfblk">' +
+        '<div class="shelfhd"><b>' + esc(g.name) + '</b><small>' + g.items.length + '권</small></div>' +
+        '<div class="shelfrow">' + g.items.map(cardHtml).join('') + '</div>' +
+        '<div class="shelfplate"></div>' +
+        '</div>';
     }).join('');
   }
 
@@ -883,10 +1021,12 @@
     var cached = state.books.filter(function (b) { return b.id === id; })[0];
     if (!cached) return;
     busy(true, '이북을 여는 중…', cached.title);
-    Promise.all([getBook(id), getPages(id)]).then(function (rows) {
+    Promise.all([getBook(id), getPages(id), getNotes(id)]).then(function (rows) {
       var meta = rows[0] || cached;
       var pages = rows[1];
+      var notes = rows[2] || {};
       busy(false);
+      patchBook(id, { lastRead: Date.now() }).catch(function () {});
       openBook({
         id: meta.id,
         title: meta.title,
@@ -896,7 +1036,9 @@
         outline: meta.outline || [],
         bookmarks: meta.bookmarks || [],
         contact: meta.contact || {},
-        date: meta.date || fmtDate(meta.created)
+        date: meta.date || fmtDate(meta.created),
+        notes: notes,
+        startPage: meta.lastPage || 0
       });
     }).catch(function () {
       busy(false);
@@ -910,11 +1052,22 @@
     sheet(meta.title, [
       { em: '📖', label: '이북 열기' },
       { em: '✏️', label: '이름 바꾸기' },
+      { em: '🗂️', label: '책장 옮기기' },
       { em: '⬇️', label: '단일 HTML 이북으로 저장' },
       { em: '🗑️', label: '지우기', danger: true }
     ]).then(function (picked) {
       if (!picked) return;
       if (picked.label === '이북 열기') return openSaved(id);
+      if (picked.label === '책장 옮기기') {
+        return sheet('어느 책장으로 옮길까요?', state.shelves.map(function (s) {
+          return { em: s === bookShelf(meta) ? '✅' : '📚', label: s };
+        }).concat([{ em: '➕', label: '새 책장 만들기' }])).then(function (p) {
+          if (!p) return;
+          if (p.label === '새 책장 만들기') return addShelf(meta);
+          patchBook(id, { shelf: p.label }).then(refreshLibrary);
+          toast('‘' + p.label + '’ 책장으로 옮겼습니다');
+        });
+      }
       if (picked.label === '이름 바꾸기') {
         return dialog({
           title: '이름 바꾸기', ok: '저장',
@@ -927,12 +1080,12 @@
       }
       if (picked.label.indexOf('단일 HTML') === 0) {
         busy(true, '이북을 여는 중…', meta.title);
-        return getPages(id).then(function (pages) {
+        return Promise.all([getPages(id), getNotes(id)]).then(function (rows) {
           busy(false);
           exportHtml({
-            title: meta.title, subtitle: meta.subtitle, pages: pages, aspect: meta.aspect,
+            title: meta.title, subtitle: meta.subtitle, pages: rows[0], aspect: meta.aspect,
             outline: meta.outline || [], bookmarks: meta.bookmarks || [], contact: meta.contact || {},
-            date: meta.date || ''
+            date: meta.date || '', notes: rows[1] || {}
           });
         });
       }
@@ -949,9 +1102,33 @@
     });
   }
 
+  function addShelf(meta) {
+    dialog({
+      title: '새 책장 만들기',
+      text: '책을 나눠 꽂을 책장(폴더) 이름을 적어 주세요.',
+      ok: '만들기',
+      fields: [{ key: 'name', label: '책장 이름', value: '', ph: '예: 2027년 자료' }]
+    }).then(function (v) {
+      if (!v || !v.name || !v.name.trim()) return;
+      var name = v.name.trim().slice(0, 20);
+      if (state.shelves.indexOf(name) < 0) { state.shelves.push(name); saveShelves(); }
+      if (meta && meta.id) {
+        return patchBook(meta.id, { shelf: name }).then(function () {
+          state.shelfTab = name;
+          refreshLibrary().then(function () { toast('‘' + name + '’ 책장으로 옮겼습니다'); });
+        });
+      }
+      state.shelfTab = name;
+      renderLibrary();
+      toast('‘' + name + '’ 책장을 만들었습니다');
+    });
+  }
+
   /* ── 새 이북 저장 + 열기 ─────────────────────────────────────── */
   function finishNew(book, opts) {
     opts = opts || {};
+    var defShelf = (book.source && book.source.kind) ? '문서·엑셀'
+      : (state.shelves.indexOf('개인') >= 0 ? '개인' : state.shelves[0]);
     var meta = {
       id: uid(),
       title: book.title,
@@ -963,7 +1140,11 @@
       date: book.date,
       contact: book.contact || {},
       outline: book.outline || [],
-      bookmarks: []
+      bookmarks: [],
+      shelf: opts.shelf || book.shelf || defShelf,
+      source: book.source || null,
+      lastPage: 0,
+      notePages: 0
     };
     if (opts.save === false) {
       busy(false);
@@ -986,11 +1167,38 @@
   }
 
   /* ── 파일 받기 ────────────────────────────────────────────────── */
+  function isDocFile(f) { return /\.(xlsx|xls|csv|hwpx|pptx)$/i.test(f.name); }
+
+  function openDocFile(file) {
+    if (!window.DocViewer) { toast('문서를 읽는 부품을 불러오지 못했습니다. 새로고침해 주세요', 4200); return; }
+    busy(true, '문서를 여는 중…', file.name);
+    window.DocViewer.open(file, {
+      onBook: function (book) {
+        busy(false);
+        finishNew(book, { shelf: '문서·엑셀' }).then(function () {
+          toast('책꽂이 ‘문서·엑셀’에 꽃았습니다 — 펜으로 필기해 보세요', 4000);
+        }).catch(function () {});
+      }
+    }).then(function (view) {
+      busy(false);
+      if (!view) toast('문서를 열지 못했습니다', 4000);
+    }).catch(function (err) {
+      busy(false);
+      toast((err && err.message) || '문서를 열지 못했습니다', 4500);
+    });
+  }
+
   function handleFiles(files) {
     var arr = Array.prototype.slice.call(files || []);
     if (!arr.length) return;
     var pdfs = arr.filter(function (f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; });
     var imgs = arr.filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic)$/i.test(f.name); });
+    var docs = arr.filter(isDocFile);
+    if (docs.length) {
+      if (docs.length > 1) toast(docs.length + '개 문서 중 첫 파일부터 엽니다');
+      openDocFile(docs[0]);
+      return;
+    }
     if (pdfs.length) {
       importPdfs(pdfs).then(function (book) { return finishNew(book); }).catch(function (err) {
         toast((err && err.message) || 'PDF를 이북으로 만들지 못했습니다', 4200);
@@ -1004,7 +1212,7 @@
       });
     }
     if (!pdfs.length && !imgs.length) {
-      toast('PDF나 사진 파일을 골라 주세요');
+      toast('PDF · 사진 · 엑셀 · 한글(hwpx) · 파워포인트(pptx) 파일을 골라 주세요', 4600);
     }
   }
 
@@ -1068,6 +1276,7 @@
         var a = b.getAttribute('data-act');
         if (a === 'pdf') $('#file-pdf').click();
         else if (a === 'images') $('#file-img').click();
+        else if (a === 'doc') { if ($('#file-doc')) $('#file-doc').click(); }
         else if (a === 'sample') openBook(sampleBook());
         else if (a === 'url') openUrlFlow();
         else if (a === 'help') helpSheet();
@@ -1084,6 +1293,46 @@
       handleFiles(files);
       e.target.value = '';
     });
+    var docInput = $('#file-doc');
+    if (docInput) {
+      docInput.addEventListener('change', function (e) {
+        var files = e.target.files;
+        handleFiles(files);
+        e.target.value = '';
+      });
+    }
+
+    var libTabs = $('#lib-tabs');
+    if (libTabs) {
+      libTabs.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-shelf-tab]');
+        if (!b) return;
+        state.shelfTab = b.getAttribute('data-shelf-tab');
+        renderLibrary();
+      });
+    }
+    var search = $('#lib-search');
+    if (search) {
+      var st = 0;
+      search.addEventListener('input', function () {
+        clearTimeout(st);
+        st = setTimeout(function () {
+          state.search = search.value;
+          renderLibrary();
+        }, 160);
+      });
+    }
+    var sortEl = $('#lib-sort');
+    if (sortEl) {
+      sortEl.value = state.sort;
+      sortEl.addEventListener('change', function () {
+        state.sort = sortEl.value;
+        localStorage.setItem('pdfebook.sort', state.sort);
+        renderLibrary();
+      });
+    }
+    var addBtn = $('#lib-add');
+    if (addBtn) addBtn.addEventListener('click', function () { addShelf(null); });
 
     $$('.qual .chip').forEach(function (c) {
       c.classList.toggle('on', c.getAttribute('data-q') === state.quality);
