@@ -127,7 +127,7 @@ body.dv-open { overflow: hidden; }
 
 /* ── 엑셀 표 ─────────────────────────────────────────────────────────── */
 .dv-gridwrap { overflow: auto; background: #fff; border: 1px solid #dfe7e2; border-radius: 10px; }
-.dv-grid { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; }
+.dv-grid { border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
 .dv-grid th, .dv-grid td {
   border-right: 1px solid #e6ede8;
   border-bottom: 1px solid #e6ede8;
@@ -142,7 +142,9 @@ body.dv-open { overflow: hidden; }
   font-size: 11px;
   font-weight: 800;
   padding: 6px 8px;
-  min-width: 80px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .dv-grid thead th.cnr { left: 0; z-index: 3; min-width: 38px; width: 38px; }
 .dv-grid tbody th.rh {
@@ -159,14 +161,30 @@ body.dv-open { overflow: hidden; }
   padding: 4px 2px;
 }
 .dv-grid td {
-  min-width: 80px;
-  max-width: 260px;
-  padding: 5px 8px;
-  vertical-align: top;
-  white-space: pre-wrap;
-  word-break: break-word;
+  /* 엑셀처럼: 칸 너비는 원본 열 너비를 따르고(colgroup), 숫자는 절대 줄바꿈하지 않는다 */
+  min-width: 0;
+  max-width: none;
+  padding: 4px 7px;
+  vertical-align: middle;
+  white-space: nowrap;
+  word-break: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: #1d2a23;
   outline: none;
+  line-height: 1.32;
+}
+.dv-grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dv-grid td.wrap { white-space: pre-wrap; word-break: break-word; }
+.dv-grid td.editing {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: visible;
+  text-overflow: clip;
+  position: relative;
+  z-index: 1;
+  background: #eefbf3;
+  box-shadow: inset 0 0 0 2px #7fd7a4;
 }
 .dv-grid td:focus { background: #eefbf3; box-shadow: inset 0 0 0 2px #7fd7a4; }
 .dv-more { margin-top: 8px; font-size: 11.5px; color: #7a8a80; }
@@ -196,15 +214,18 @@ body.dv-open { overflow: hidden; }
   font-size: 12.5px;
   table-layout: fixed;
 }
+.dv-hwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 4px 0 12px; }
 .dv-ptable td {
   border: 1px solid #cfdcd4;
   padding: 6px 8px;
-  vertical-align: top;
+  vertical-align: middle;
   outline: none;
-  word-break: break-word;
-  white-space: pre-wrap;
+  word-break: normal;
+  white-space: nowrap;
   color: #1d2a23;
+  overflow: hidden;
 }
+.dv-ptable td.wrap { white-space: pre-wrap; word-break: break-word; }
 .dv-ptable td:focus { background: #eefbf3; box-shadow: inset 0 0 0 2px #7fd7a4; }
 .dv-sec {
   font-size: 11.5px;
@@ -292,8 +313,8 @@ body.dv-open { overflow: hidden; }
   .dv-head { gap: 4px; }
   .dv-title b { font-size: 12.5px; }
   .dv-body { padding: 8px; }
-  .dv-grid thead th { min-width: 68px; }
-  .dv-grid td { min-width: 68px; }
+  .dv-grid thead th { min-width: 0; }
+  .dv-grid td { min-width: 0; }
 }
 
 /* 닫기 확인 (안드로이드 WebView 에 confirm 이 없어 직접 띄웁니다) */

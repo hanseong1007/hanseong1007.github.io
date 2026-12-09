@@ -235,9 +235,13 @@
 
   function isEmptyCell(v) { return v == null || String(v).trim() === ''; }
 
-  function sheetToAoa(ws, XLSX) {
-    /* 숫자는 숫자로, 날짜는 날짜로 그대로 둔다 — 저장할 때 엑셀 수식·합계가 깨지지 않게 */
-    var aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: false });
+  function sheetToAoa(ws, XLSX, formatted) {
+    /* 숫자는 숫자로, 날짜는 날짜로 그대로 둔다 — 저장할 때 엑셀 수식·합계가 깨지지 않게.
+       formatted=true 이면 엑셀 화면에 보이는 글자(쉼표·통화·날짜 서식)로 읽는다. */
+    var aoa;
+    try {
+      aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: !formatted, defval: '', blankrows: true });
+    } catch (e) { return [['']]; }
     var rows = aoa.map(function (r) { return r.slice(); });
     while (rows.length && rows[rows.length - 1].every(isEmptyCell)) rows.pop();
     rows.forEach(function (r) {
@@ -245,6 +249,434 @@
     });
     if (!rows.length) rows.push(['']);
     return rows;
+  }
+
+  /* ── 엑셀 원본 서식(열 너비·행 높이·병합·셀 스타일) 읽기 ──────────────
+     SheetJS 무료판은 셀 스타일을 읽지 못합니다. 같은 파일(ZIP) 안의
+     xl/styles.xml · xl/worksheets/sheetN.xml 을 직접 읽어 원본 모양을 살립니다.
+     읽지 못해도 표는 지금처럼 값 중심으로 정상 표시됩니다. */
+  var XL_INDEXED = ['#000000', '#FFFFFF', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF',
+    '#000000', '#FFFFFF', '#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF', '#00FFFF',
+    '#800000', '#008000', '#000080', '#808000', '#800080', '#008080', '#C0C0C0', '#808080',
+    '#9999FF', '#993366', '#FFFFCC', '#CCFFFF', '#660066', '#FF8080', '#0066CC', '#CCCCFF',
+    '#000080', '#FF00FF', '#FFFF00', '#00FFFF', '#800080', '#800000', '#008080', '#0000FF',
+    '#00CCFF', '#CCFFFF', '#CCFFCC', '#FFFF99', '#99CCFF', '#FF99CC', '#CC99FF', '#FFCC99',
+    '#3366FF', '#33CCCC', '#99CC00', '#FFCC00', '#FF9900', '#FF6600', '#666699', '#969696',
+    '#003366', '#339966', '#003300', '#333300', '#993300', '#993366', '#333399', '#333333'];
+
+  var XL_BUILTIN_FMT = {
+    0: 'General', 1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 9: '0%', 10: '0.00%',
+    11: '0.00E+00', 12: '# ?/?', 13: '# ??/??', 14: 'm/d/yy', 15: 'd-mmm-yy', 16: 'd-mmm',
+    17: 'mmm-yy', 18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM', 20: 'h:mm', 21: 'h:mm:ss',
+    22: 'm/d/yy h:mm', 37: '#,##0 ;(#,##0)', 38: '#,##0 ;[Red](#,##0)',
+    39: '#,##0.00;(#,##0.00)', 40: '#,##0.00;[Red](#,##0.00)', 48: '##0.0E+0', 49: '@'
+  };
+
+  function firstTag(node, name) {
+    if (!node) return null;
+    var list = node.getElementsByTagNameNS('*', name);
+    return list.length ? list[0] : null;
+  }
+  function childTags(node, name) {
+    var out = [];
+    if (!node || !node.children) return out;
+    for (var i = 0; i < node.children.length; i++) {
+      if (node.children[i].localName === name) out.push(node.children[i]);
+    }
+    return out;
+  }
+  function xlColIndex(letters) {
+    var n = 0;
+    for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+    return n - 1;
+  }
+  function xlCellRef(ref) {
+    var m = /^([A-Z]+)(\d+)$/.exec(String(ref || '').toUpperCase());
+    if (!m) return null;
+    return { r: Number(m[2]) - 1, c: xlColIndex(m[1]) };
+  }
+  function xlTint(hex, tint) {
+    if (!tint || !hex || hex.charAt(0) !== '#') return hex;
+    var n = parseInt(hex.slice(1), 16);
+    var ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) {
+      var x = v / 255;
+      x = tint < 0 ? x * (1 + tint) : x + (1 - x) * tint;
+      var q = Math.round(Math.max(0, Math.min(1, x)) * 255);
+      return (q < 16 ? '0' : '') + q.toString(16);
+    });
+    return ('#' + ch.join('')).toUpperCase();
+  }
+  function xlColor(el, theme, fallback) {
+    if (!el) return fallback || null;
+    var rgb = el.getAttribute('rgb');
+    if (rgb && rgb.length >= 6) return '#' + rgb.slice(-6).toUpperCase();
+    var idx = el.getAttribute('indexed');
+    if (idx != null && idx !== '') {
+      var n = Number(idx);
+      if (n === 64) return '#000000';
+      if (n === 65) return '#FFFFFF';
+      if (XL_INDEXED[n]) return XL_INDEXED[n];
+    }
+    var th = el.getAttribute('theme');
+    if (th != null && th !== '') {
+      var c = (theme && theme[Number(th)]) || fallback;
+      return xlTint(c, Number(el.getAttribute('tint') || 0));
+    }
+    return fallback || null;
+  }
+  function xlThemeColors(xml) {
+    var def = ['#FFFFFF', '#000000', '#E7E6E6', '#44546A', '#4472C4', '#ED7D31',
+      '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47', '#0563C1', '#954F72'];
+    if (!xml) return def;
+    try {
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      var scheme = firstTag(doc, 'clrScheme');
+      if (!scheme) return def;
+      var map = {};
+      for (var i = 0; i < scheme.children.length; i++) {
+        var key = scheme.children[i].localName;
+        var c = scheme.children[i].children[0];
+        if (!c) continue;
+        var v = c.getAttribute('val') || c.getAttribute('lastClr');
+        if (v) map[key] = '#' + v.slice(-6).toUpperCase();
+      }
+      var order = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3',
+        'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
+      return order.map(function (k, i) { return map[k] || def[i]; });
+    } catch (e) { return def; }
+  }
+  function xlBorderSide(el) {
+    if (!el) return null;
+    var t = (el.getAttribute('style') || 'none').toLowerCase();
+    if (!t || t === 'none') return null;
+    var w = /medium/.test(t) ? 2 : /thick|double/.test(t) ? 3 : 1;
+    return { w: w, color: xlColor(firstTag(el, 'color'), [], '#7f7f7f'), style: t };
+  }
+  function xlParseStyles(xml, theme) {
+    var out = { numFmt: {}, fonts: [], fills: [], borders: [], xfs: [] };
+    if (!xml) return out;
+    var doc;
+    try { doc = new DOMParser().parseFromString(xml, 'application/xml'); } catch (e) { return out; }
+    var nfs = firstTag(doc, 'numFmts');
+    if (nfs) childTags(nfs, 'numFmt').forEach(function (el) {
+      out.numFmt[el.getAttribute('numFmtId')] = el.getAttribute('formatCode') || '';
+    });
+    var fonts = firstTag(doc, 'fonts');
+    if (fonts) childTags(fonts, 'font').forEach(function (f) {
+      var sz = firstTag(f, 'sz');
+      var b = firstTag(f, 'b');
+      var it = firstTag(f, 'i');
+      var u = firstTag(f, 'u');
+      var nm = firstTag(f, 'name');
+      out.fonts.push({
+        bold: !!b && b.getAttribute('val') !== '0',
+        italic: !!it && it.getAttribute('val') !== '0',
+        under: !!u && (u.getAttribute('val') || 'single') !== 'none',
+        size: sz ? Number(sz.getAttribute('val')) || 0 : 0,
+        color: xlColor(firstTag(f, 'color'), theme, null),
+        name: nm ? nm.getAttribute('val') : ''
+      });
+    });
+    var fills = firstTag(doc, 'fills');
+    if (fills) childTags(fills, 'fill').forEach(function (fill) {
+      var pf = firstTag(fill, 'patternFill');
+      var bg = null;
+      if (pf) {
+        var type = (pf.getAttribute('patternType') || '').toLowerCase();
+        if (type === 'solid') bg = xlColor(firstTag(pf, 'fgColor'), theme, null) || xlColor(firstTag(pf, 'bgColor'), theme, null);
+      }
+      out.fills.push(bg);
+    });
+    var bds = firstTag(doc, 'borders');
+    if (bds) childTags(bds, 'border').forEach(function (bd) {
+      out.borders.push({
+        left: xlBorderSide(firstTag(bd, 'left')),
+        right: xlBorderSide(firstTag(bd, 'right')),
+        top: xlBorderSide(firstTag(bd, 'top')),
+        bottom: xlBorderSide(firstTag(bd, 'bottom'))
+      });
+    });
+    var xfs = firstTag(doc, 'cellXfs');
+    if (xfs) childTags(xfs, 'xf').forEach(function (xf) {
+      var al = firstTag(xf, 'alignment');
+      out.xfs.push({
+        numFmtId: xf.getAttribute('numFmtId') || '0',
+        fontId: Number(xf.getAttribute('fontId') || 0),
+        fillId: Number(xf.getAttribute('fillId') || 0),
+        borderId: Number(xf.getAttribute('borderId') || 0),
+        applyFont: xf.getAttribute('applyFont') !== '0',
+        applyFill: xf.getAttribute('applyFill') !== '0',
+        applyBorder: xf.getAttribute('applyBorder') !== '0',
+        h: al ? (al.getAttribute('horizontal') || '') : '',
+        wrap: al ? al.getAttribute('wrapText') === '1' : false
+      });
+    });
+    return out;
+  }
+  function xlSheetLayout(xml) {
+    var out = { cols: [], rows: [], merges: [], xf: {} };
+    if (!xml) return out;
+    var doc;
+    try { doc = new DOMParser().parseFromString(xml, 'application/xml'); } catch (e) { return out; }
+    if (firstTag(doc, 'parsererror')) return out;
+    var colsEl = firstTag(doc, 'cols');
+    if (colsEl) childTags(colsEl, 'col').forEach(function (col) {
+      var min = Number(col.getAttribute('min') || 1);
+      var max = Number(col.getAttribute('max') || min);
+      var w = col.getAttribute('width');
+      var px = w != null && w !== '' ? Math.round(Number(w) * 7) + 5 : null;
+      for (var c = min - 1; c <= max - 1 && c < 80; c++) {
+        out.cols[c] = { px: px && px > 0 ? px : null, hidden: col.getAttribute('hidden') === '1' };
+      }
+    });
+    var data = firstTag(doc, 'sheetData');
+    if (data) childTags(data, 'row').forEach(function (row) {
+      var ri = Number(row.getAttribute('r') || 0) - 1;
+      if (!(ri >= 0)) return;
+      var ht = row.getAttribute('ht');
+      out.rows[ri] = {
+        px: ht != null && ht !== '' ? Math.round(Number(ht) * 4 / 3) : null,
+        hidden: row.getAttribute('hidden') === '1'
+      };
+      childTags(row, 'c').forEach(function (c) {
+        var ref = xlCellRef(c.getAttribute('r'));
+        var s = c.getAttribute('s');
+        if (ref && s != null) out.xf[ref.r + ':' + ref.c] = Number(s);
+      });
+    });
+    var mc = firstTag(doc, 'mergeCells');
+    if (mc) childTags(mc, 'mergeCell').forEach(function (m) {
+      var parts = String(m.getAttribute('ref') || '').split(':');
+      var a = xlCellRef(parts[0]);
+      var b = xlCellRef(parts[1] || parts[0]);
+      if (!a || !b) return;
+      out.merges.push({
+        r1: Math.min(a.r, b.r), c1: Math.min(a.c, b.c),
+        r2: Math.max(a.r, b.r), c2: Math.max(a.c, b.c)
+      });
+    });
+    return out;
+  }
+  function xlSheetPaths(workbookXml, relsXml, count) {
+    var out = [];
+    try {
+      if (workbookXml && relsXml) {
+        var wdoc = new DOMParser().parseFromString(workbookXml, 'application/xml');
+        var rdoc = new DOMParser().parseFromString(relsXml, 'application/xml');
+        var rels = {};
+        var list = rdoc.getElementsByTagNameNS('*', 'Relationship');
+        for (var i = 0; i < list.length; i++) rels[list[i].getAttribute('Id')] = list[i].getAttribute('Target');
+        var sheets = wdoc.getElementsByTagNameNS('*', 'sheet');
+        for (var j = 0; j < sheets.length; j++) {
+          var rid = sheets[j].getAttribute('r:id') || sheets[j].getAttributeNS(R, 'id');
+          var target = rels[rid];
+          if (target) out.push(resolvePath('xl', target));
+        }
+      }
+    } catch (e) {}
+    while (out.length < count) out.push('xl/worksheets/sheet' + (out.length + 1) + '.xml');
+    return out;
+  }
+  function xlReadLayouts(zip, wb) {
+    var names = (wb && wb.SheetNames) || [];
+    var jobs = ['xl/styles.xml', 'xl/theme/theme1.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels']
+      .map(function (p) {
+        var f = zip.file(p);
+        return f ? f.async('string').catch(function () { return ''; }) : Promise.resolve('');
+      });
+    return Promise.all(jobs).then(function (res) {
+      var theme = xlThemeColors(res[1]);
+      var styles = xlParseStyles(res[0], theme);
+      var paths = xlSheetPaths(res[2], res[3], names.length);
+      return Promise.all(names.map(function (name, i) {
+        var f = zip.file(paths[i] || '');
+        if (!f) return Promise.resolve(null);
+        return f.async('string').then(function (xml) { return xlSheetLayout(xml); })
+          .catch(function () { return null; });
+      })).then(function (list) {
+        return { styles: styles, theme: theme, sheets: list, paths: paths };
+      });
+    });
+  }
+
+  /* 셀 스타일 인덱스 → 화면 모양 */
+  function xlCssFor(styles, idx) {
+    var xf = styles && styles.xfs ? styles.xfs[idx] : null;
+    if (!xf) return null;
+    var out = {};
+    var f = styles.fonts[xf.fontId];
+    if (f && xf.applyFont) {
+      if (f.bold) out.fw = 700;
+      if (f.italic) out.fst = 'italic';
+      if (f.under) out.tdl = 'underline';
+      if (f.color) out.color = f.color;
+      if (f.size) out.size = Math.max(9, Math.min(22, Math.round(f.size * 4 / 3 * 10) / 10));
+    }
+    var bg = styles.fills[xf.fillId];
+    if (bg && xf.applyFill) out.bg = bg;
+    var bd = styles.borders[xf.borderId];
+    if (bd && xf.applyBorder) out.bd = bd;
+    if (xf.h && xf.h !== 'general') out.align = xf.h === 'centerContinuous' ? 'center' : xf.h;
+    if (xf.wrap) out.wrap = true;
+    if (!Object.keys(out).length) return null;
+    return out;
+  }
+  function xlCssText(c) {
+    var s = '';
+    if (c.fw) s += 'font-weight:' + c.fw + ';';
+    if (c.fst) s += 'font-style:' + c.fst + ';';
+    if (c.tdl) s += 'text-decoration:' + c.tdl + ';';
+    if (c.color) s += 'color:' + c.color + ';';
+    if (c.size) s += 'font-size:' + c.size + 'px;line-height:1.25;';
+    if (c.bg) s += 'background:' + c.bg + ';';
+    if (c.align) s += 'text-align:' + c.align + ';';
+    if (c.wrap) s += 'white-space:pre-wrap;';
+    if (c.bd) {
+      if (c.bd.right) s += 'border-right:' + c.bd.right.w + 'px solid ' + c.bd.right.color + ';';
+      if (c.bd.bottom) s += 'border-bottom:' + c.bd.bottom.w + 'px solid ' + c.bd.bottom.color + ';';
+    }
+    return s;
+  }
+  function xlCellFmt(s, styles, r, c) {
+    var lay = s.layout || {};
+    var xi = lay.xf ? lay.xf[r + ':' + c] : undefined;
+    var xf = xi != null && styles && styles.xfs ? styles.xfs[xi] : null;
+    if (!xf) return null;
+    var id = String(xf.numFmtId);
+    if (id === '0') return null;
+    if (styles.numFmt && styles.numFmt[id]) return styles.numFmt[id];
+    return XL_BUILTIN_FMT[Number(id)] || null;
+  }
+  function xlFormatValue(s, styles, r, c, v) {
+    if (typeof v !== 'number') return cellText(v);
+    var fmt = xlCellFmt(s, styles, r, c);
+    if (fmt && global.XLSX && global.XLSX.SSF) {
+      try {
+        var out = global.XLSX.SSF.format(fmt, v);
+        if (out != null && out !== '') return String(out);
+      } catch (e) {}
+    }
+    return String(v);
+  }
+  function xlDisplay(s, r, c) {
+    var d = s.disp && s.disp[r];
+    if (d && d[c] != null && String(d[c]) !== '') return String(d[c]);
+    var a = s.aoa[r];
+    var v = a ? a[c] : '';
+    return v === '' || v == null ? '' : cellText(v);
+  }
+  function xlWidths(s, cols, rowCount) {
+    var lay = s.layout || {};
+    var out = [];
+    for (var c = 0; c < cols; c++) {
+      var col = lay.cols ? lay.cols[c] : null;
+      var px = col && col.px ? col.px : null;
+      if (px == null) {
+        var mx = 5;
+        var lim = Math.min(rowCount, 80);
+        for (var r = 0; r < lim; r++) {
+          var t = xlDisplay(s, r, c);
+          var n = 0;
+          for (var i = 0; i < t.length && i < 30; i++) n += (t.charCodeAt(i) > 0x2e80 ? 2 : 1);
+          if (n > mx) mx = n;
+        }
+        px = Math.round(mx * 7) + 14;
+      }
+      px = Math.max(36, Math.min(320, px));
+      if (col && col.hidden) px = 26;
+      out.push(px);
+    }
+    return out;
+  }
+  /* 저장할 때도 원본 열 너비·행 높이·숫자 표시 형식을 실어 준다 */
+  function xlApplyLayout(ns, s, XLSX, styles) {
+    var lay = s.layout;
+    if (!lay || !ns) return;
+    if (lay.cols) {
+      var cols2 = [], anyC = false;
+      lay.cols.forEach(function (c, i) {
+        if (c && c.px) { cols2[i] = { wpx: c.px }; anyC = true; }
+      });
+      if (anyC) ns['!cols'] = cols2;
+    }
+    if (lay.rows) {
+      var rows2 = [], anyR = false;
+      lay.rows.forEach(function (r, i) {
+        if (r && r.px) { rows2[i] = { hpx: r.px }; anyR = true; }
+      });
+      if (anyR) ns['!rows'] = rows2;
+    }
+    if (lay.xf && styles && XLSX.utils) {
+      Object.keys(lay.xf).forEach(function (k) {
+        var pr = k.split(':');
+        var addr = XLSX.utils.encode_cell({ r: Number(pr[0]), c: Number(pr[1]) });
+        var cell = ns[addr];
+        if (!cell) return;
+        var fmt = xlCellFmt(s, styles, Number(pr[0]), Number(pr[1]));
+        if (fmt && fmt !== 'General') cell.z = fmt;
+      });
+    }
+  }
+
+  /* ── 저장: 원본 ZIP 안에서 고친 칸의 값만 바꾼다 ─────────────────────
+     이렇게 하면 글꼴·배경색·테두리·그림·차트까지 원본 그대로 남는다.
+     뭔가 어긋나면(구조가 바뀌었거나 XML 을 못 찾으면) 값 중심 저장으로 넘어간다. */
+  function xlXmlEsc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function xlCellXml(addr, keepAttrs, value) {
+    var sAttr = /\ss="(\d+)"/.exec(keepAttrs || '');
+    var base = '<c r="' + addr + '"' + (sAttr ? ' s="' + sAttr[1] + '"' : '');
+    if (value === '' || value == null) return base + '/>';
+    if (typeof value === 'number' && isFinite(value)) {
+      return base + ' t="n"><v>' + value + '</v></c>';
+    }
+    return base + ' t="inlineStr"><is><t xml:space="preserve">' + xlXmlEsc(value) + '</t></is></c>';
+  }
+  function xlPatchSheetXml(xml, dirty, aoa) {
+    var out = xml;
+    Object.keys(dirty).forEach(function (key) {
+      var pr = key.split(':');
+      var ri = Number(pr[0]), ci = Number(pr[1]);
+      var addr = colName(ci) + (ri + 1);
+      var val = aoa[ri] ? aoa[ri][ci] : '';
+      var re = new RegExp('<c r="' + addr + '"(?:\\s[^>]*)?(?:/>|>[\\s\\S]*?</c>)');
+      var m = re.exec(out);
+      if (m) {
+        var attrs = m[0].slice(0, m[0].indexOf('>') + 1);
+        out = out.replace(m[0], xlCellXml(addr, attrs, val));
+        return;
+      }
+      /* 칸이 없으면 줄에 끼워 넣는다 */
+      var rowRe = new RegExp('<row r="' + (ri + 1) + '"(?:\\s[^>]*)?>');
+      var rm = rowRe.exec(out);
+      var frag = xlCellXml(addr, '', val);
+      var closeIdx = rm ? out.indexOf('</row>', rm.index) : -1;
+      if (rm && closeIdx > -1) {
+        out = out.slice(0, closeIdx) + frag + out.slice(closeIdx);
+      } else if (/<sheetData\s*\/>/.test(out)) {
+        out = out.replace(/<sheetData\s*\/>/, '<sheetData><row r="' + (ri + 1) + '">' + frag + '</row></sheetData>');
+      } else {
+        out = out.replace('</sheetData>', '<row r="' + (ri + 1) + '">' + frag + '</row></sheetData>');
+      }
+    });
+    return out;
+  }
+
+  /* 병합·덮인 칸 표시 */
+  function xlMergeInfo(lay, nRows, cols) {
+    var span = {}, cover = {};
+    (lay && lay.merges ? lay.merges : []).forEach(function (m) {
+      var r2 = Math.min(m.r2, nRows - 1), c2 = Math.min(m.c2, cols - 1);
+      if (m.r1 > r2 || m.c1 > c2) return;
+      span[m.r1 + ':' + m.c1] = { rs: r2 - m.r1 + 1, cs: c2 - m.c1 + 1 };
+      for (var r = m.r1; r <= r2; r++) for (var c = m.c1; c <= c2; c++) {
+        if (r !== m.r1 || c !== m.c1) cover[r + ':' + c] = 1;
+      }
+    });
+    return { span: span, cover: cover };
   }
 
   function openSheet(file, buf) {
@@ -255,17 +687,23 @@
     if (!sheetNames.length) throw new Error('이 엑셀 파일에는 읽을 수 있는 시트가 없습니다. 다른 파일인지 확인해 주세요.');
     var sheets = sheetNames.map(function (name) {
       var ws = wb.Sheets ? wb.Sheets[name] : null;
-      var aoa;
-      try { aoa = ws ? sheetToAoa(ws, XLSX) : [['']]; }
+      var aoa, disp;
+      try { aoa = ws ? sheetToAoa(ws, XLSX, false) : [['']]; }
       catch (e) { aoa = [['']]; }   /* 깨진 시트 하나 때문에 문서 전체를 못 열지 않게 */
-      return { name: name, aoa: aoa && aoa.length ? aoa : [['']], dirty: {}, structural: false };
+      /* 큰 파일은 두 번 읽지 않는다(표시 서식은 값에서 다시 계산) */
+      try { disp = ws && !(buf && buf.byteLength > 6 * 1024 * 1024) ? sheetToAoa(ws, XLSX, true) : null; }
+      catch (e) { disp = null; }
+      return {
+        name: name, aoa: aoa && aoa.length ? aoa : [['']], disp: disp || null,
+        dirty: {}, structural: false, layout: null
+      };
     });
-    if (!sheets.length) sheets = [{ name: 'Sheet1', aoa: [['']] }];
+    if (!sheets.length) sheets = [{ name: 'Sheet1', aoa: [['']], disp: null, dirty: {}, structural: false, layout: null }];
 
     var view = shell(file, {
-      sub: (isCsv ? 'CSV' : '엑셀') + ' · 시트 ' + sheets.length + '장 · 셀을 눌러 고치세요 (저장은 값 중심으로 다시 씀)'
+      sub: (isCsv ? 'CSV' : '엑셀') + ' · 시트 ' + sheets.length + '장 · 셀을 눌러 고치세요 (엑셀 서식 그대로 보여 줍니다)'
     });
-    var st = { sheets: sheets, active: 0, wb: wb, isCsv: isCsv };
+    var st = { sheets: sheets, active: 0, wb: wb, isCsv: isCsv, styles: null };
     view.state = st;
     view.getText = function () {
       return st.sheets.map(function (s) {
@@ -301,47 +739,116 @@
 
     var MAX_ROWS = 300, MAX_COLS = 40;
 
+    function gridInfo(s) {
+      var lay = s.layout || {};
+      var cols = 0;
+      s.aoa.forEach(function (r) { cols = Math.max(cols, r.length); });
+      (lay.merges || []).forEach(function (m) { cols = Math.max(cols, m.c2 + 1); });
+      if (lay.cols) cols = Math.max(cols, lay.cols.length);
+      cols = Math.max(1, Math.min(cols, MAX_COLS));
+      var rowCount = s.aoa.length;
+      (lay.merges || []).forEach(function (m) { rowCount = Math.max(rowCount, m.r2 + 1); });
+      rowCount = Math.min(Math.max(rowCount, 1), MAX_ROWS);
+      return { cols: cols, rows: rowCount };
+    }
+
     function renderGrid() {
       var s = st.sheets[st.active];
-      var rows = s.aoa;
-      var cols = 0;
-      rows.forEach(function (r) { if (r.length > cols) cols = r.length; });
-      cols = Math.max(1, Math.min(cols, MAX_COLS));
-      var showRows = rows.slice(0, MAX_ROWS);
+      var lay = s.layout || {};
+      var info = gridInfo(s);
+      var cols = info.cols, nRows = info.rows;
+      var widths = xlWidths(s, cols, nRows);
+      var mi = xlMergeInfo(lay, nRows, cols);
 
-      var html = '<div class="dv-gridwrap"><table class="dv-grid"><thead><tr><th class="cnr"></th>';
+      /* 셀 모양 클래스 (스타일 인덱스별로 한 번만 만든다) */
+      var cssMap = {};
+      if (lay.xf) Object.keys(lay.xf).forEach(function (k) {
+        var xi = lay.xf[k];
+        if (cssMap[xi] === undefined) cssMap[xi] = xlCssFor(st.styles, xi);
+      });
+      var cssRules = '';
+      Object.keys(cssMap).forEach(function (xi) {
+        if (cssMap[xi]) cssRules += '.dv-grid .xc' + xi + '{' + xlCssText(cssMap[xi]) + '}';
+      });
+
+      var total = 38;
+      widths.forEach(function (w) { total += w; });
+      var html = '<div class="dv-gridwrap"><style>' + cssRules + '</style>' +
+        '<table class="dv-grid" style="table-layout:fixed;width:' + total + 'px">' +
+        '<colgroup><col style="width:38px">';
+      widths.forEach(function (w) { html += '<col style="width:' + w + 'px">'; });
+      html += '</colgroup><thead><tr><th class="cnr"></th>';
       for (var c = 0; c < cols; c++) html += '<th>' + colName(c) + '</th>';
       html += '</tr></thead><tbody>';
-      showRows.forEach(function (r, ri) {
-        html += '<tr><th class="rh">' + (ri + 1) + '</th>';
+
+      for (var r = 0; r < nRows; r++) {
+        var rh = lay.rows && lay.rows[r] && lay.rows[r].px ? lay.rows[r].px : 0;
+        html += '<tr' + (rh ? ' style="height:' + Math.max(18, rh) + 'px"' : '') + '><th class="rh">' + (r + 1) + '</th>';
         for (var ci = 0; ci < cols; ci++) {
-          var v = cellText(r[ci]);
-          html += '<td contenteditable="true" data-r="' + ri + '" data-c="' + ci + '">' +
-            (v === '' ? '<br>' : esc(v).replace(/\n/g, '<br>')) + '</td>';
+          var key = r + ':' + ci;
+          if (mi.cover[key]) continue;
+          var sp = mi.span[key] || { rs: 1, cs: 1 };
+          var txt = xlDisplay(s, r, ci);
+          var xi = lay.xf ? lay.xf[key] : undefined;
+          var css = xi != null ? cssMap[xi] : null;
+          var cls = '';
+          if (xi != null && css) cls += ' xc' + xi;
+          if (css && css.wrap) cls += ' wrap';
+          var aoaV = s.aoa[r] ? s.aoa[r][ci] : '';
+          if (typeof aoaV === 'number' && !(css && css.align)) cls += ' num';
+          if (sp.cs > 1) cls += ' mgl';
+          if (sp.rs > 1) cls += ' mgt';
+          html += '<td class="' + cls.trim() + '" contenteditable="true" data-r="' + r + '" data-c="' + ci + '"' +
+            (sp.cs > 1 ? ' colspan="' + sp.cs + '"' : '') +
+            (sp.rs > 1 ? ' rowspan="' + sp.rs + '"' : '') +
+            ' title="' + esc(txt) + '">' +
+            (txt === '' ? '<br>' : esc(txt).replace(/\n/g, '<br>')) + '</td>';
         }
         html += '</tr>';
-      });
+      }
       html += '</tbody></table></div>';
-      if (rows.length > MAX_ROWS) {
-        html += '<div class="dv-more">앞 ' + MAX_ROWS + '줄만 보여 줍니다 (전체 ' + rows.length + '줄). 저장할 때는 전체가 저장됩니다.</div>';
+      if (s.aoa.length > MAX_ROWS) {
+        html += '<div class="dv-more">앞 ' + MAX_ROWS + '줄만 보여 줍니다 (전체 ' + s.aoa.length + '줄). 저장할 때는 전체가 저장됩니다.</div>';
       }
       view.body.innerHTML = html;
-      view.body.querySelector('[data-hint]');
-      view.foot.querySelector('[data-hint]').textContent = rows.length + '줄 × ' + cols + '칸';
+      view.foot.querySelector('[data-hint]').textContent = s.aoa.length + '줄 × ' + cols + '칸';
 
       var table = view.body.querySelector('.dv-grid');
+      table.addEventListener('focusin', function (e) {
+        var td = e.target.closest('td[data-r]');
+        if (!td) return;
+        var ri = Number(td.getAttribute('data-r'));
+        var ci = Number(td.getAttribute('data-c'));
+        var v = s.aoa[ri] ? s.aoa[ri][ci] : '';
+        td.classList.add('editing');
+        td.textContent = v == null ? '' : cellText(v);
+        if (!td.textContent) td.innerHTML = '<br>';
+      });
       table.addEventListener('input', function (e) {
         var td = e.target.closest('td[data-r]');
         if (!td) return;
         var ri = Number(td.getAttribute('data-r'));
         var ci = Number(td.getAttribute('data-c'));
         var txt = td.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+        while (s.aoa.length <= ri) s.aoa.push([]);
         while (s.aoa[ri].length <= ci) s.aoa[ri].push('');
         /* 숫자만 적은 칸은 숫자로 저장해야 합계·수식이 살아 있습니다 */
-        var val = /^-?\d+(\.\d+)?$/.test(txt) ? Number(txt) : txt;
+        var val = /^-?\d+(\.\d+)?$/.test(txt.trim()) ? Number(txt.trim()) : txt;
         s.aoa[ri][ci] = val;
         s.dirty[ri + ':' + ci] = true;
         view.dirty = true;
+      });
+      table.addEventListener('focusout', function (e) {
+        var td = e.target.closest('td[data-r]');
+        if (!td) return;
+        var ri = Number(td.getAttribute('data-r'));
+        var ci = Number(td.getAttribute('data-c'));
+        var v = s.aoa[ri] ? s.aoa[ri][ci] : '';
+        var text = xlFormatValue(s, st.styles, ri, ci, v);
+        td.classList.remove('editing');
+        td.title = text;
+        if (text === '') td.innerHTML = '<br>';
+        else td.textContent = text;
       });
       table.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') {
@@ -352,7 +859,7 @@
           var nc = Number(td.getAttribute('data-c'));
           var next = table.querySelector('td[data-r="' + nr + '"][data-c="' + nc + '"]');
           if (next) next.focus();
-          else { s.aoa.push([]); renderGrid(); }
+          else { s.aoa.push([]); s.structural = true; view.dirty = true; renderGrid(); }
         }
       });
     }
@@ -377,6 +884,22 @@
 
     renderGrid();
 
+    /* 원본 서식(열 너비·행 높이·병합·글자 모양)은 파일을 한 번 더 열어 읽는다.
+       늦게 도착해도 표는 이미 보이고, 읽히면 그 모양으로 다시 그린다. */
+    if (!isCsv && global.JSZip) {
+      global.JSZip.loadAsync(buf).then(function (zip) {
+        st.zip = zip;
+        return xlReadLayouts(zip, wb);
+      }).then(function (res) {
+        st.styles = res.styles;
+        st.paths = res.paths;
+        res.sheets.forEach(function (lay, i) {
+          if (st.sheets[i]) st.sheets[i].layout = lay;
+        });
+        renderGrid();
+      }).catch(function () { /* 서식을 못 읽어도 값 중심 표는 그대로 */ });
+    }
+
     /* 저장 */
     view.onSave = function () {
       var XLSX2 = global.XLSX;
@@ -394,13 +917,57 @@
           view.toast('CSV로 저장했습니다');
           return;
         }
+        /* ① 원본 ZIP 안의 고친 칸 값만 바꿔 저장 — 글꼴·배경색·그림·차트까지 원본 그대로 */
+        var hasStructural = st.sheets.some(function (x) { return x.structural; });
+        if (st.zip && st.paths && !hasStructural) {
+          var jobs = [], changed = {};
+          st.sheets.forEach(function (x, i) {
+            if (!x.dirtyAll) x.dirtyAll = {};
+            Object.keys(x.dirty).forEach(function (k) { x.dirtyAll[k] = true; });
+            if (!Object.keys(x.dirtyAll).length || !st.paths[i]) return;
+            var f = st.zip.file(st.paths[i]);
+            if (!f) return;
+            jobs.push(f.async('string').then(function (xml) {
+              changed[st.paths[i]] = xlPatchSheetXml(xml, x.dirtyAll, x.aoa);
+            }));
+          });
+          if (jobs.length) {
+            Promise.all(jobs).then(function () {
+              return rebuildZip(st.zip, changed, XLSX_MIME);
+            }).then(function (blob) {
+              return blob.arrayBuffer().then(function (ab) {
+                /* 저장한 파일을 다시 읽어 확인 — 이상하면 아래 값 중심 저장으로 */
+                var chk = XLSX2.read(new Uint8Array(ab), { type: 'array' });
+                if (!chk || !chk.SheetNames || !chk.SheetNames.length) throw new Error('저장 확인 실패');
+                download(blob, baseName(file.name) + '.xlsx');
+                st.sheets.forEach(function (x) { x.dirty = {}; });
+                view.dirty = false;
+                view.toast('엑셀(.xlsx)로 저장했습니다 — 원본 서식 그대로입니다');
+              });
+            }).catch(function () { saveViaXlsx(); });
+            return;
+          }
+        }
+        saveViaXlsx();
+
+        function saveViaXlsx() {
         var wb2 = st.wb;
         wb2.SheetNames.forEach(function (name, i) {
           var s = st.sheets[i];
           if (!s) return;
           /* 고친 칸만 바꾸면 원래 서식·수식·그림이 그대로 살아 있습니다 */
           if (s.structural) {
-            wb2.Sheets[name] = XLSX2.utils.aoa_to_sheet(s.aoa.length ? s.aoa : [['']]);
+            var ns = XLSX2.utils.aoa_to_sheet(s.aoa.length ? s.aoa : [['']]);
+            var lay0 = s.layout;
+            if (lay0 && lay0.merges && lay0.merges.length) {
+              ns['!merges'] = lay0.merges.filter(function (m) {
+                return m.r2 < s.aoa.length;
+              }).map(function (m) {
+                return { s: { r: m.r1, c: m.c1 }, e: { r: m.r2, c: m.c2 } };
+              });
+            }
+            xlApplyLayout(ns, s, XLSX2, st.styles);
+            wb2.Sheets[name] = ns;
             return;
           }
           var ws = wb2.Sheets[name] || (wb2.Sheets[name] = {});
@@ -414,6 +981,7 @@
             else if (typeof v === 'number') ws[addr] = { t: 'n', v: v, z: old.z };
             else ws[addr] = { t: 's', v: String(v), z: old.z };
           });
+          xlApplyLayout(ws, s, XLSX2, st.styles);
           var range = ws['!ref'] ? XLSX2.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 }, e: { r: 0, c: 0 } };
           var maxc = 1;
           s.aoa.forEach(function (r) { maxc = Math.max(maxc, r.length); });
@@ -425,6 +993,7 @@
         download(new Blob([out], { type: XLSX_MIME }), baseName(file.name) + '.xlsx');
         view.dirty = false;
         view.toast('엑셀(.xlsx)로 저장했습니다');
+        }
       } catch (err) {
         view.toast('저장하지 못했습니다: ' + (err && err.message ? err.message : '알 수 없는 오류'), 4000);
       }
@@ -437,13 +1006,14 @@
         try {
           var pages = [], outline = [];
           st.sheets.forEach(function (s) {
-            var chunks = paginate(s.aoa, 22);
+            var model = sheetModel(s, st.styles);
+            var chunks = paginateSheet(model.rows, 24);
             chunks.forEach(function (rows, i) {
               outline.push({
                 title: s.name + (chunks.length > 1 ? ' ' + (i + 1) + '/' + chunks.length : ''),
                 page: pages.length
               });
-              pages.push(renderSheetPage(rows, s.name, i + 1, chunks.length));
+              pages.push(renderSheetPage(rows, model.widths, s.name, i + 1, chunks.length));
             });
           });
           view.busy(false);
@@ -464,6 +1034,47 @@
     return view;
   }
 
+  /* 이북 쪽에 쓸 시트 모형: 열 너비 · 병합 · 칸 글자/모양 */
+  function sheetModel(s, styles) {
+    var lay = s.layout || {};
+    var cols = 0, nRows = s.aoa.length;
+    s.aoa.forEach(function (r) { cols = Math.max(cols, r.length); });
+    (lay.merges || []).forEach(function (m) {
+      cols = Math.max(cols, m.c2 + 1);
+      nRows = Math.max(nRows, m.r2 + 1);
+    });
+    if (lay.cols) cols = Math.max(cols, lay.cols.length);
+    cols = Math.max(1, Math.min(cols, 40));
+    nRows = Math.max(1, Math.min(nRows, 400));
+    var widths = xlWidths(s, cols, nRows);
+    var mi = xlMergeInfo(lay, nRows, cols);
+    var rows = [];
+    for (var r = 0; r < nRows; r++) {
+      var row = { h: (lay.rows && lay.rows[r] && lay.rows[r].px) || 22, cells: [] };
+      for (var c = 0; c < cols; c++) {
+        if (mi.cover[r + ':' + c]) { row.cells.push(null); continue; }
+        var key = r + ':' + c;
+        var sp = mi.span[key] || { rs: 1, cs: 1 };
+        var xi = lay.xf ? lay.xf[key] : undefined;
+        var css = xi != null ? xlCssFor(styles, xi) : null;
+        var aoaV = s.aoa[r] ? s.aoa[r][c] : '';
+        row.cells.push({
+          text: xlDisplay(s, r, c),
+          cs: sp.cs, rs: sp.rs,
+          align: (css && css.align) || (typeof aoaV === 'number' ? 'right' : 'left'),
+          bold: !!(css && css.fw),
+          bg: css && css.bg ? css.bg : null,
+          color: css && css.color ? css.color : null,
+          size: css && css.size ? css.size : 14,
+          border: css && css.bd ? css.bd : null
+        });
+      }
+      rows.push(row);
+    }
+    return { widths: widths, rows: rows, cols: cols };
+  }
+
+
   var W_SHEET = 1100, H_SHEET = 1556;
 
   function colName(i) {
@@ -473,128 +1084,141 @@
     return s;
   }
 
-  function paginate(aoa, per) {
-    var rows = aoa.filter(function (r) {
-      return r.some(function (c) { return !isEmptyCell(c); });
-    });
-    if (!rows.length) return [[]];
-    var out = [];
-    for (var i = 0; i < rows.length; i += per) out.push(rows.slice(i, i + per));
-    return out;
+  function paginateSheet(rows, per) {
+    if (!rows || !rows.length) return [[]];
+    var pages = [], i = 0;
+    while (i < rows.length) {
+      var end = Math.min(i + per, rows.length);
+      /* 아래 줄로 이어지는 병합이 페이지 경계에 걸리면 경계를 넓힌다 */
+      var changed = true;
+      while (changed) {
+        changed = false;
+        for (var r = i; r < end && r < rows.length; r++) {
+          var cells = rows[r].cells || [];
+          for (var k = 0; k < cells.length; k++) {
+            var cell = cells[k];
+            if (!cell || !(cell.rs > 1)) continue;
+            if (r + cell.rs > end && r + cell.rs <= rows.length) {
+              end = r + cell.rs;
+              changed = true;
+            }
+          }
+        }
+      }
+      if (end <= i) end = i + 1;
+      pages.push(rows.slice(i, end));
+      i = end;
+    }
+    return pages;
   }
 
-  function renderSheetPage(rows, sheetName, pageNo, pageTotal) {
+  function renderSheetPage(rows, widths, sheetName, pageNo, pageTotal) {
     /* 휴대폰에서도 글씨가 크게 보이도록 엑셀 쪽은 A4 세로(0.707)로 그립니다 */
     var W = W_SHEET, H = H_SHEET;
     var c = canvas(W, H), g = c.getContext('2d');
     g.fillStyle = '#14663c';
     g.fillRect(0, 0, W, 10);
     g.fillStyle = '#16211c';
-    g.font = font(28, 800);
-    g.fillText(fitText(g, sheetName, W - 340), 48, 68);
-    g.font = font(18, 500);
+    g.font = font(27, 800);
+    g.fillText(fitText(g, sheetName, W - 360), 42, 64);
+    g.font = font(17, 500);
     g.fillStyle = '#7a8a80';
     g.textAlign = 'right';
-    g.fillText('엑셀 · ' + (pageTotal > 1 ? pageNo + ' / ' + pageTotal + ' 쪽' : '1쪽'), W - 48, 66);
+    g.fillText('엑셀 · ' + (pageTotal > 1 ? pageNo + ' / ' + pageTotal + ' 쪽' : '1쪽'), W - 42, 62);
     g.textAlign = 'left';
 
-    var cols = 1;
-    rows.forEach(function (r) { cols = Math.max(cols, r.length); });
-    var areaX = 48, areaY = 100, areaW = W - 96, areaH = H - areaY - 44;
+    var areaX = 42, areaY = 96, areaW = W - 84, areaH = H - areaY - 40;
+    rows = rows || [];
+    var totalW = 0, totalH = 0;
+    (widths || []).forEach(function (w) { totalW += w; });
+    rows.forEach(function (r) { totalH += Math.max(18, r.h || 22); });
+    if (totalW <= 0) totalW = areaW;
 
-    /* 칸 너비: 글자 길이에 따라 */
-    g.font = font(19, 500);
-    var want = [];
-    for (var i = 0; i < cols; i++) {
-      var mx = 46;
-      rows.forEach(function (r) {
-        var t = String(r[i] == null ? '' : r[i]);
-        var w = g.measureText(t.length > 26 ? t.slice(0, 26) : t).width;
-        if (w > mx) mx = w;
-      });
-      want.push(Math.min(mx + 26, areaW / Math.max(1, cols) * 1.6));
-    }
-    var sum = want.reduce(function (a, b) { return a + b; }, 0);
-    var scale = sum > areaW ? areaW / sum : 1;
-    var widths = want.map(function (w) { return w * scale; });
-    if (sum < areaW && cols > 0) {
-      var extra = (areaW - sum * scale) / cols;
-      widths = widths.map(function (w) { return w + extra; });
-    }
+    /* 원본 비율을 지키며 한 쪽에 맞춘다 */
+    var s = Math.min(1.2, areaW / totalW, areaH / Math.max(1, totalH));
+    s = Math.max(0.35, s);
+    var xs = [areaX];
+    (widths || []).forEach(function (w) { xs.push(xs[xs.length - 1] + w * s); });
 
-    var rowH = Math.min(84, Math.max(30, (areaH - 46) / (rows.length + 1)));
-    var fontSize = Math.max(12, Math.min(22, rowH * 0.42));
-
-    /* 머리줄 */
+    g.textBaseline = 'middle';
     var y = areaY;
-    g.fillStyle = '#e8f4ec';
-    g.fillRect(areaX, y, areaW, rowH);
-    g.font = font(fontSize, 800);
-    g.fillStyle = '#14663c';
-    var x = areaX;
-    for (var ci = 0; ci < cols; ci++) {
-      var head = rows.length && rows[0][ci] != null && String(rows[0][ci]) !== '' ? String(rows[0][ci]) : colName(ci);
-      g.fillText(fitText(g, head, widths[ci] - 14), x + 7, y + rowH / 2 + fontSize / 2 - 1);
-      x += widths[ci];
+    rows.forEach(function (row, ri) {
+      var rh = Math.max(18, row.h || 22) * s;
+      (row.cells || []).forEach(function (cell, ci) {
+        if (!cell) return;
+        var cs = Math.min(cell.cs || 1, xs.length - 1 - ci);
+        var rs = Math.min(cell.rs || 1, rows.length - ri);
+        if (cs < 1) return;
+        var x0 = xs[ci], x1 = xs[ci + cs];
+        var h0 = y, h1 = y;
+        for (var k = 0; k < rs; k++) h1 += Math.max(18, rows[ri + k].h || 22) * s;
+        if (cell.bg) {
+          g.fillStyle = cell.bg;
+          g.fillRect(x0, h0, x1 - x0, h1 - h0);
+        }
+        var bd = cell.border;
+        g.strokeStyle = bd && bd.bottom && bd.bottom.color ? bd.bottom.color : '#d3ddd7';
+        g.lineWidth = 1;
+        g.strokeRect(Math.round(x0) + .5, Math.round(h0) + .5, (x1 - x0), (h1 - h0));
+        var txt = cell.text || '';
+        if (!txt) return;
+        var pad = Math.max(3, 6 * s);
+        var fs = Math.max(9, Math.min(22, (cell.size || 14) * s));
+        g.font = font(fs, cell.bold ? 700 : 500);
+        /* 숫자는 절대 쪼개지 않도록 칸 안에서 글자를 줄여 한 줄에 넣는다 */
+        var maxW = Math.max(10, x1 - x0 - pad * 2);
+        while (g.measureText(txt).width > maxW && fs > 8) {
+          fs -= 0.5;
+          g.font = font(fs, cell.bold ? 700 : 500);
+        }
+        if (g.measureText(txt).width > maxW) txt = fitText(g, txt, maxW);
+        g.fillStyle = cell.color || '#202b25';
+        g.textAlign = cell.align === 'right' ? 'right' : cell.align === 'center' ? 'center' : 'left';
+        var tx = cell.align === 'right' ? x1 - pad : cell.align === 'center' ? (x0 + x1) / 2 : x0 + pad;
+        g.fillText(txt, tx, h0 + (h1 - h0) / 2);
+        g.textAlign = 'left';
+      });
+      y += rh;
+    });
+    if (pageTotal > 1) {
+      g.fillStyle = '#9aa8a1';
+      g.font = font(16, 500);
+      g.textAlign = 'center';
+      g.fillText(pageNo + ' / ' + pageTotal, W / 2, H - 18);
+      g.textAlign = 'left';
     }
-    y += rowH;
-
-    /* 본문 */
-    g.font = font(fontSize, 500);
-    for (var r = 1; r < rows.length; r++) {
-      if (y + rowH > areaY + areaH) break;
-      if (r % 2 === 1) {
-        g.fillStyle = '#f6f9f7';
-        g.fillRect(areaX, y, areaW, rowH);
-      }
-      g.fillStyle = '#2c3a33';
-      x = areaX;
-      for (var cj = 0; cj < cols; cj++) {
-        var v = String(rows[r][cj] == null ? '' : rows[r][cj]);
-        if (v) g.fillText(fitText(g, v, widths[cj] - 14), x + 7, y + rowH / 2 + fontSize / 2 - 1);
-        x += widths[cj];
-      }
-      y += rowH;
-    }
-
-    /* 줄 */
-    g.strokeStyle = '#d8e2dc';
-    g.lineWidth = 1;
-    x = areaX;
-    for (var k = 0; k <= cols; k++) {
-      g.beginPath();
-      g.moveTo(Math.round(x) + .5, areaY);
-      g.lineTo(Math.round(x) + .5, y);
-      g.stroke();
-      if (k < cols) x += widths[k];
-    }
-    for (var yy = areaY; yy <= y + .5; yy += rowH) {
-      g.beginPath();
-      g.moveTo(areaX, Math.round(yy) + .5);
-      g.lineTo(areaX + areaW, Math.round(yy) + .5);
-      g.stroke();
-    }
-    if (rows.length > 1 && (areaY + areaH) < y) { /* 넘친 줄 안내 */ }
-    return c.toDataURL('image/jpeg', 0.9);
+    return c.toDataURL('image/jpeg', 0.92);
   }
 
   /* ==========================================================================
      한글 (.hwpx)
      ========================================================================== */
-  function parseHwpxSection(doc) {
+  function parseHwpxSection(doc, styles) {
     var root = doc.documentElement;
     var blocks = [];
     var kids = root.children;
     for (var i = 0; i < kids.length; i++) {
       var p = kids[i];
       if (p.localName !== 'p') continue;
-      var tables = p.getElementsByTagNameNS(HP, 'tbl');
+      /* 문단 안의 표 — 표 안의 표는 그 표가 따로 그린다 */
+      var tables = [];
+      var walk = function (node) {
+        for (var k = 0; k < node.children.length; k++) {
+          var n = node.children[k];
+          if (n.localName === 'tbl') tables.push(n);
+          else if (n.localName === 'run' || n.localName === 'ctrl' || n.localName === 'p') walk(n);
+        }
+      };
+      walk(p);
+      var text = hwpxText(p);
+      /* 구역 정의만 있는 빈 문단은 화면에 빈 줄을 만들지 않는다 */
+      if (!text && !tables.length && p.getElementsByTagNameNS('*', 'secPr').length) continue;
       if (tables.length) {
-        /* 표 앞뒤의 글 (보통 없음) */
-        for (var t = 0; t < tables.length; t++) blocks.push(tableBlock(tables[t]));
+        if (text) blocks.push({ type: 'p', el: p, text: text, style: hwpxParaStyle(p, styles) });
+        for (var t = 0; t < tables.length; t++) blocks.push(tableBlock(tables[t], styles));
         continue;
       }
-      blocks.push({ type: 'p', el: p, text: hwpxText(p) });
+      blocks.push({ type: 'p', el: p, text: text, style: hwpxParaStyle(p, styles) });
     }
     return blocks;
   }
@@ -617,6 +1241,91 @@
   function firstTextOf(parent) {
     var ts = parent.getElementsByTagNameNS(HP, 't');
     return ts.length ? ts[0] : null;
+  }
+
+  /* ── 한글 원본 서식 읽기 (header.xml: 문단 정렬 · 글자 모양 · 칸 배경/테두리) ── */
+  function hwpxStyles(headDoc) {
+    var out = { para: {}, ch: {}, bf: {} };
+    if (!headDoc) return out;
+    try {
+      var paras = headDoc.getElementsByTagNameNS('*', 'paraPr');
+      for (var i = 0; i < paras.length; i++) {
+        var id = paras[i].getAttribute('id');
+        if (id == null) continue;
+        var al = firstTag(paras[i], 'align');
+        out.para[id] = { align: al ? (al.getAttribute('horizontal') || '') : '' };
+      }
+      var chars = headDoc.getElementsByTagNameNS('*', 'charPr');
+      for (i = 0; i < chars.length; i++) {
+        var cid = chars[i].getAttribute('id');
+        if (cid == null) continue;
+        var b = firstTag(chars[i], 'bold');
+        var u = firstTag(chars[i], 'underline');
+        out.ch[cid] = {
+          size: Number(chars[i].getAttribute('height') || 0),
+          color: chars[i].getAttribute('textColor') || '',
+          bold: !!b && b.getAttribute('val') !== '0',
+          under: !!u && (u.getAttribute('type') || 'NONE') !== 'NONE'
+        };
+      }
+      var bfs = headDoc.getElementsByTagNameNS('*', 'borderFill');
+      for (i = 0; i < bfs.length; i++) {
+        var bid = bfs[i].getAttribute('id');
+        if (bid == null) continue;
+        var sides = {};
+        ['left', 'right', 'top', 'bottom'].forEach(function (s) {
+          var el = null;
+          for (var k = 0; k < bfs[i].children.length; k++) {
+            if (bfs[i].children[k].localName === s + 'Border') { el = bfs[i].children[k]; break; }
+          }
+          if (el && (el.getAttribute('type') || 'NONE') !== 'NONE') {
+            sides[s] = { w: 1, color: el.getAttribute('color') || '#000000' };
+          }
+        });
+        var brush = firstTag(bfs[i], 'winBrush');
+        var face = brush ? (brush.getAttribute('faceColor') || '') : '';
+        out.bf[bid] = { sides: sides, bg: face && face.toLowerCase() !== 'none' ? face : '' };
+      }
+    } catch (e) { /* 서식을 못 읽어도 표는 그대로 보여 준다 */ }
+    return out;
+  }
+
+  function hwpxParaStyle(p, styles) {
+    var out = { align: 'left', size: 0, bold: false, color: '' };
+    styles = styles || {};
+    var pr = styles.para ? styles.para[p.getAttribute('paraPrIDRef')] : null;
+    if (pr && pr.align) out.align = pr.align;
+    var run = null;
+    for (var i = 0; i < p.children.length; i++) {
+      if (p.children[i].localName === 'run') { run = p.children[i]; break; }
+    }
+    var cid = run ? run.getAttribute('charPrIDRef') : p.getAttribute('charPrIDRef');
+    var ch = styles.ch ? styles.ch[cid] : null;
+    if (ch) {
+      if (ch.size) out.size = Math.round(ch.size / 100 * 4 / 3 * 10) / 10;
+      out.bold = !!ch.bold;
+      if (ch.color && ch.color !== 'none') out.color = ch.color;
+    }
+    return out;
+  }
+
+  function hwpxCellText(tc) {
+    var sub = null;
+    for (var i = 0; i < tc.children.length; i++) {
+      if (tc.children[i].localName === 'subList') { sub = tc.children[i]; break; }
+    }
+    var out = [];
+    if (sub) {
+      for (var j = 0; j < sub.children.length; j++) {
+        if (sub.children[j].localName !== 'p') continue;
+        out.push(hwpxText(sub.children[j]));
+      }
+    } else {
+      var t = firstTextOf(tc);
+      if (t) out.push(t.textContent || '');
+    }
+    while (out.length && out[out.length - 1] === '') out.pop();
+    return out.join('\n');
   }
 
   /* 글자가 없는 빈 문단·칸이면 <hp:run><hp:t> 를 만들어 준다 */
@@ -650,30 +1359,103 @@
     return ensureHwpxText(p);
   }
 
-  function tableBlock(tbl) {
-    var rows = [];
-    var trs = tbl.getElementsByTagNameNS(HP, 'tr');
-    for (var i = 0; i < trs.length; i++) {
-      var cells = [];
-      var tr = trs[i];
+  function tableBlock(tbl, styles) {
+    styles = styles || {};
+    var rec = { type: 'table', el: tbl, rows: [], cols: 0, colW: [], width: 0 };
+    var sz = null;
+    for (var si = 0; si < tbl.children.length; si++) {
+      if (tbl.children[si].localName === 'sz') { sz = tbl.children[si]; break; }
+    }
+    if (sz) rec.width = Number(sz.getAttribute('width') || 0);
+    var colCnt = Number(tbl.getAttribute('colCnt') || 0);
+    var trs = [];
+    for (var i = 0; i < tbl.children.length; i++) {
+      if (tbl.children[i].localName === 'tr') trs.push(tbl.children[i]);
+    }
+    var occupied = {}, widths = [], heights = [], grid = [], maxRow = 0;
+    trs.forEach(function (tr, ti) {
       for (var j = 0; j < tr.children.length; j++) {
         var tc = tr.children[j];
         if (tc.localName !== 'tc') continue;
-        var span = tc.getElementsByTagNameNS(HP, 'cellSpan')[0];
-        var addr = tc.getElementsByTagNameNS(HP, 'cellAddr')[0];
-        cells.push({
-          el: tc,
-          t: firstTextOf(tc),
-          text: hwpxText(tc),
-          col: addr ? Number(addr.getAttribute('colAddr') || 0) : j,
-          row: addr ? Number(addr.getAttribute('rowAddr') || 0) : i,
-          colSpan: span ? Math.max(1, Number(span.getAttribute('colSpan') || 1)) : 1,
-          rowSpan: span ? Math.max(1, Number(span.getAttribute('rowSpan') || 1)) : 1
-        });
+        var addr = firstTag(tc, 'cellAddr');
+        var span = firstTag(tc, 'cellSpan');
+        var csz = firstTag(tc, 'cellSz');
+        var marg = firstTag(tc, 'cellMargin');
+        var col = addr ? Number(addr.getAttribute('colAddr') || 0) : j;
+        var row = addr ? Number(addr.getAttribute('rowAddr') || ti) : ti;
+        var cs = span ? Math.max(1, Number(span.getAttribute('colSpan') || 1)) : 1;
+        var rs = span ? Math.max(1, Number(span.getAttribute('rowSpan') || 1)) : 1;
+        if (occupied[row + ':' + col]) {
+          if (addr) continue;          /* 위 칸이 덮은 자리 — 그리지 않는다 */
+          while (occupied[row + ':' + col]) col++;
+        }
+        var w = csz ? Number(csz.getAttribute('width') || 0) : 0;
+        var hh = csz ? Number(csz.getAttribute('height') || 0) : 0;
+        var cell = {
+          el: tc, t: null, text: hwpxCellText(tc),
+          col: col, row: row, colSpan: cs, rowSpan: rs,
+          w: w, h: hh, margin: null,
+          bfID: tc.getAttribute('borderFillIDRef'),
+          align: '', size: 0, bold: false, color: '', bg: '', border: null
+        };
+        if (marg) {
+          cell.margin = {
+            left: Number(marg.getAttribute('left') || 0),
+            right: Number(marg.getAttribute('right') || 0),
+            top: Number(marg.getAttribute('top') || 0),
+            bottom: Number(marg.getAttribute('bottom') || 0)
+          };
+        }
+        cell.t = firstTextOf(tc);
+        /* 칸 안 첫 문단의 정렬·글자 모양 */
+        var p0 = null;
+        for (var k2 = 0; k2 < tc.children.length && !p0; k2++) {
+          if (tc.children[k2].localName !== 'subList') continue;
+          for (var p2 = 0; p2 < tc.children[k2].children.length; p2++) {
+            if (tc.children[k2].children[p2].localName === 'p') { p0 = tc.children[k2].children[p2]; break; }
+          }
+        }
+        if (p0) {
+          var r0 = null;
+          for (var r2 = 0; r2 < p0.children.length; r2++) {
+            if (p0.children[r2].localName === 'run') { r0 = p0.children[r2]; break; }
+          }
+          var pr = styles.para ? styles.para[p0.getAttribute('paraPrIDRef')] : null;
+          var cid = r0 ? r0.getAttribute('charPrIDRef') : p0.getAttribute('charPrIDRef');
+          var ch = styles.ch ? styles.ch[cid] : null;
+          if (pr && pr.align) cell.align = pr.align === 'JUSTIFY' ? '' : pr.align;
+          if (ch) {
+            if (ch.size) cell.size = Math.round(ch.size / 100 * 4 / 3 * 10) / 10;
+            cell.bold = !!ch.bold;
+            if (ch.color && ch.color !== 'none') cell.color = ch.color;
+          }
+        }
+        var bf = styles.bf ? styles.bf[cell.bfID] : null;
+        if (bf) { cell.bg = bf.bg; cell.border = bf.sides; }
+        var body = String(cell.text == null ? '' : cell.text).trim();
+        var isNum = /^[+-]?[\d,]+(\.\d+)?$/.test(body);
+        if (!cell.align) cell.align = isNum ? 'RIGHT' : 'LEFT';
+        cell.num = isNum;
+
+        for (var rr = row; rr < row + rs; rr++) {
+          for (var cc = col; cc < col + cs; cc++) occupied[rr + ':' + cc] = 1;
+        }
+        if (cs === 1) widths[col] = Math.max(widths[col] || 0, w);
+        else for (var q = 0; q < cs; q++) widths[col + q] = Math.max(widths[col + q] || 0, Math.round(w / cs));
+        if (rs === 1) heights[row] = Math.max(heights[row] || 0, hh);
+        else for (q = 0; q < rs; q++) heights[row + q] = Math.max(heights[row + q] || 0, Math.round(hh / rs));
+        if (!grid[row]) grid[row] = [];
+        grid[row].push(cell);
+        if (row > maxRow) maxRow = row;
       }
-      rows.push(cells);
+    });
+    rec.cols = Math.max(colCnt || 0, widths.length);
+    for (var c2 = 0; c2 < rec.cols; c2++) rec.colW.push(widths[c2] || 0);
+    for (var r3 = 0; r3 <= maxRow; r3++) {
+      var rowCells = (grid[r3] || []).slice().sort(function (a, b) { return a.col - b.col; });
+      rec.rows.push({ h: heights[r3] || 0, cells: rowCells });
     }
-    return { type: 'table', el: tbl, rows: rows };
+    return rec;
   }
 
   function setHwpxText(textEl, text) {
@@ -684,6 +1466,28 @@
     for (var i = 0; i < ts.length; i++) if (ts[i] !== textEl) ts[i].textContent = '';
   }
 
+  /* 칸 글자를 문단 수만큼 나눠 넣는다 (구조 속성은 건드리지 않는다) */
+  function hwpxWriteCell(cell, text) {
+    var sub = null;
+    for (var i = 0; i < cell.el.children.length; i++) {
+      if (cell.el.children[i].localName === 'subList') { sub = cell.el.children[i]; break; }
+    }
+    var ps = sub ? sub.getElementsByTagNameNS(HP, 'p') : [];
+    var lines = String(text == null ? '' : text).split('\n');
+    if (!ps.length) {
+      cell.t = ensureHwpxCellText(cell.el);
+      setHwpxText(cell.t, lines.join(' '));
+      return;
+    }
+    for (var k = 0; k < ps.length; k++) {
+      var tt = ensureHwpxText(ps[k]);
+      var value = lines[k] != null ? lines[k] : '';
+      if (k === ps.length - 1 && lines.length > ps.length) value = lines.slice(k).join(' ');
+      setHwpxText(tt, value);
+    }
+    cell.t = firstTextOf(ps[0]);
+  }
+
   function openHwpx(file, buf) {
     return global.JSZip.loadAsync(buf).catch(function () {
       throw new Error('한글 파일을 열지 못했습니다. 파일이 깨졌거나 .hwpx 형식이 아닐 수 있어요. (한글에서 다시 저장해 보세요)');
@@ -692,15 +1496,23 @@
         return /^Contents\/section\d+\.xml$/i.test(f);
       }).sort();
       if (!names.length) throw new Error('한글 파일의 본문(Contents/section0.xml)을 찾지 못했습니다');
-      return Promise.all(names.map(function (n) { return zip.file(n).async('string'); }))
-        .then(function (xmls) {
-          var sections = xmls.map(function (xml, i) {
+      var headJob = zip.file('Contents/header.xml')
+        ? zip.file('Contents/header.xml').async('string').catch(function () { return ''; })
+        : Promise.resolve('');
+      return Promise.all([headJob, Promise.all(names.map(function (n) { return zip.file(n).async('string'); }))])
+        .then(function (res) {
+          var styles = null;
+          try {
+            var hdoc = res[0] ? new DOMParser().parseFromString(res[0], 'application/xml') : null;
+            styles = hwpxStyles(hdoc);
+          } catch (e) { styles = { para: {}, ch: {}, bf: {} }; }
+          var sections = res[1].map(function (xml, i) {
             var doc = new DOMParser().parseFromString(xml, 'application/xml');
             var err = doc.getElementsByTagName('parsererror');
             if (err && err.length) throw new Error('한글 파일의 본문을 해석하지 못했습니다');
-            return { name: names[i], doc: doc, blocks: parseHwpxSection(doc) };
+            return { name: names[i], doc: doc, blocks: parseHwpxSection(doc, styles) };
           });
-          return showHwpx(file, zip, sections);
+          return showHwpx(file, zip, sections, styles);
         });
     });
   }
@@ -717,13 +1529,79 @@
     return 59528 / 84189;
   }
 
-  function showHwpx(file, zip, sections) {
+  /* 원본 칸 너비(1/7200인치) → 화면 px. 표가 화면보다 넓으면 비율을 지켜 줄이고, 그래도 넘치면 가로 스크롤 */
+  function hwpxTableHtml(b, si, bi) {
+    var cols = Math.max(1, b.cols || 1);
+    var raw = [], sum = 0;
+    for (var c = 0; c < cols; c++) { var v = b.colW[c] || 0; raw.push(v); sum += v; }
+    if (!sum) { for (c = 0; c < cols; c++) raw[c] = 1000; sum = 1000 * cols; }
+    var total = sum / 75;
+    var html = '<div class="dv-hwrap"><table class="dv-ptable" data-tw="' + Math.round(total) + '"' +
+      ' style="width:' + total.toFixed(1) + 'px;table-layout:fixed;font-size:11px">' +
+      '<colgroup>';
+    for (c = 0; c < cols; c++) html += '<col style="width:' + ((raw[c] || sum / cols) / sum * 100).toFixed(3) + '%">';
+    html += '</colgroup><tbody>';
+    b.rows.forEach(function (row) {
+      var hp = row.h ? row.h / 75 : 0;
+      html += '<tr' + (hp ? ' style="height:' + (hp / 11).toFixed(2) + 'em"' : '') + '>';
+      row.cells.forEach(function (cell) {
+        var st = [];
+        if (cell.size) st.push('font-size:' + (cell.size / 11).toFixed(2) + 'em');
+        if (cell.bold) st.push('font-weight:700');
+        if (cell.color && cell.color !== 'none') st.push('color:' + cell.color);
+        if (cell.bg) st.push('background:' + cell.bg);
+        st.push('text-align:' + (cell.align === 'RIGHT' ? 'right' : cell.align === 'CENTER' ? 'center' : 'left'));
+        if (cell.margin) {
+          st.push('padding:' + (cell.margin.top / 75 / 11).toFixed(2) + 'em ' +
+            (cell.margin.right / 75 / 11).toFixed(2) + 'em ' +
+            (cell.margin.bottom / 75 / 11).toFixed(2) + 'em ' +
+            (cell.margin.left / 75 / 11).toFixed(2) + 'em');
+        }
+        if (cell.border) {
+          ['left', 'right', 'top', 'bottom'].forEach(function (side) {
+            var bd = cell.border[side];
+            if (bd) st.push('border-' + side + ':' + bd.w + 'px solid ' + bd.color);
+          });
+        }
+        html += '<td contenteditable="true" data-s="' + si + '" data-b="' + bi +
+          '" data-cell="' + cell.row + ':' + cell.col + '"' +
+          (cell.colSpan > 1 ? ' colspan="' + Math.min(cell.colSpan, 40) + '"' : '') +
+          (cell.rowSpan > 1 ? ' rowspan="' + Math.min(cell.rowSpan, 60) + '"' : '') +
+          (cell.num ? ' class="num"' : '') +
+          ' style="' + st.join(';') + '">' +
+          (cell.text === '' ? '<br>' : esc(cell.text).replace(/\n/g, '<br>')) + '</td>';
+      });
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  /* 화면 폭에 맞춰 표를 비율대로 줄인다 (글자·여백도 함께) */
+  function fitHwpxTables(root) {
+    var wraps = root.querySelectorAll('.dv-hwrap');
+    for (var i = 0; i < wraps.length; i++) {
+      var wrap = wraps[i];
+      var table = wrap.querySelector('table');
+      if (!table) continue;
+      var tw = Number(table.getAttribute('data-tw') || 0);
+      if (!tw) continue;
+      var avail = wrap.clientWidth || (wrap.parentNode ? wrap.parentNode.clientWidth : 0) || 360;
+      var s = Math.min(1, avail / tw);
+      /* 너무 작게 줄이면 글씨를 못 읽으므로, 이 아래로는 줄이지 않고 가로 스크롤에 맡긴다 */
+      s = Math.max(0.78, s);
+      table.style.width = Math.round(tw * s) + 'px';
+      table.style.fontSize = (11 * s).toFixed(2) + 'px';
+    }
+  }
+
+  function showHwpx(file, zip, sections, styles) {
     var paras = 0, tables = 0;
     sections.forEach(function (s) {
       s.blocks.forEach(function (b) { if (b.type === 'table') tables++; else paras++; });
     });
     var view = shell(file, { sub: '한글(HWPX) · 글 ' + paras + '문단 · 표 ' + tables + '개 · 글자를 눌러 고칠 수 있어요' });
-    view.state = { sections: sections, zip: zip };
+    view.state = { sections: sections, zip: zip, styles: styles };
     view.getText = function () {
       var out = [];
       sections.forEach(function (s) {
@@ -731,7 +1609,7 @@
           if (b.type === 'p') { if (b.text) out.push(b.text); }
           else {
             b.rows.forEach(function (row) {
-              out.push(row.map(function (c) { return c.text || ''; }).join(' | '));
+              out.push(row.cells.map(function (c) { return c.text || ''; }).join(' | '));
             });
           }
         });
@@ -769,6 +1647,7 @@
         aiAdded.push({ p: p, div: div });
       });
       view.dirty = true;
+      fitHwpxTables(view.body);
     };
     view.undoAiText = function () {
       aiAdded.reverse().forEach(function (item) {
@@ -784,26 +1663,31 @@
       if (sections.length > 1) html += '<div class="dv-sec">' + (si + 1) + '번째 구역</div>';
       s.blocks.forEach(function (b, bi) {
         if (b.type === 'p') {
-          if (!b.text) { html += '<div class="dv-p dv-p-empty" contenteditable="true" data-s="' + si + '" data-b="' + bi + '"><br></div>'; return; }
-          html += '<div class="dv-p" contenteditable="true" data-s="' + si + '" data-b="' + bi + '">' +
-            esc(b.text) + '</div>';
+          var st = [];
+          if (b.style) {
+            if (b.style.size) st.push('font-size:' + b.style.size + 'px');
+            if (b.style.bold) st.push('font-weight:700');
+            if (b.style.color && b.style.color !== 'none') st.push('color:' + b.style.color);
+            if (b.style.align) {
+              st.push('text-align:' + (b.style.align === 'CENTER' ? 'center'
+                : b.style.align === 'RIGHT' ? 'right' : b.style.align === 'JUSTIFY' ? 'justify' : 'left'));
+            }
+          }
+          var styleAttr = st.length ? ' style="' + st.join(';') + '"' : '';
+          if (!b.text) {
+            html += '<div class="dv-p dv-p-empty" contenteditable="true" data-s="' + si + '" data-b="' + bi + '"' +
+              styleAttr + '><br></div>';
+            return;
+          }
+          html += '<div class="dv-p" contenteditable="true" data-s="' + si + '" data-b="' + bi + '"' +
+            styleAttr + '>' + esc(b.text) + '</div>';
         } else {
-          html += '<table class="dv-ptable"><tbody>';
-          b.rows.forEach(function (row) {
-            html += '<tr>';
-            row.forEach(function (cell) {
-              html += '<td contenteditable="true" data-s="' + si + '" data-b="' + bi + '" data-cell="' + cell.row + ':' + cell.col + '"' +
-                (cell.colSpan > 1 ? ' colspan="' + Math.min(cell.colSpan, 12) + '"' : '') +
-                (cell.rowSpan > 1 ? ' rowspan="' + Math.min(cell.rowSpan, 30) + '"' : '') + '>' +
-                esc(cell.text) + '</td>';
-            });
-            html += '</tr>';
-          });
-          html += '</tbody></table>';
+          html += hwpxTableHtml(b, si, bi);
         }
       });
     });
     view.body.innerHTML = html;
+    fitHwpxTables(view.body);
 
     view.body.addEventListener('input', function (e) {
       var t = e.target.closest('[contenteditable]');
@@ -819,11 +1703,10 @@
       } else {
         var key = t.getAttribute('data-cell');
         block.rows.forEach(function (row) {
-          row.forEach(function (cell) {
+          row.cells.forEach(function (cell) {
             if (cell.row + ':' + cell.col !== key) return;
             cell.text = text;
-            cell.t = ensureHwpxCellText(cell.el);
-            setHwpxText(cell.t, text);
+            hwpxWriteCell(cell, text);
           });
         });
       }
@@ -887,7 +1770,7 @@
     return { w: Math.round(1500 * aspect), h: 1500 };
   }
 
-  function rebuildZip(zip, changed) {
+  function rebuildZip(zip, changed, mimeType) {
     var out = new global.JSZip();
     var names = Object.keys(zip.files);
     var tasks = [];
@@ -904,7 +1787,7 @@
       }));
     });
     return Promise.all(tasks).then(function () {
-      return out.generateAsync({ type: 'blob', mimeType: 'application/hwp+zip', compression: 'DEFLATE' });
+      return out.generateAsync({ type: 'blob', mimeType: mimeType || 'application/hwp+zip', compression: 'DEFLATE' });
     });
   }
 
@@ -916,6 +1799,8 @@
     var c = null, g = null, y = 0;
     var base = Math.max(14, Math.round(W / 60));
     var lh = Math.round(base * 1.55);
+    /* A4 폭 794px(96dpi)을 쪽 폭에 맞춘 배율 — 글자·표를 원본 비율로 그린다 */
+    var pgScale = W / 794;
 
     function newPage() {
       c = canvas(W, H);
@@ -933,45 +1818,88 @@
     newPage();
     blocks.forEach(function (b) {
       if (b.type === 'p') {
-        g.font = font(base, 500);
+        var fz = b.style && b.style.size ? Math.max(11, Math.round(b.style.size * pgScale)) : base;
+        var bold = b.style && b.style.bold;
+        g.font = font(fz, bold ? 700 : 500);
         var lines = wrapLines(g, b.text || '', usableW);
         if (!b.text) lines = [''];
+        var align = b.style && b.style.align === 'CENTER' ? 'center' : b.style && b.style.align === 'RIGHT' ? 'right' : 'left';
+        var px = b.style && b.style.color && b.style.color !== 'none' ? b.style.color : '#1d2a23';
         lines.forEach(function (ln) {
-          ensure(lh);
-          g.fillStyle = '#1d2a23';
-          g.font = font(base, 500);
+          ensure(Math.round(fz * 1.55));
+          g.fillStyle = px;
+          g.font = font(fz, bold ? 700 : 500);
           g.textBaseline = 'alphabetic';
-          g.fillText(ln, M, y + base);
-          y += lh;
+          if (align === 'center') { g.textAlign = 'center'; g.fillText(fitText(g, ln, usableW), M + usableW / 2, y + fz); }
+          else if (align === 'right') { g.textAlign = 'right'; g.fillText(fitText(g, ln, usableW), M + usableW, y + fz); }
+          else { g.textAlign = 'left'; g.fillText(fitText(g, ln, usableW), M, y + fz); }
+          g.textAlign = 'left';
+          y += Math.round(fz * 1.55);
         });
-        y += Math.round(lh * 0.28);
+        y += Math.round(lh * 0.24);
       } else {
-        var cols = 1;
-        b.rows.forEach(function (r) { r.forEach(function (cel) { cols = Math.max(cols, cel.col + 1); }); });
-        var colW = usableW / Math.max(1, cols);
-        var cellFont = Math.max(11, Math.round(base * 0.86));
-        b.rows.forEach(function (row) {
-          var cellLines = row.map(function (cel) {
-            g.font = font(cellFont, 500);
-            return wrapLines(g, cel.text || '', colW - 14);
+        var cols = Math.max(1, b.cols || 1);
+        var rawW = [], sumW = 0;
+        for (var q = 0; q < cols; q++) { var v = b.colW[q] || 0; rawW.push(v); sumW += v; }
+        if (!sumW) { for (q = 0; q < cols; q++) rawW[q] = 1000; sumW = 1000 * cols; }
+        var fit = Math.min(1, usableW / ((sumW / 75) * pgScale));
+        var sc = pgScale * fit;
+        var xs = [M];
+        for (q = 0; q < cols; q++) xs.push(xs[q] + (rawW[q] / 75) * sc);
+        var cellFont = Math.max(11, Math.round(base * 0.82));
+        var rowHeights = b.rows.map(function (row) {
+          var hp = row.h ? (row.h / 75) * sc : 0;
+          return Math.max(cellFont * 1.6 + 10, hp);
+        });
+        var spanRows = {};
+        b.rows.forEach(function (row, ri) {
+          row.cells.forEach(function (cell) {
+            if (cell.rowSpan > 1) spanRows[ri] = Math.max(spanRows[ri] || 0, cell.rowSpan);
           });
-          var maxLines = 1;
-          cellLines.forEach(function (ls) { maxLines = Math.max(maxLines, ls.length); });
-          var rh = maxLines * Math.round(cellFont * 1.45) + 12;
-          ensure(rh);
-          var x = M;
-          row.forEach(function (cel, i) {
-            var span = Math.min(cols - (cel.col || 0), Math.max(1, cel.colSpan || 1));
-            var w = colW * span;
-            g.strokeStyle = '#c8d5cd';
+        });
+        b.rows.forEach(function (row, ri) {
+          var rh = rowHeights[ri] || cellFont * 1.9;
+          /* 이 줄에서 시작하는 병합이 다음 쪽으로 잘리지 않게 함께 넘긴다 */
+          var blockH = rh;
+          for (var k3 = 1; k3 < (spanRows[ri] || 1) && ri + k3 < rowHeights.length; k3++) blockH += rowHeights[ri + k3];
+          ensure(blockH);
+          var rowY = y;
+          row.cells.forEach(function (cell) {
+            var c0 = Math.min(cell.col, cols - 1);
+            var cs2 = Math.min(cell.colSpan || 1, cols - c0);
+            var x0 = xs[c0], x1 = xs[c0 + cs2];
+            var rs2 = Math.min(cell.rowSpan || 1, rowHeights.length - ri);
+            var h2 = 0;
+            for (var t = 0; t < rs2; t++) h2 += rowHeights[ri + t] || rh;
+            if (cell.bg) {
+              g.fillStyle = cell.bg;
+              g.fillRect(x0, rowY, x1 - x0, h2);
+            }
+            g.strokeStyle = cell.border && cell.border.left ? cell.border.left.color : '#c8d5cd';
             g.lineWidth = 1;
-            g.strokeRect(x + .5, y + .5, w, rh);
-            g.fillStyle = '#22302a';
-            g.font = font(cellFont, 500);
-            cellLines[i].forEach(function (ln, li) {
-              g.fillText(fitText(g, ln, w - 12), x + 6, y + 8 + cellFont + li * Math.round(cellFont * 1.45));
+            g.strokeRect(Math.round(x0) + .5, Math.round(rowY) + .5, x1 - x0, h2);
+            if (!cell.text) return;
+            var fz2 = cell.size ? Math.max(9, Math.round(cell.size * sc)) : cellFont;
+            var pad = Math.max(3, Math.round(6 * sc));
+            g.font = font(fz2, cell.bold ? 700 : 500);
+            var isNum = cell.num;
+            var lines2 = isNum ? [cell.text] : wrapLines(g, cell.text, x1 - x0 - pad * 2);
+            if (isNum) {
+              while (g.measureText(cell.text).width > x1 - x0 - pad * 2 && fz2 > 8) {
+                fz2 -= 0.5;
+                g.font = font(fz2, cell.bold ? 700 : 500);
+              }
+            }
+            var lhx = Math.round(fz2 * 1.42);
+            var startY = rowY + (h2 - lines2.length * lhx) / 2 + fz2;
+            lines2.forEach(function (ln, li) {
+              var tx = cell.align === 'RIGHT' ? x1 - pad : cell.align === 'CENTER' ? (x0 + x1) / 2 : x0 + pad;
+              g.textAlign = cell.align === 'RIGHT' ? 'right' : cell.align === 'CENTER' ? 'center' : 'left';
+              g.fillStyle = cell.color || '#22302a';
+              g.font = font(fz2, cell.bold ? 700 : 500);
+              g.fillText(fitText(g, ln, x1 - x0 - pad * 2), tx, startY + li * lhx);
             });
-            x += w;
+            g.textAlign = 'left';
           });
           y += rh;
         });
