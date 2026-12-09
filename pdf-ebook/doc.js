@@ -1543,10 +1543,10 @@
     html += '</colgroup><tbody>';
     b.rows.forEach(function (row) {
       var hp = row.h ? row.h / 75 : 0;
-      html += '<tr' + (hp ? ' style="height:' + (hp / 11).toFixed(2) + 'em"' : '') + '>';
+      html += '<tr' + (hp ? ' style="height:max(' + (hp / 11).toFixed(2) + 'em,' + Math.max(22, Math.round(hp)) + 'px)"' : '') + '>';
       row.cells.forEach(function (cell) {
         var st = [];
-        if (cell.size) st.push('font-size:' + (cell.size / 11).toFixed(2) + 'em');
+        st.push('font-size:max(10px,' + ((cell.size || 11) / 11).toFixed(2) + 'em)');
         if (cell.bold) st.push('font-weight:700');
         if (cell.color && cell.color !== 'none') st.push('color:' + cell.color);
         if (cell.bg) st.push('background:' + cell.bg);
@@ -1588,8 +1588,9 @@
       if (!tw) continue;
       var avail = wrap.clientWidth || (wrap.parentNode ? wrap.parentNode.clientWidth : 0) || 360;
       var s = Math.min(1, avail / tw);
-      /* 너무 작게 줄이면 글씨를 못 읽으므로, 이 아래로는 줄이지 않고 가로 스크롤에 맡긴다 */
-      s = Math.max(0.78, s);
+      /* 원본처럼 표 전체가 한눈에 들어오게 비율대로 줄인다.
+         아주 넓은 표는 글씨가 너무 작아지므로 이 아래로는 줄이지 않고 가로 스크롤에 맡긴다 */
+      s = Math.max(0.55, s);
       table.style.width = Math.round(tw * s) + 'px';
       table.style.fontSize = (11 * s).toFixed(2) + 'px';
     }
