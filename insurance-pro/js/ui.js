@@ -1059,7 +1059,8 @@
     });
     bindAct('data-clear', function () {
       closeModal();
-      confirmBox('고객 자료(고객·증권·진료기록·청구서·서명)를 지금 모두 지웁니다. 설계사 본인 정보는 남습니다.', '자료 비우기', function () { clearSession(); });
+      confirmBox('고객 자료(고객·증권·진료기록·청구서·서명)를 지금 모두 지웁니다. 설계사 본인 정보는 남습니다.' +
+        (IP.Sync.isOn() ? '<br><br><b>구글 시트 동기화가 켜져 있어 백업(암호문)도 함께 비워집니다.</b>' : ''), '자료 비우기', function () { clearSession(); });
     });
     bindAct('data-reset', function () {
       closeModal();
@@ -1089,7 +1090,7 @@
   }
 
   function clearSession() {
-    IP.Store.clearCustomers().then(function () {
+    IP.Store.clearCustomers(true).then(function () {
       IP.removeKey(IP.LS.ui);
       renderAll();
       toast('고객 자료를 모두 비웠습니다');
@@ -1141,7 +1142,7 @@
       toast('2시간 넘게 입력이 없었습니다. 설정에서 PIN 잠금을 켜 두면 자동으로 잠기고 고객 자료가 비워집니다.', 4200);
       return;
     }
-    IP.Store.clearCustomers().then(function () {
+    IP.Store.clearCustomers(false).then(function () {
       lockNow();
       toast('2시간 무입력이라 고객 자료를 비우고 잠갔습니다');
     });

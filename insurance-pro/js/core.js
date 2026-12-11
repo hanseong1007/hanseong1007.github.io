@@ -281,9 +281,14 @@
       await this.saveNow();
     },
 
-    /* 고객 자료만 즉시 비운다 — 설계사 본인 정보는 남긴다 */
-    async clearCustomers() {
+    /* 고객 자료만 즉시 비운다 — 설계사 본인 정보는 남긴다.
+       tomb=true 이면 동기화 시트에서도 지운 것으로 표시한다(백업까지 비움). */
+    async clearCustomers(tomb) {
       var st = this.state;
+      if (tomb) {
+        st.tomb = st.tomb || {};
+        st.customers.forEach(function (c) { if (c && c.id) st.tomb[c.id] = Date.now(); });
+      }
       st.customers = [];
       st.active = '';
       st.updatedAt = Date.now();
