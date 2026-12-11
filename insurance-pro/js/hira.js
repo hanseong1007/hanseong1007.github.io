@@ -242,5 +242,10 @@
     '2024.08.23    세레브렉스캡슐 200mg   처방일수 14일      조례약국'
   ].join('\n');
 
-  IP.Hira = { parse: parse, classify: classify, QUESTIONS: QUESTIONS, SAMPLE: SAMPLE, labelOf: labelOf, IMPORTANT: IMPORTANT, hospitalOf: hospitalOf };
+  function criticalOf(r) {
+    if (!r || r.kind === 'med') return false;
+    return CRIT_RE.test((r.dx || '') + ' ' + (r.raw || ''));
+  }
+
+  IP.Hira = { parse: parse, classify: classify, criticalOf: criticalOf, QUESTIONS: QUESTIONS, SAMPLE: SAMPLE, labelOf: labelOf, IMPORTANT: IMPORTANT, hospitalOf: hospitalOf };
 })(window);

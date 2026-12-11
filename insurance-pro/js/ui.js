@@ -264,12 +264,14 @@
     var ans = Object.assign({}, cls.answers, h.answers || {});
     var answersOverridden = Object.keys(h.answers || {}).length > 0;
 
+    var crit = records.filter(IP.Hira.criticalOf);
     var chips = [
       { l: '통원', v: cls.stats.out + '건' },
       { l: '입원', v: cls.stats.in + '건' },
       { l: '수술', v: cls.stats.surgery + '건' },
       { l: '투약', v: cls.stats.medDays + '일' },
-      { l: '재검사', v: cls.stats.recheck + '건' }
+      { l: '재검사', v: cls.stats.recheck + '건' },
+      { l: '중대질병', v: crit.length + '건' }
     ].map(function (x) { return '<span class="chip">' + x.l + ' <b>' + x.v + '</b></span>'; }).join('');
 
     var qs = IP.Hira.QUESTIONS.map(function (q, i) {
@@ -333,6 +335,10 @@
         '<div class="field"><label>기간 안내</label><div class="tiny" style="padding-top:9px">3개월 ' + IP.kdate(IP.addMonths(IP.ymdToDate(h.base) || new Date(), -3)) + ' 이후 · 5년 ' + IP.kdate(IP.addMonths(IP.ymdToDate(h.base) || new Date(), -60)) + ' 이후</div></div>' +
       '</div>' +
       '<div class="chips" style="margin-top:10px">' + chips + '</div>' +
+      (crit.length ? '<div class="note red" style="margin-top:9px"><b>중대질병 키워드가 있는 기록</b><br>' +
+        crit.slice(0, 5).map(function (r) { return '· ' + esc(IP.Hira.labelOf(r)); }).join('<br>') +
+        (crit.length > 5 ? '<br>· 외 ' + (crit.length - 5) + '건' : '') +
+        '<br>암·뇌혈관·심장·희귀난치 등은 10대 질병 고지와 함께 꼭 확인하세요.</div>' : '') +
     '</div>' +
 
     '<div class="card">' +
@@ -1096,7 +1102,8 @@
     var dots = IP.$('#pinDots');
     if (!dots) return;
     dots.innerHTML = '';
-    for (var i = 0; i < 4; i++) {
+    var n = Math.max(4, pinBuf.length);
+    for (var i = 0; i < n; i++) {
       var el = document.createElement('i');
       if (i < pinBuf.length) el.className = 'on';
       dots.appendChild(el);
