@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0c2340">
+<meta name="format-detection" content="telephone=no">
+<title>설계사 보험 워크스페이스 — 보장분석·심평원검토·실손계산·청구서·동의서</title>
+<meta name="description" content="보험설계사 업무용 웹앱. 고객 정보를 한 번 입력하면 보장분석 리포트, 심평원 진료내역 고지대상 검토, 1~5세대 실손 계산, 보험사별 청구서, 진료기록 동의서·위임장까지 한 화면에서. 고객 정보는 기기 안에서만 AES-256으로 잠급니다.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230c2340'/%3E%3Cpath d='M32 10l16 6v14c0 11-6.8 19-16 23-9.2-4-16-12-16-23V16z' fill='%230f8b8d'/%3E%3Cpath d='M23 31l6 6 12-12' stroke='white' stroke-width='4.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<!-- 잠금 화면 -->
+<div class="lock" id="lockScreen" hidden>
+  <div class="lock-box">
+    <div class="big">🔐</div>
+    <h1>설계사 보험 워크스페이스</h1>
+    <p>고객 자료를 열려면 PIN 을 넣어 주세요</p>
+    <div class="pin-dots" id="pinDots"></div>
+    <div class="pin-pad" id="pinPad">
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button data-k="del" class="wide">지우기</button><button data-k="0">0</button><button data-k="ok" class="wide">열기</button>
+    </div>
+    <div class="lock-msg" id="lockMsg"></div>
+    <div class="lock-help">PIN 을 잊었다면 <button id="lockReset" type="button">잠긴 자료를 지우고 새로 시작</button></div>
+  </div>
+</div>
+
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <div class="logo">🛡️</div>
+      <div class="brand">
+        <h1>설계사 보험 워크스페이스</h1>
+        <p id="brandSub">고객 정보는 이 기기 안에서만 · AES-256 암호화</p>
+      </div>
+      <div class="top-actions">
+        <span class="sync-badge" id="syncBadge" hidden></span>
+        <button class="icon-btn" id="btnLockNow" title="잠그기" aria-label="잠그기">🔒</button>
+        <button class="icon-btn" id="btnSettings" title="설정" aria-label="설정">⚙️</button>
+      </div>
+    </div>
+    <div class="custbar" id="custBar"></div>
+  </header>
+
+  <div class="layout">
+    <aside class="side">
+      <nav class="nav" id="sideNav"></nav>
+      <div class="tip" id="sideTip">
+        <b>고객 1명 입력 → 5개 모듈</b><br>
+        고객 정보와 진료 정보는 한 번만 입력하면 보장분석·심평원·실손·청구서·동의서가 그대로 이어받습니다.
+      </div>
+    </aside>
+    <main>
+      <section class="view" id="view"></section>
+    </main>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button data-go="cover" class="on"><span class="ti">📊</span>보장분석</button>
+    <button data-go="hira"><span class="ti">🔎</span>심평원</button>
+    <button data-go="silbi"><span class="ti">💊</span>실손계산</button>
+    <button data-go="claim"><span class="ti">📝</span>청구서</button>
+    <button data-go="consent"><span class="ti">✍️</span>동의서</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="printRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/core.js?v=1" defer></script>
+<script src="js/data.js?v=1" defer></script>
+<script src="js/silbi.js?v=1" defer></script>
+<script src="js/hira.js?v=1" defer></script>
+<script src="js/forms.js?v=1" defer></script>
+<script src="js/extract.js?v=1" defer></script>
+<script src="js/sync.js?v=1" defer></script>
+<script src="js/export.js?v=1" defer></script>
+<script src="js/ui.js?v=1" defer></script>
+<script src="js/app.js?v=1" defer></script>
+</body>
+</html>
