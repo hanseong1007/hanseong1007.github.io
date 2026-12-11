@@ -77,8 +77,7 @@
   }
   function addMonths(d, n) {
     var y = d.getFullYear(), m = d.getMonth() + n, day = d.getDate();
-    var nd = new Date(y, m, 1);
-    nd.setMonth(m);
+    var nd = new Date(y, m, 1);            /* 연·월이 자동으로 정리된다 */
     var last = new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate();
     nd.setDate(Math.min(day, last));
     return nd;
