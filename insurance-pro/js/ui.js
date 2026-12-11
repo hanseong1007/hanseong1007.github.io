@@ -511,7 +511,7 @@
         '<div class="field"><label>사고·발병일</label><input type="date" data-bind="c.claim.accidentAt" value="' + esc(cl.accidentAt) + '"></div>' +
       '</div>' +
       '<div class="grid3" style="margin-top:9px">' +
-        '<div class="field"><label>피보험자 <span class="q">비우면 고객</span></label><input data-bind="c.claim.insuredName" value="' + esc(cl.insuredName) + '" placeholder="' + esc(c.name) + '"></div>' +
+        '<div class="field"><label>피보험자</label><input data-bind="c.claim.insuredName" value="' + esc(cl.insuredName) + '" placeholder="' + esc(c.name) + ' (비우면 고객)"></div>' +
         '<div class="field"><label>피보험자 생년월일</label><input type="date" data-bind="c.claim.insuredBirth" value="' + esc(cl.insuredBirth || c.birth) + '"></div>' +
         '<div class="field"><label>수익자</label><input data-bind="c.claim.beneficiary" value="' + esc(cl.beneficiary) + '" placeholder="' + esc(c.name) + '"></div>' +
       '</div>' +

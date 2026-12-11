@@ -98,6 +98,16 @@
       var n = Number(String(el.value).replace(/[,\s]/g, ''));
       if (!isNaN(n)) el.value = n.toLocaleString('ko-KR');
     }
+    /* 청구서: 진료기간을 넣으면 일수·발병일을 자동으로 채운다 */
+    if (bind === 'c.claim.from' || bind === 'c.claim.to') {
+      var c2 = cur();
+      if (c2) {
+        var a = IP.ymdToDate(c2.claim.from), b = IP.ymdToDate(c2.claim.to);
+        if (a && b && b.getTime() >= a.getTime()) c2.claim.days = IP.daysBetween(a, b) + 1;
+        if (c2.claim.from && !c2.claim.accidentAt) c2.claim.accidentAt = c2.claim.from;
+        IP.Store.save();
+      }
+    }
     /* 5세대는 의료기관을 고르면 건강보험 본인부담률 기본값을 맞춘다 */
     if (bind === 'c.silbi.hospital') {
       var cc = cur();
