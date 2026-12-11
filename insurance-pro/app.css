@@ -19,6 +19,7 @@ body{
   background:var(--bg); color:var(--ink);
   font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
   font-size:15px; line-height:1.5; letter-spacing:-.01em;
+  word-break:keep-all; overflow-wrap:anywhere;
   -webkit-font-smoothing:antialiased;
 }
 button{font-family:inherit;font-size:inherit;color:inherit;border:0;background:none;cursor:pointer}
@@ -286,6 +287,7 @@ table.tbl.rec-tbl{min-width:600px}
 .sheet{
   background:#fff;color:#111;width:100%;max-width:820px;margin:0 auto;
   font-size:11px;line-height:1.45;padding:18px 20px;
+  word-break:keep-all;overflow-wrap:anywhere;
 }
 .sheet h1{font-size:19px;letter-spacing:-.04em}
 .sheet .sheet-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0c2340;padding-bottom:7px;margin-bottom:12px}
@@ -367,6 +369,8 @@ table.tbl.rec-tbl{min-width:600px}
 .sheet .q-ans{font-weight:800;white-space:nowrap}
 .sheet .q-ans.yes{color:#b93838}
 .sheet .q-ans.no{color:#12864f}
+.sheet .q-ans.unk{color:#b97800}
+.sheet table.grid tr.on td{background:#eef7f7}
 
 /* 실제 인쇄 */
 #printRoot{display:none}

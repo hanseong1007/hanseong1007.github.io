@@ -97,7 +97,7 @@
 
     return '' +
     '<div class="sheet report">' +
-      head(designer, '<div class="sh-doc">' + IP.todayStr().replace(/-/g, '.') + '</div>') +
+      head(designer, '<div class="sh-doc">보장분석</div>') +
       '<div class="rep-title">' +
         '<h1>보장분석 리포트</h1>'
         + '<div class="rep-sub">' + esc(c.name) + ' 님 · ' + IP.todayStr().replace(/-/g, '.') + '</div>' +
@@ -152,6 +152,17 @@
       '</table>' +
       (res.notes.length ? '<ul class="notes">' + res.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul>' : '') +
       (res.caps.length ? '<div class="caps"><b>한도·기준</b> ' + res.caps.map(esc).join(' · ') + '</div>' : '') +
+      (function () {
+        var rows = IP.Silbi.GENS.map(function (g) {
+          var i2 = Object.assign({}, inp, { gen: g.key });
+          var rr = IP.Silbi.calc(i2);
+          return '<tr' + (String(g.key) === String(inp.gen) ? ' class="on"' : '') + '>' +
+            '<td>' + esc(g.name) + '</td><td class="sm">' + esc(g.sub) + '</td>' +
+            '<td class="r b">' + IP.won(rr.pay) + '</td><td class="r">' + IP.won(rr.deduct) + '</td></tr>';
+        }).join('');
+        return '<h2 class="sec">같은 진료비의 세대별 비교</h2>' +
+          '<table class="grid"><thead><tr><th>세대</th><th>가입 시기</th><th class="r">지급 예상</th><th class="r">자기부담</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      })() +
       '<div class="fine">· 예상 금액은 표준약관 구조로 계산한 참고값입니다. 실제 지급액은 보험사 심사, 본인부담상한제, 상급병실료 차액, 부담보·면책 조항에 따라 달라질 수 있습니다.</div>' +
       signBlock(c && c.signature, opts.date, '고객 안내 확인') +
       foot(designer, '') +
@@ -174,8 +185,9 @@
         '<div class="claim-no"><div>접수번호</div><div class="box"></div><div>접수일자</div><div class="box"></div></div>' +
       '</div>' +
       '<table class="info tight">' +
-        '<tr><th>계약자</th><td>' + blank(c.name) + '</td><th>피보험자</th><td>' + blank(c.name) + '</td></tr>' +
-        '<tr><th>생년월일</th><td class="nw">' + blank(c.birth) + '</td><th>연락처</th><td class="nw">' + blank(c.phone) + '</td></tr>' +
+        '<tr><th>계약자</th><td>' + blank(c.name) + '</td><th>피보험자</th><td>' + blank(cl.insuredName || c.name) + '</td></tr>' +
+        '<tr><th>피보험자 생년월일</th><td class="nw">' + blank(cl.insuredBirth || c.birth) + '</td><th>연락처</th><td class="nw">' + blank(c.phone) + '</td></tr>' +
+        '<tr><th>수익자</th><td>' + blank(cl.beneficiary || c.name) + '</td><th>계약자와의 관계</th><td>' + blank(cl.relation || '본인') + '</td></tr>' +
         '<tr><th>주소</th><td colspan="3">' + blank(c.address) + '</td></tr>' +
         '<tr><th>증권번호</th><td>' + blank(policyNo) + '</td><th>상품명</th><td>' + blank(product) + '</td></tr>' +
       '</table>' +
@@ -232,6 +244,13 @@
         '<tr><th>연락처</th><td>' + blank(designer.phone) + '</td><th>소속</th><td>' + blank(designer.org) + '</td></tr>' +
         '<tr><th>주민등록번호</th><td colspan="3">' + blank('', 130) + '</td></tr>' +
       '</table>' +
+      '<h2 class="sec">5. 유의사항</h2>' +
+      '<ul class="notes">' +
+        '<li>방문 시 <b>환자 신분증</b>과 <b>대리인 신분증</b>을 지참하세요. 의료기관에 따라 가족관계증명서를 요구하기도 합니다.</li>' +
+        '<li>사본 발급 수수료는 의료기관이 정한 금액이며, 발급 전에 안내받을 수 있습니다.</li>' +
+        '<li>발급받은 진료기록은 <b>보험금 청구 목적</b>에만 사용하고, 목적 달성 후에는 안전하게 파기하세요.</li>' +
+        '<li>의료기관이 자체 양식을 요구하면 그 양식에 이 내용을 옮겨 적어도 같은 효력이 있습니다.</li>' +
+      '</ul>' +
       '<div class="legal">' +
         '「의료법」 제21조 및 같은 법 시행규칙에 따라 환자는 진료기록의 열람·사본 발급을 요청할 수 있으며, 의료기관은 정당한 사유 없이 거부할 수 없습니다. 다만 다른 사람의 생명·신체를 해칠 우려가 있거나, 수사·재판 등 법령상 제한이 있는 경우는 예외입니다.' +
       '</div>' +
@@ -251,6 +270,7 @@
         '<tr><th>주소</th><td>' + blank(c.address) + '</td></tr>' +
         '<tr><th>수임인</th><td>' + blank(cs.delegateName || designer.name) + ' (' + blank(cs.delegateRel || '보험설계사') + ')</td></tr>' +
         '<tr><th>수임인 연락처</th><td>' + blank(designer.phone) + '</td></tr>' +
+        '<tr><th>위임 기간</th><td>작성일로부터 위임 목적 달성 시까지</td></tr>' +
       '</table>' +
       '<h2 class="sec">위임 사항</h2>' +
       '<ol class="delegate">' +
@@ -259,6 +279,8 @@
         '<li>위 업무에 필요한 서류의 제출 및 확인</li>' +
       '</ol>' +
       '<p class="consent-text">본인은 위 사항을 ' + blank(cs.delegateName || designer.name) + '에게 위임하며, 위임 범위 내의 행위를 본인의 행위로 인정합니다. 위임 목적은 <b>' + esc(cs.purpose || '보험금 청구') + '</b>입니다.</p>' +
+      '<h2 class="sec">첨부 서류</h2>' +
+      '<div class="docs">' + ['위임인(환자) 신분증 사본', '수임인(대리인) 신분증 사본', '진료기록 열람·사본발급 동의서', '가족관계증명서(필요 시)'].map(function (d) { return '<span>' + checkbox(false) + ' ' + esc(d) + '</span>'; }).join('') + '</div>' +
       '<div class="today">' + (cs.date ? esc(cs.date) : '20&nbsp;&nbsp;&nbsp;&nbsp;년&nbsp;&nbsp;&nbsp;&nbsp;월&nbsp;&nbsp;&nbsp;&nbsp;일') + '</div>' +
       '<div class="sign-line">' +
         '<div>위임인 <span class="long-line">' + blank(c.name, 140) + '</span> (인)</div>' +
@@ -279,7 +301,7 @@
         return r ? IP.Hira.labelOf(r) : '';
       }).filter(Boolean);
       return '<tr><td class="q-num">' + (i + 1) + '</td><td>' + esc(q.text) + '</td>' +
-        '<td class="q-ans ' + (a === 'yes' ? 'yes' : 'no') + '">' + (a === 'yes' ? '해당' : a === 'no' ? '해당 없음' : '확인 필요') + '</td></tr>' +
+        '<td class="q-ans ' + (a === 'yes' ? 'yes' : a === 'no' ? 'no' : 'unk') + '">' + (a === 'yes' ? '해당' : a === 'no' ? '해당 없음' : '확인 필요') + '</td></tr>' +
         (list.length ? '<tr><td></td><td colspan="2" class="sm">· ' + list.slice(0, 6).map(esc).join('<br>· ') + (list.length > 6 ? '<br>· 외 ' + (list.length - 6) + '건' : '') + '</td></tr>' : '');
     }).join('');
     return '' +

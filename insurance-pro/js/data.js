@@ -124,6 +124,7 @@
     return {
       type: 'silbi', cause: '질병', accidentAt: '', hospital: '', hospitalType: '의원',
       dx: '', from: '', to: '', days: 1, amount: 0, paid: 0,
+      insuredName: '', insuredBirth: '', beneficiary: '', relation: '',
       bank: '', account: '', holder: '', memo: '', insurers: [], signature: '',
       upd: Date.now()
     };

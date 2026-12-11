@@ -510,9 +510,19 @@
           '<option value="상해"' + (cl.cause === '상해' ? ' selected' : '') + '>상해</option></select></div>' +
         '<div class="field"><label>사고·발병일</label><input type="date" data-bind="c.claim.accidentAt" value="' + esc(cl.accidentAt) + '"></div>' +
       '</div>' +
-      '<div class="grid2" style="margin-top:9px">' +
+      '<div class="grid3" style="margin-top:9px">' +
+        '<div class="field"><label>피보험자 <span class="q">비우면 고객</span></label><input data-bind="c.claim.insuredName" value="' + esc(cl.insuredName) + '" placeholder="' + esc(c.name) + '"></div>' +
+        '<div class="field"><label>피보험자 생년월일</label><input type="date" data-bind="c.claim.insuredBirth" value="' + esc(cl.insuredBirth || c.birth) + '"></div>' +
+        '<div class="field"><label>수익자</label><input data-bind="c.claim.beneficiary" value="' + esc(cl.beneficiary) + '" placeholder="' + esc(c.name) + '"></div>' +
+      '</div>' +
+      '<div class="grid3" style="margin-top:9px">' +
         '<div class="field"><label>진단명</label><input data-bind="c.claim.dx" value="' + esc(cl.dx) + '" placeholder="예) 급성 충수염"></div>' +
         '<div class="field"><label>의료기관</label><input data-bind="c.claim.hospital" value="' + esc(cl.hospital) + '" placeholder="예) 순천중앙병원"></div>' +
+        '<div class="field"><label>계약자와의 관계</label><select data-bind="c.claim.relation">' +
+          ['본인', '배우자', '자녀', '부모', '형제·자매', '기타'].map(function (v) {
+            return '<option' + ((cl.relation || '본인') === v ? ' selected' : '') + '>' + v + '</option>';
+          }).join('') +
+        '</select></div>' +
       '</div>' +
       '<div class="grid3" style="margin-top:9px">' +
         '<div class="field"><label>진료 시작</label><input type="date" data-bind="c.claim.from" value="' + esc(cl.from) + '"></div>' +
