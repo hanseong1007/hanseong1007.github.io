@@ -207,6 +207,13 @@
       '<p class="consent-text">본인은 보험금 지급 심사 및 보험계약 관리 목적으로 개인(신용)정보 및 의료정보를 ' + esc(insurer.name) + '이(가) 수집·이용하는 데 동의합니다. 위 정보는 목적 달성 후 관련 법령에 따라 보관·파기됩니다.</p>' +
       '<div class="agree-row"><span>' + checkbox(true) + ' 동의함</span><span class="date-line">20&nbsp;&nbsp;&nbsp;&nbsp;.&nbsp;&nbsp;&nbsp;&nbsp;.&nbsp;&nbsp;&nbsp;&nbsp;.</span><span class="name-line">청구인(서명) ' + blank(c.name, 90) + '</span></div>' +
       (cl.signature ? '<div class="sig-img"><img src="' + cl.signature + '" alt="서명"></div>' : '') +
+      '<h2 class="sec">보험금 청구 안내</h2>' +
+      '<ul class="notes">' +
+        '<li>청구서와 첨부 서류를 준비해 해당 보험사 <b>앱·팩스·우편</b>으로 접수하세요. 접수번호를 받아 두면 진행을 확인할 수 있습니다.</li>' +
+        '<li>진단서·소견서에는 <b>진단명과 질병분류코드</b>가 있어야 하며, 실손은 진료비 세부내역서가 필요합니다.</li>' +
+        '<li>서류를 접수하면 보통 <b>3영업일 이내</b> 지급 여부를 안내받습니다. 조사가 필요하면 30영업일 이내에 지급 예정일을 통지합니다.</li>' +
+        '<li>실제 지급액은 가입한 상품의 약관과 보험사 심사 결과에 따릅니다.</li>' +
+      '</ul>' +
       '<div class="fine">· 본 서식은 실무에서 쓰는 표준 항목을 담은 양식입니다. 보험사마다 서식과 요구 서류가 다를 수 있으므로 접수 전 해당 보험사 양식과 안내를 확인하세요.</div>' +
       foot(designer, '<div class="claim-foot-ins">' + esc(insurer.name) + ' 귀중</div>') +
     '</div>';
