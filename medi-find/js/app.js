@@ -27,8 +27,42 @@
 
   var state = {
     tab: 'all', q: '', dong: '', dept: '', openNow: false, favOnly: false,
-    sort: 'dist', pos: null, expanded: {}
+    quick: '', sort: 'dist', pos: null, expanded: {}
   };
+
+  /* ── 쉬운 말 검색 키워드 ──
+   * 병원 이름을 몰라도 '달빛병원'·'응급실'·'심야약국'처럼 흔히 쓰는 말로 찾히게 합니다. */
+  var KEYWORDS = {
+    moon: ['달빛', '달빛병원', '달빛어린이', '달빛어린이병원', '소아야간', '야간소아'],
+    er: ['응급실', '24시간응급실', '응급실24시간'],
+    late: ['심야약국', '공공심야약국', '24시약국', '24시간약국', '밤약국']
+  };
+  var QUICK = [
+    { key: 'moon', icon: '🌙', label: '달빛병원', test: function (p) { return !!p.moon; } },
+    { key: 'er', icon: '🚑', label: '응급실', test: function (p) { return !!p.er; } },
+    { key: 'late', icon: '🌃', label: '심야약국', test: function (p) { return !!p.late; } }
+  ];
+
+  function keywordsOf(p) {
+    var out = [];
+    if (p.moon) out = out.concat(KEYWORDS.moon);
+    if (p.er) {
+      out = out.concat(KEYWORDS.er);
+      // '권역응급의료센터'·'지역응급의료기관'처럼 병원마다 다른 지정 구분은 그 병원에만 붙입니다.
+      out.push(p.er);
+    }
+    if (p.late) out = out.concat(KEYWORDS.late);
+    return out;
+  }
+  function quickCount(key) {
+    var item = QUICK.filter(function (q) { return q.key === key; })[0];
+    if (!item) return 0;
+    return PLACES.filter(item.test).length;
+  }
+  function quickLabel(key) {
+    var item = QUICK.filter(function (q) { return q.key === key; })[0];
+    return item ? item.icon + ' ' + item.label : '';
+  }
 
   /* ── 시간 도우미 ── */
   function nowKst() {
@@ -186,9 +220,14 @@
       else if ((p.depts || []).indexOf(state.dept) < 0) return false;
     }
     if (state.openNow && !statusOf(p).open) return false;
+    if (state.quick) {
+      var item = QUICK.filter(function (x) { return x.key === state.quick; })[0];
+      if (!item || !item.test(p)) return false;
+    }
     if (state.q) {
       var q = state.q.replace(/\s+/g, '');
-      var hay = (p.name + (p.depts || []).join('') + (p.dong || '') + p.addr).replace(/\s+/g, '');
+      var hay = (p.name + (p.depts || []).join('') + (p.dong || '') + p.addr +
+        keywordsOf(p).join('')).replace(/\s+/g, '');
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -216,9 +255,9 @@
 
   function badgesHTML(p) {
     var out = [];
-    if (p.er) out.push('<span class="badge er">응급실</span>');
-    if (p.moon) out.push('<span class="badge moon">달빛 소아</span>');
-    if (p.late) out.push('<span class="badge late">심야약국</span>');
+    if (p.er) out.push('<span class="badge er">🚑 응급실</span>');
+    if (p.moon) out.push('<span class="badge moon">🌙 달빛어린이병원</span>');
+    if (p.late) out.push('<span class="badge late">🌃 심야약국</span>');
     if (!p.er && !p.late && (p.tags || []).indexOf('야간') >= 0) out.push('<span class="badge night">야간</span>');
     if (p.kind === 'pharmacy') out.push('<span class="badge pharm">약국</span>');
     else if (p.kind === 'dental') out.push('<span class="badge dent">치과</span>');
@@ -248,6 +287,7 @@
       if (moonRows) rows += '<tr><th>달빛</th><td>' + moonRows + '</td></tr>';
     }
     var notes = [];
+    if (p.moon) notes.push('달빛어린이병원 — 순천시 지정, 야간·휴일에도 소아 진료');
     if (p.er) notes.push('응급실 ' + p.er + (p.erTel ? ' · ' + p.erTel : '') + ' (24시간 운영)');
     if (p.lateNote) notes.push(p.lateNote);
     if (p.lunch) notes.push('점심시간 ' + p.lunch[0] + '~' + p.lunch[1]);
@@ -306,8 +346,10 @@
     document.getElementById('empty').hidden = arr.length > 0;
     var openCount = arr.filter(function (p) { return statusOf(p).open; }).length;
     document.getElementById('countLine').textContent =
+      (state.quick ? quickLabel(state.quick) + ' ' : '') +
       arr.length + '곳 · 지금 문 연 ' + openCount + '곳';
     renderHeroStats();
+    renderQuickChips();
     var favBtn = document.getElementById('favOnlyBtn');
     var anyFav = Object.keys(favs).some(function (k) { return favs[k]; });
     favBtn.hidden = !anyFav;
@@ -317,12 +359,30 @@
 
   function renderHeroStats() {
     var openNow = PLACES.filter(function (p) { return statusOf(p).open; }).length;
-    var er = PLACES.filter(function (p) { return p.er; }).length;
-    var late = PLACES.filter(function (p) { return p.late; }).length;
     document.getElementById('heroStats').innerHTML =
       '<span>지금 문 연 <b>' + openNow + '</b>곳</span>' +
-      '<span>응급실 <b>' + er + '</b>곳</span>' +
-      '<span>심야약국 <b>' + late + '</b>곳</span>';
+      '<span>🌙 달빛병원 <b>' + quickCount('moon') + '</b>곳</span>' +
+      '<span>🌃 심야약국 <b>' + quickCount('late') + '</b>곳</span>';
+  }
+
+  /* 위쪽 원터치 칩 — 병원 이름을 몰라도 한 번에 모아 봅니다. */
+  function renderQuickChips() {
+    var box = document.getElementById('quickChips');
+    if (!box) return;
+    box.innerHTML = QUICK.map(function (q) {
+      var on = state.quick === q.key;
+      return '<button type="button" class="quickchip ' + (on ? 'on' : '') + '" data-quick="' + q.key + '">' +
+        '<span class="qc-ico">' + q.icon + '</span>' +
+        '<span class="qc-txt">' + q.label + ' <b>' + quickCount(q.key) + '곳</b></span></button>';
+    }).join('') +
+      (state.quick ? '<button type="button" class="quickclear" data-quick="">전체 보기 ✕</button>' : '');
+  }
+
+  function setTab(tab) {
+    state.tab = tab;
+    [].forEach.call(document.querySelectorAll('#tabs .tab'), function (x) {
+      x.classList.toggle('on', x.dataset.tab === tab);
+    });
   }
 
   function renderNowLine() {
@@ -355,21 +415,38 @@
   document.getElementById('tabs').addEventListener('click', function (e) {
     var b = e.target.closest('.tab');
     if (!b) return;
-    state.tab = b.dataset.tab;
-    [].forEach.call(this.querySelectorAll('.tab'), function (x) {
-      x.classList.toggle('on', x === b);
-    });
+    // 분류를 고르면 원터치 칩은 풉니다(겹쳐서 결과가 0곳이 되는 일 방지).
+    state.quick = '';
+    setTab(b.dataset.tab);
     render();
   });
 
   document.getElementById('q').addEventListener('input', function (e) {
     state.q = e.target.value.trim();
+    if (state.q) state.quick = '';   // 직접 검색하면 원터치 칩은 풀립니다
     document.getElementById('clearBtn').hidden = !state.q;
     render();
   });
   document.getElementById('clearBtn').addEventListener('click', function () {
     var q = document.getElementById('q');
-    q.value = ''; state.q = ''; this.hidden = true; render(); q.focus();
+    q.value = ''; state.q = ''; state.quick = ''; this.hidden = true; render(); q.focus();
+  });
+
+  document.getElementById('quickChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-quick]');
+    if (!b) return;
+    var key = b.dataset.quick || '';
+    state.quick = (state.quick === key) ? '' : key;
+    if (state.quick) {
+      // 한 번에 모아 보기 — 검색어·동네·진료과·분류를 모두 풀어 결과가 비지 않게 합니다.
+      var q = document.getElementById('q');
+      q.value = ''; state.q = '';
+      document.getElementById('clearBtn').hidden = true;
+      state.dong = ''; state.dept = '';
+      setTab('all');
+      renderChips();
+    }
+    render();
   });
 
   document.getElementById('openNow').addEventListener('change', function (e) {

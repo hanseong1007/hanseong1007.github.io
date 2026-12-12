@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="순천병원약국">
-<link rel="stylesheet" href="app.css?v=2">
+<link rel="stylesheet" href="app.css?v=3">
 </head>
 <body>
 
@@ -37,9 +37,11 @@
   <div class="sticky">
     <div class="search">
       <span class="search-ico">🔍</span>
-      <input id="q" type="search" autocomplete="off" placeholder="병원·약국 이름, 진료과, 동네로 찾기">
+      <input id="q" type="search" autocomplete="off" placeholder="병원·약국 이름, 진료과, 동네, ‘달빛병원’으로 찾기">
       <button type="button" class="clear" id="clearBtn" hidden aria-label="지우기">✕</button>
     </div>
+
+    <div class="quickrow" id="quickChips" aria-label="한 번에 찾기"></div>
 
     <nav class="tabs" id="tabs" aria-label="분류">
       <button type="button" class="tab on" data-tab="all">전체</button>
@@ -74,7 +76,7 @@
     <a class="er-call" href="tel:119">119</a>
   </section>
 
-  <div class="listhead">
+  <div class="listhead" id="listhead">
     <span id="countLine">찾는 중…</span>
     <button type="button" class="link-btn" id="favOnlyBtn" hidden>⭐ 즐겨찾기만</button>
   </div>
@@ -83,7 +85,7 @@
   <div id="empty" class="empty" hidden>
     <div class="empty-ico">🔎</div>
     <p>조건에 맞는 곳이 없어요.</p>
-    <p class="empty-sub">‘지금 문 연 곳만’을 끄거나 검색어를 지워 보세요.</p>
+    <p class="empty-sub">‘지금 문 연 곳만’을 끄거나 검색어·칩을 지워 보세요.</p>
   </div>
 
   <section class="source" id="sourceNote">
@@ -95,11 +97,11 @@
       <a href="https://www.suncheon.go.kr/" target="_blank" rel="noopener">순천시청</a>
       <a href="https://www.hira.or.kr/" target="_blank" rel="noopener">심평원</a>
     </div>
-    <p class="ver">v1 · 2026-12-12 · 순천시 <span id="totalCount"></span>곳</p>
+    <p class="ver">v2 · 2026-12-12 · 순천시 <span id="totalCount"></span>곳</p>
   </section>
 </main>
 
-<script src="js/data.js?v=2"></script>
-<script src="js/app.js?v=2"></script>
+<script src="js/data.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>

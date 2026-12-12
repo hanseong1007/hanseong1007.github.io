@@ -1,6 +1,6 @@
 /* 순천 우리동네 병원·약국 서비스워커 — 앱 껍데기와 자료를 저장해 지하주차장에서도 열린다.
  * 자료는 하루에 한 번 바뀌므로 캐시를 먼저 주고 뒤에서 새 파일을 받아 둔다. */
-var VERSION = 'mf-v2';
+var VERSION = 'mf-v3';
 var CACHE = 'medi-find-' + VERSION;
 var BASE = new URL('./', self.location.href);
 var SHELL = ['./', 'index.html', 'app.css', 'js/data.js', 'js/app.js', 'manifest.webmanifest',
