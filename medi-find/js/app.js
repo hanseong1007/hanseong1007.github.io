@@ -66,17 +66,28 @@
 
   /* ── 시간 도우미 ── */
   function nowKst() {
-    var parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, weekday: 'short'
-    }).formatToParts(new Date());
-    var o = {};
-    parts.forEach(function (p) { o[p.type] = p.value; });
-    var wd = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[o.weekday];
+    var now = new Date();
+    var y, m, d, hh, mm, wd;
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, weekday: 'short'
+      }).formatToParts(now);
+      var o = {};
+      parts.forEach(function (p) { o[p.type] = p.value; });
+      y = +o.year; m = +o.month; d = +o.day; hh = (+o.hour) % 24; mm = +o.minute;
+      wd = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[o.weekday];
+    } catch (e) {
+      // 아주 오래된 웹뷰는 formatToParts 가 없습니다. 한국은 서머타임이 없어 +9시간으로 계산합니다.
+      var k = new Date(now.getTime() + 9 * 3600 * 1000);
+      y = k.getUTCFullYear(); m = k.getUTCMonth() + 1; d = k.getUTCDate();
+      hh = k.getUTCHours(); mm = k.getUTCMinutes(); wd = k.getUTCDay();
+    }
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
     return {
-      y: +o.year, m: +o.month, d: +o.day, hh: +o.hour % 24, mm: +o.minute, wd: wd,
-      iso: o.year + '-' + o.month + '-' + o.day,
-      mins: (+o.hour % 24) * 60 + (+o.minute)
+      y: y, m: m, d: d, hh: hh, mm: mm, wd: wd,
+      iso: y + '-' + pad(m) + '-' + pad(d),
+      mins: hh * 60 + mm
     };
   }
   var NOW = nowKst();
