@@ -158,7 +158,7 @@
 
     $('#regenBtn').addEventListener('click', function () {
       state.seed = (state.seed + 1) % 6;
-      runBuild(false);
+      runBuild('regen');
       toast('다른 표현으로 다시 만들었어요');
     });
     $('#copyAllBtn').addEventListener('click', function () {
@@ -193,17 +193,18 @@
     state.source.title = title;
     state.source.memo = $('#memo').value || '';
     state.source.link = $('#link').value || '';
-    runBuild(true);
+    runBuild('new');
   }
 
-  function runBuild(isNew) {
+  function runBuild(mode) {
     var res = SNSWriter.build(state.source, state.seed);
     var prev = state.cards || {};
     var cards = {};
     res.channels.forEach(function (c) {
+      var keepText = mode === 'keep' && prev[c.id];
       cards[c.id] = {
-        text: isNew || !prev[c.id] ? c.text : prev[c.id].text,
-        done: isNew ? false : !!(prev[c.id] && prev[c.id].done)
+        text: keepText ? prev[c.id].text : c.text,
+        done: mode === 'new' ? false : !!(prev[c.id] && prev[c.id].done)
       };
     });
     state.cards = cards;

@@ -182,6 +182,8 @@ a { color: var(--coral-d); }
 .panel { display: none; }
 .panel.on { display: block; animation: fade 0.22s ease; }
 
+[hidden] { display: none !important; }
+
 @keyframes fade {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }

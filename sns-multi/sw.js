@@ -1,7 +1,7 @@
 /* SNS 원소스 멀티유즈 서비스워커
  * 앱 껍데기를 저장해 두어 지하주차장·비행기에서도 열린다.
  * 문구·사진·일정은 모두 기기 안(localStorage)에만 있어 네트워크가 없어도 그대로 동작한다. */
-var VERSION = 'sns-multi-v1';
+var VERSION = 'sns-multi-v2';
 var CACHE = 'sns-multi-' + VERSION;
 var BASE = new URL('./', self.location.href);
 var SHELL = [
