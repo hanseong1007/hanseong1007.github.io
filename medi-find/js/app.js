@@ -199,14 +199,14 @@
       var fa = favs[a.id] ? 0 : 1, fb = favs[b.id] ? 0 : 1;
       if (fa !== fb) return fa - fb;
       if (state.sort === 'name') return a.name.localeCompare(b.name, 'ko');
+      // 지금 문 연 곳을 먼저, 그 다음 가까운 순
+      var oa = statusOf(a).open ? 0 : 1, ob = statusOf(b).open ? 0 : 1;
+      if (oa !== ob) return oa - ob;
       var da = distOf(a), db = distOf(b);
       if (da === null) da = 1e12;
       if (db === null) db = 1e12;
-      if (Math.abs(da - db) < 30) {
-        var oa = statusOf(a).open ? 0 : 1, ob = statusOf(b).open ? 0 : 1;
-        if (oa !== ob) return oa - ob;
-      }
-      return da - db;
+      if (Math.abs(da - db) > 20) return da - db;
+      return a.name.localeCompare(b.name, 'ko');
     });
     return arr;
   }
