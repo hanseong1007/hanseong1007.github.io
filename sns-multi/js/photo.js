@@ -67,10 +67,12 @@
     }
 
     var lh = fs * 1.34;
-    var padX = w * 0.055;
-    var padY = fs * 0.72;
+    var padX = fs * 0.85;
+    var padY = fs * 0.55;
     var boxH = lines.length * lh + padY * 2;
-    var boxW = w * 0.9;
+    var widest = 0;
+    for (var m = 0; m < lines.length; m++) widest = Math.max(widest, ctx.measureText(lines[m]).width);
+    var boxW = Math.max(w * 0.34, Math.min(w * 0.9, widest + padX * 2));
     var boxY = h - boxH - h * 0.055;
 
     var grad = ctx.createLinearGradient(0, boxY - h * 0.12, 0, h);
