@@ -479,7 +479,7 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 .dhead b{font-size:11.8px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
 .dhead .sub{font-size:10.3px;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .dhead .dbtn{margin-left:auto;height:26px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:#f8faf9;font-size:10.5px;font-weight:800;color:var(--ink2);cursor:pointer}
-.dbody{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr) minmax(0,1.15fr) auto;gap:12px;padding:8px 11px 9px;align-items:start}
+.dbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(212px,1fr) minmax(0,1fr) minmax(198px,224px);gap:12px;padding:8px 11px 9px;align-items:start}
 .dash.fold .dbody{display:none}
 .dcol{min-width:0}
 .dcol h4{margin:0 0 4px;font-size:9.8px;font-weight:800;color:var(--muted);letter-spacing:.01em}
@@ -497,8 +497,8 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 .mbar .n small{color:var(--muted);font-weight:700;font-size:9.2px}
 .dcards{display:grid;grid-template-columns:1fr 1fr;gap:5px}
 .dcard{border:1px solid var(--line);border-radius:10px;padding:5px 8px;background:#fcfdfc;min-width:0}
-.dcard b{display:block;font-size:16.5px;font-weight:800;letter-spacing:-.04em;line-height:1.15;font-variant-numeric:tabular-nums}
-.dcard span{font-size:9.6px;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.dcard b{display:block;font-size:15.5px;font-weight:800;letter-spacing:-.04em;line-height:1.15;font-variant-numeric:tabular-nums}
+.dcard span{font-size:9.6px;color:var(--muted);font-weight:700;line-height:1.28;display:block;overflow-wrap:anywhere}
 .dcard.hot b{color:var(--red)}
 .dcard.ok b{color:var(--brand-dark)}
 .dcard.mid b{color:var(--amber)}
@@ -508,8 +508,8 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 .ditems .it .q{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;flex:0 0 auto}
 .ditems .more{font-size:9.6px;color:var(--muted);font-weight:700}
 .ditems .none{font-size:10px;color:var(--muted);font-weight:700}
-.dgo{display:flex;flex-direction:column;gap:5px;align-items:stretch;justify-content:center;min-width:150px}
-.dgo .btn{height:36px;white-space:nowrap;font-size:11px;background:linear-gradient(145deg,#13997b,#0a5a48);border-color:var(--brand-dark);color:#fff}
+.dgo{display:flex;flex-direction:column;gap:5px;align-items:stretch;justify-content:center;min-width:0}
+.dgo .btn{height:36px;white-space:normal;font-size:10.8px;line-height:1.2;padding:0 8px;background:linear-gradient(145deg,#13997b,#0a5a48);border-color:var(--brand-dark);color:#fff}
 .dgo .btn:disabled{background:#eef2ef;border-color:var(--line);color:var(--muted)}
 .dgo small{font-size:9.3px;color:var(--muted);font-weight:600;line-height:1.35}
 /* 올린 파일 칩 · 열 맞추기 */
@@ -1560,9 +1560,15 @@ function renderBoard(){
    ============================================================ */
 function dashStats(){
   var open=S.orders.filter(isOpen);
-  var byMall={}, seq=[], allByMall={};
-  open.forEach(function(o){ var m=mallOf(o); if(byMall[m]==null){ byMall[m]=0; seq.push(m); } byMall[m]++; });
-  S.orders.forEach(function(o){ var m=mallOf(o); allByMall[m]=(allByMall[m]||0)+1; });
+  var byMall={}, seq=[], openByMall={};
+  /* 몰별 막대는 오늘 불러온 주문 전체 — 작은 숫자로 출고 대상을 함께 보여 준다 */
+  S.orders.forEach(function(o){
+    var m=mallOf(o);
+    if(byMall[m]==null){ byMall[m]=0; seq.push(m); openByMall[m]=0; byMall[m]=0; }
+    byMall[m]++;
+    if(isOpen(o)) openByMall[m]++;
+  });
+  var allByMall=byMall;
   var wait=open.filter(function(o){ var b=bucketOf(o);
     return b==='결제완료'||b==='상품준비중'||b==='당일출고필요'||b==='출고지연'||b==='출고중지요청'; }).length;
   var newOnes=open.filter(function(o){ return bucketOf(o)==='결제완료'; }).length;
@@ -1580,7 +1586,7 @@ function dashStats(){
     items[nm]+=q;
   });
   var itemList=iseq.map(function(n){ return { name:n, qty:items[n] }; }).sort(function(a,b){ return b.qty-a.qty; });
-  return { open:open, seq:seq, byMall:byMall, allByMall:allByMall, wait:wait, newOnes:newOnes,
+  return { open:open, seq:seq, byMall:byMall, allByMall:allByMall, openByMall:openByMall, wait:wait, newOnes:newOnes,
     todayNeed:todayNeed, noInv:noInv, bundleOrders:bundleOrders, bundleGroups:bundleGroups,
     items:itemList, withInv:S.orders.filter(function(o){ return o.invoice&&!o.shipped; }).length,
     shipped:S.orders.filter(function(o){ return o.shipped; }).length };
@@ -1603,11 +1609,11 @@ function renderDash(){
     }else{
       var max=1; st.seq.forEach(function(m){ if(st.byMall[m]>max) max=st.byMall[m]; });
       mw.innerHTML=st.seq.map(function(m){
-        var n=st.byMall[m], pct=st.open.length?Math.round(n/st.open.length*100):0;
-        return '<div class="mbar" title="'+esc(mallLabel(m))+' 오늘 출고 대상 '+n+'건 / 전체 '+(st.allByMall[m]||n)+'건">'+
+        var n=st.byMall[m], op=st.openByMall[m]||0, pct=S.orders.length?Math.round(n/S.orders.length*100):0;
+        return '<div class="mbar" title="'+esc(mallLabel(m))+' 전체 '+n+'건 · 출고 대상 '+op+'건">'+
           '<span class="nm">'+esc(mallLabel(m))+'</span>'+
           '<span class="tr"><span class="fi '+(MALL_LABEL[m]?m:'etc')+'"></span></span>'+
-          '<span class="n">'+n+'<small>건 '+(st.open.length?pct+'%':'—')+'</small></span></div>';
+          '<span class="n">'+n+'<small>건 '+(S.orders.length?pct+'%':'—')+'</small></span></div>';
       }).join('');
       /* 막대 길이는 그린 뒤에 채운다 (몰마다 다른 비율) */
       var bars=$$('#dash-malls .fi');
