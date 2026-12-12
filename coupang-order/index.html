@@ -308,6 +308,8 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 .mallbadge.coupang{background:#ffe680;color:#5b4700;border-color:#f0d24b}
 .mallbadge.smartstore{background:#e2f8ec;color:#0a7a3d;border-color:#b4e6c9}
 .mallbadge.toss{background:#e7f0fe;color:#1b5fc4;border-color:#c3d8fb}
+.mallbadge.cafe24{background:#e6f0fb;color:#1d4f8a;border-color:#bcd4ef}
+.mallbadge.appkorea{background:#f0e9fb;color:#5b2f9c;border-color:#d6c6f2}
 .mallbadge.etc{background:#f1f4f2;color:#55655e;border-color:#e2e8e4}
 .mallchips{margin-top:-3px}
 .mallchips .chip{font-size:10.2px}
@@ -471,6 +473,66 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 .toast.warn{background:#8a3a10}
 
 /* ---------------- mobile ---------------- */
+/* ---------------- 한눈에 주문현황 대시보드 ---------------- */
+.dash{flex:0 0 auto;margin:8px 18px 0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.dhead{display:flex;align-items:center;gap:8px;padding:6px 11px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.dhead b{font-size:11.8px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.dhead .sub{font-size:10.3px;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dhead .dbtn{margin-left:auto;height:26px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:#f8faf9;font-size:10.5px;font-weight:800;color:var(--ink2);cursor:pointer}
+.dbody{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.15fr) minmax(0,1.15fr) auto;gap:12px;padding:8px 11px 9px;align-items:start}
+.dash.fold .dbody{display:none}
+.dcol{min-width:0}
+.dcol h4{margin:0 0 4px;font-size:9.8px;font-weight:800;color:var(--muted);letter-spacing:.01em}
+.mbar{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:800;color:var(--ink2);line-height:1.6}
+.mbar .nm{width:62px;flex:0 0 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10.2px}
+.mbar .tr{flex:1;min-width:20px;height:7px;border-radius:4px;background:#f0f4f2;overflow:hidden}
+.mbar .fi{display:block;height:100%;border-radius:4px;background:var(--brand);min-width:2px}
+.mbar .fi.coupang{background:#e0342f}
+.mbar .fi.smartstore{background:#03c75a}
+.mbar .fi.cafe24{background:#2b6cb0}
+.mbar .fi.appkorea{background:#8a56c9}
+.mbar .fi.toss{background:#2f6bff}
+.mbar .fi.etc{background:#93a49c}
+.mbar .n{width:56px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);flex:0 0 auto}
+.mbar .n small{color:var(--muted);font-weight:700;font-size:9.2px}
+.dcards{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.dcard{border:1px solid var(--line);border-radius:10px;padding:5px 8px;background:#fcfdfc;min-width:0}
+.dcard b{display:block;font-size:16.5px;font-weight:800;letter-spacing:-.04em;line-height:1.15;font-variant-numeric:tabular-nums}
+.dcard span{font-size:9.6px;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.dcard.hot b{color:var(--red)}
+.dcard.ok b{color:var(--brand-dark)}
+.dcard.mid b{color:var(--amber)}
+.dcard.blue b{color:var(--blue)}
+.ditems .it{display:flex;align-items:center;gap:6px;font-size:10.3px;font-weight:700;color:var(--ink2);line-height:1.6}
+.ditems .it .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ditems .it .q{font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;flex:0 0 auto}
+.ditems .more{font-size:9.6px;color:var(--muted);font-weight:700}
+.ditems .none{font-size:10px;color:var(--muted);font-weight:700}
+.dgo{display:flex;flex-direction:column;gap:5px;align-items:stretch;justify-content:center;min-width:150px}
+.dgo .btn{height:36px;white-space:nowrap;font-size:11px;background:linear-gradient(145deg,#13997b,#0a5a48);border-color:var(--brand-dark);color:#fff}
+.dgo .btn:disabled{background:#eef2ef;border-color:var(--line);color:var(--muted)}
+.dgo small{font-size:9.3px;color:var(--muted);font-weight:600;line-height:1.35}
+/* 올린 파일 칩 · 열 맞추기 */
+.filechips{display:flex;flex-direction:column;gap:4px;margin-top:6px;min-height:0;flex:0 0 auto}
+.filechips[hidden]{display:none}
+.fchip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;background:#fcfdfc;padding:4px 7px;font-size:10.3px;font-weight:700;color:var(--ink2);flex:0 0 auto}
+.fchip.bad{border-color:var(--red-line);background:var(--red-soft)}
+.fchip.sel{border-color:var(--brand);box-shadow:0 0 0 2px rgba(15,123,99,.1)}
+.fchip .fn{font-weight:800;color:var(--ink);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fchip select{height:24px;border-radius:7px;border:1px solid var(--line);background:#fff;font-size:10.2px;font-weight:800;padding:0 4px;color:var(--ink2)}
+.fchip .mini{height:22px;padding:0 6px;border-radius:7px;border:1px solid var(--line);background:#fff;font-size:9.7px;font-weight:800;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.fchip .x{margin-left:auto;width:22px;height:22px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--muted);font-weight:800;cursor:pointer;line-height:1;padding:0}
+.fchip .n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fchip .err{color:#a12424;font-weight:800}
+.mapwrap{margin-top:6px;border:1px solid var(--brand-line);border-radius:10px;background:var(--brand-soft);padding:8px 10px;flex:0 0 auto}
+.mapwrap[hidden]{display:none}
+.mapwrap h4{margin:0 0 5px;font-size:10.8px;font-weight:800;color:var(--brand-dark)}
+.mapwrap h4 span{font-weight:700;color:var(--ink2)}
+.mapwrap .mg{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:5px}
+.mapwrap label{display:flex;flex-direction:column;gap:2px;font-size:9.5px;font-weight:800;color:var(--ink2)}
+.mapwrap select{height:28px;border-radius:7px;border:1px solid var(--line);background:#fff;font-size:10.4px;font-weight:700;min-width:0}
+.mapwrap .mact{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+
 @media (max-width:899px){
   body:not(.locked){display:block;height:auto;min-height:100vh;overflow:auto;padding-bottom:70px;font-size:14px}
   #app{display:block}
@@ -545,6 +607,22 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
   .mallchips{margin-top:0}
   .autoline{padding:8px 10px}
 
+  /* 한눈에 주문현황 — 휴대폰에서는 항목을 한 줄씩 넓게 */
+  .dash{margin:8px 12px 0;border-radius:11px}
+  .dhead{padding:6px 9px;gap:6px;flex-wrap:wrap}
+  .dhead .sub{flex:1 1 100%;order:3;white-space:normal;font-size:9.8px}
+  .dhead .dbtn{order:2;margin-left:auto}
+  .dbody{grid-template-columns:1fr 1fr;gap:9px;padding:8px 9px 9px}
+  .dcol.dmalls,.dcol.dstatus{grid-column:1/-1}
+  .dcol.dgo{grid-column:1/-1;min-width:0}
+  .dcol.ditems{grid-column:1/-1}
+  .dcard span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+  .dgo .btn{width:100%}
+  .mbar .nm{width:70px}
+  .mbar .n{width:62px}
+  .filechips{gap:5px}
+  .fchip .fn{max-width:150px}
+
   .logdock{position:fixed;left:0;right:0;bottom:0;z-index:60;box-shadow:0 -3px 14px rgba(10,22,18,.1);padding-bottom:env(safe-area-inset-bottom,0px)}
   .logbar{height:42px;padding:0 12px}
   .loglist{max-height:40vh;padding:0 12px 8px}
@@ -610,7 +688,7 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
     <div class="brandmark" aria-hidden="true">경덕</div>
     <div class="bt">
       <b><span class="co">(주)</span>경덕농수산 · 쿠팡택배</b>
-      <span>쿠팡·스마트스토어·토스 주문 → 롯데택배(ALPS) → 몰별 송장 등록</span>
+      <span>쿠팡·스마트스토어·카페24·앱코리아 주문 → 롯데택배(ALPS) → 몰별 송장 등록</span>
     </div>
   </div>
 
@@ -656,6 +734,33 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
   </div>
 </div>
 
+<!-- 📊 한눈에 주문현황 대시보드 (플레이오토 화면 참고) -->
+<section class="dash" id="dash" aria-label="한눈에 주문현황">
+  <div class="dhead">
+    <b>📊 한눈에 주문현황</b>
+    <span class="sub" id="dash-sub">엑셀을 올리면 몰별·상태별로 한 번에 보여 드립니다</span>
+    <button class="dbtn" id="dash-toggle" type="button" aria-expanded="true">접기</button>
+  </div>
+  <div class="dbody" id="dash-body">
+    <div class="dcol dmalls">
+      <h4>쇼핑몰별 오늘 주문 · 비율</h4>
+      <div id="dash-malls"></div>
+    </div>
+    <div class="dcol dstatus">
+      <h4>상태별</h4>
+      <div class="dcards" id="dash-cards"></div>
+    </div>
+    <div class="dcol ditems">
+      <h4>품목별 출고 수량</h4>
+      <div id="dash-items"></div>
+    </div>
+    <div class="dcol dgo">
+      <button class="btn primary" id="btn-dash-alps" type="button">🚚 당일 출고건 롯데택배로 넘기기</button>
+      <small>오늘 출고할 주문을 2단계에 자동으로 골라 3단계 ALPS 접수로 넘깁니다. 3단계에서 <b>일괄주문접수 엑셀</b>을 내려받아 ALPS에 올리세요.</small>
+    </div>
+  </div>
+</section>
+
 <nav class="steps" id="steps" aria-label="진행 단계">
   <button class="step on" type="button" data-step="1">
     <span class="num">1</span>
@@ -687,10 +792,10 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
         <header class="cardhead"><h2>1. 쇼핑몰 주문 가져오기</h2></header>
         <div class="cardbody">
           <div class="guide">
-            <div class="gstep"><span class="gi">1</span><span class="gt"><b>쿠팡윙·스마트스토어센터·토스쇼핑 파트너스</b>에서 오늘 처리할 주문을 확인합니다.</span></div>
+            <div class="gstep"><span class="gi">1</span><span class="gt"><b>쿠팡윙·스미트스토어센터·카페24·앱코리아(앱코)</b>에서 오늘 처리할 주문을 확인합니다.</span></div>
             <div class="gstep"><span class="gi">2</span><span class="gt">쿠팡은 <b>결제완료</b> 주문을 체크하고 <b>발주확인 처리</b>를 누릅니다. (누르면 <b>상품준비중</b>으로 바뀝니다)</span></div>
             <div class="gstep"><span class="gi">3</span><span class="gt"><b>배송사 선택</b> 창이 뜨면 배송 택배사 <b>롯데택배</b>, 사유 <b>회사계약택배</b>를 넣고 <b>다운로드</b>를 누릅니다. 주문서 엑셀이 받아집니다.</span></div>
-            <div class="gstep"><span class="gi">4</span><span class="gt">몰에서 받은 <b>주문 엑셀</b>을 여기에 올리면 몰을 알아서 구분합니다. <b>여러 파일을 한 번에</b> 올려도 됩니다.</span></div>
+            <div class="gstep"><span class="gi">4</span><span class="gt">몰에서 받은 <b>주문 엑셀</b>을 여기에 올리면 몰을 알아서 구분합니다. <b>여러 파일을 한 번에</b> 올려도 됩니다. 몰을 잘못 찾았으면 파일 옆 <b>몰 선택</b>으로 바로 바꿀 수 있습니다.</span></div>
           </div>
 
           <label class="autoline" for="opt-autoack">
@@ -709,9 +814,20 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
           <label class="drop" id="drop-wing" for="file-wing">
             <svg viewBox="0 0 24 24"><path d="M12 16V4"/><polyline points="7 9 12 4 17 9"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
             <b>주문 엑셀 올리기 (여러 개 한 번에)</b>
-            <span>쿠팡 · 스마트스토어 · 토스 · 일반 엑셀 — .xlsx · .xls · .csv<br>파일을 끌어다 놓아도 됩니다</span>
+            <span>쿠팡 · 스마트스토어 · 카페24 · 앱코리아 · 기타 엑셀 — .xlsx · .xls · .csv<br>파일을 끌어다 놓아도 됩니다</span>
             <input type="file" id="file-wing" accept=".xlsx,.xls,.csv" multiple hidden>
           </label>
+
+          <div class="filechips" id="filechips" hidden></div>
+
+          <div class="mapwrap" id="mapwrap" hidden>
+            <h4>⚙ 열 맞추기 · <span id="map-file">파일</span></h4>
+            <div class="mg" id="map-grid"></div>
+            <div class="mact">
+              <button class="btn primary sm" id="map-apply" type="button">이 열로 다시 읽기</button>
+              <button class="btn sm" id="map-cancel" type="button">닫기</button>
+            </div>
+          </div>
 
           <div class="actions" style="display:flex;gap:6px;flex-wrap:wrap">
             <button class="btn ghost sm" id="btn-sample" type="button">샘플 주문 12건</button>
@@ -719,6 +835,9 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
           </div>
 
           <div class="mapline" id="wing-map">아직 불러온 파일이 없습니다.</div>
+          <div class="mapline" style="margin-top:6px">
+            <b>앱코리아(앱코)·카페24</b>는 몰마다 주문 엑셀 열 이름이 조금씩 다릅니다. 그래도 <b>수령인·연락처·주소·상품명·수량·주문번호</b>가 있으면 알아서 읽고, 못 찾으면 파일 옆 <b>⚙ 열 맞추기</b>에서 직접 지정하면 됩니다.
+          </div>
 
           <div class="receipt-note" style="margin-top:auto">
             <b>이 화면이 하는 일 / 하지 않는 일</b>
@@ -927,6 +1046,8 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
         <div class="mallbtns">
           <button class="btn sm" id="btn-all-inv" type="button" disabled>통합 송장 결과 엑셀</button>
           <button class="btn sm" id="btn-ss-inv" type="button" disabled>스마트스토어 일괄발송</button>
+          <button class="btn sm" id="btn-c24-inv" type="button" disabled>카페24 송장 등록</button>
+          <button class="btn sm" id="btn-ak-inv" type="button" disabled>앱코리아 송장 등록</button>
           <button class="btn sm" id="btn-etc-inv" type="button" disabled>토스·기타 몰 송장</button>
         </div>
       </div>
@@ -1080,15 +1201,23 @@ var S = {
   ackSel:new Set(), picked:new Set(), cur:null, fmt:'thermal',
   logs:[], logOpen:false, lastMap:null, srcSheet:null,
   autoAck:true, invSummary:null,
-  sources:{}, srcSeq:0, mallFilter:'', xmall:true, lastAlpsForm:''
+  sources:{}, srcSeq:0, mallFilter:'', xmall:true, lastAlpsForm:'',
+  mapTarget:'', dashOpen:true
 };
 
 /* ---------------- 쇼핑몰 구분 ---------------- */
-var MALL_LABEL={ coupang:'쿠팡', smartstore:'스마트스토어', toss:'토스쇼핑', etc:'기타몰' };
+var MALL_LABEL={ coupang:'쿠팡', smartstore:'스마트스토어', cafe24:'카페24', appkorea:'앱코리아', toss:'토스쇼핑', etc:'기타몰' };
+var MALL_ORDER=['coupang','smartstore','cafe24','appkorea','toss','etc'];
 function mallOf(o){ return (o&&o.mall)||'coupang'; }
 function mallLabel(m){ return MALL_LABEL[m]||'기타몰'; }
 function mallBadge(o){ return mallPill(mallOf(o)); }
 function mallPill(m){ return '<span class="mallbadge '+(MALL_LABEL[m]?m:'etc')+'">'+esc(mallLabel(m))+'</span>'; }
+function mallSelectHTML(cur,key,extra){
+  var opt=MALL_ORDER.map(function(m){
+    return '<option value="'+m+'"'+(m===cur?' selected':'')+'>'+esc(mallLabel(m))+'</option>';
+  }).join('');
+  return '<select data-act="mallpick" data-key="'+esc(key||'')+'"'+(extra||'')+' aria-label="쇼핑몰 선택">'+opt+'</select>';
+}
 function mallCounts(list){
   var out={}, seq=[];
   (list||[]).forEach(function(o){ var m=mallOf(o); if(out[m]==null){ out[m]=0; seq.push(m); } out[m]++; });
@@ -1160,6 +1289,16 @@ function zipStr(v){
   if(!d) return String(v==null?'':v).trim();
   if(d.length<5) d=('00000'+d).slice(-5);
   return d;
+}
+/* 짧은 지문(해시) — 상품ID가 없는 몰 주문 줄을 서로 구분하는 id를 만들 때 쓴다 */
+function cpHash(s){
+  var h=2166136261, i, c;
+  s=String(s==null?'':s);
+  for(i=0;i<s.length;i++){
+    h^=s.charCodeAt(i);
+    h=(h*16777619)>>>0;
+  }
+  return ('00000000'+h.toString(16)).slice(-8);
 }
 
 var toastTimer;
@@ -1399,7 +1538,7 @@ function findOrder(id){ for(var i=0;i<S.orders.length;i++) if(S.orders[i].id===i
 function pickedOrders(){ return Array.from(S.picked).map(findOrder).filter(Boolean); }
 
 /* ---------------- render ---------------- */
-function renderAll(){ renderBoard(); renderStep1(); renderStep2(); renderStep3(); renderStep4(); renderSteps(); }
+function renderAll(){ renderBoard(); renderDash(); renderFileChips(); renderStep1(); renderStep2(); renderStep3(); renderStep4(); renderSteps(); renderMapPanel(); }
 
 function renderBoard(){
   var c=counts(), has=S.orders.length>0;
@@ -1412,6 +1551,193 @@ function renderBoard(){
   $$('.btile').forEach(function(t){
     t.classList.toggle('on',S.bucket===t.dataset.bucket);
   });
+}
+
+/* ============================================================
+   📊 한눈에 주문현황 (플레이오토 화면 참고)
+   - 쇼핑몰별 오늘 주문 건수·비율, 상태별 카드, 품목별 출고 수량
+   - `🚚 당일 출고건 롯데택배로 넘기기` → 2단계 자동 선택 + 3단계 ALPS
+   ============================================================ */
+function dashStats(){
+  var open=S.orders.filter(isOpen);
+  var byMall={}, seq=[], allByMall={};
+  open.forEach(function(o){ var m=mallOf(o); if(byMall[m]==null){ byMall[m]=0; seq.push(m); } byMall[m]++; });
+  S.orders.forEach(function(o){ var m=mallOf(o); allByMall[m]=(allByMall[m]||0)+1; });
+  var wait=open.filter(function(o){ var b=bucketOf(o);
+    return b==='결제완료'||b==='상품준비중'||b==='당일출고필요'||b==='출고지연'||b==='출고중지요청'; }).length;
+  var newOnes=open.filter(function(o){ return bucketOf(o)==='결제완료'; }).length;
+  var todayNeed=open.filter(function(o){ var b=bucketOf(o); return b==='당일출고필요'||b==='출고지연'; });
+  var noInv=open.filter(function(o){ return !o.invoice; });
+  /* 합배송 묶음 가능 — 같은 수취인(이름 + 연락처, 없으면 주소) 주문이 둘 이상인 묶음 */
+  var groups=groupOrders(open,S.xmall), bundleOrders=0, bundleGroups=0;
+  groups.forEach(function(g){ if(g.length>1){ bundleOrders+=g.length; bundleGroups++; } });
+  /* 품목별 출고 수량 — 포장·피킹할 때 한눈에 */
+  var items={}, iseq=[];
+  open.forEach(function(o){
+    var nm=String(o.item||'').trim()||'(상품명 없음)';
+    var q=parseInt(String(o.qty||1).replace(/[^0-9]/g,''),10); if(!(q>0)) q=1;
+    if(items[nm]==null){ items[nm]=0; iseq.push(nm); }
+    items[nm]+=q;
+  });
+  var itemList=iseq.map(function(n){ return { name:n, qty:items[n] }; }).sort(function(a,b){ return b.qty-a.qty; });
+  return { open:open, seq:seq, byMall:byMall, allByMall:allByMall, wait:wait, newOnes:newOnes,
+    todayNeed:todayNeed, noInv:noInv, bundleOrders:bundleOrders, bundleGroups:bundleGroups,
+    items:itemList, withInv:S.orders.filter(function(o){ return o.invoice&&!o.shipped; }).length,
+    shipped:S.orders.filter(function(o){ return o.shipped; }).length };
+}
+function renderDash(){
+  var el=$('#dash'); if(!el) return;
+  el.classList.toggle('fold',!S.dashOpen);
+  var tg=$('#dash-toggle');
+  if(tg){ tg.textContent=S.dashOpen?'접기':'펼치기'; tg.setAttribute('aria-expanded',S.dashOpen?'true':'false'); }
+  var st=dashStats(), sub=$('#dash-sub');
+  if(sub){
+    sub.textContent=S.orders.length
+      ? ('전체 '+S.orders.length+'건 · 오늘 출고 대상 '+st.open.length+'건 · '+mallCounts(S.orders))
+      : '엑셀을 올리면 몰별·상태별로 한 번에 보여 드립니다';
+  }
+  var mw=$('#dash-malls');
+  if(mw){
+    if(!st.seq.length){
+      mw.innerHTML='<div class="none">아직 주문이 없습니다</div>';
+    }else{
+      var max=1; st.seq.forEach(function(m){ if(st.byMall[m]>max) max=st.byMall[m]; });
+      mw.innerHTML=st.seq.map(function(m){
+        var n=st.byMall[m], pct=st.open.length?Math.round(n/st.open.length*100):0;
+        return '<div class="mbar" title="'+esc(mallLabel(m))+' 오늘 출고 대상 '+n+'건 / 전체 '+(st.allByMall[m]||n)+'건">'+
+          '<span class="nm">'+esc(mallLabel(m))+'</span>'+
+          '<span class="tr"><span class="fi '+(MALL_LABEL[m]?m:'etc')+'"></span></span>'+
+          '<span class="n">'+n+'<small>건 '+(st.open.length?pct+'%':'—')+'</small></span></div>';
+      }).join('');
+      /* 막대 길이는 그린 뒤에 채운다 (몰마다 다른 비율) */
+      var bars=$$('#dash-malls .fi');
+      st.seq.forEach(function(m,i){
+        if(bars[i]) bars[i].style.width=Math.max(4,Math.round(st.byMall[m]/max*100))+'%';
+      });
+    }
+  }
+  var cw=$('#dash-cards');
+  if(cw){
+    var cards=[
+      { k:'mid', n:st.wait, t:'신규·출고대기', s:'결제완료 '+st.newOnes+'건 포함' },
+      { k:'blue', n:st.bundleOrders, t:'합배송 묶음 가능', s:st.bundleGroups?(st.bundleGroups+'묶음으로 합칠 수 있음'):'같은 수취인 없음' },
+      { k:'hot', n:st.todayNeed.length, t:'롯데택배 넘김 대기', s:'송장 없는 주문 '+st.noInv.length+'건' },
+      { k:'ok', n:st.withInv, t:'운송장 입력 완료', s:st.shipped?('발송처리 완료 '+st.shipped+'건'):'몰에 올릴 파일 만들기' }
+    ];
+    cw.innerHTML=S.orders.length?cards.map(function(c){
+      return '<div class="dcard '+c.k+'"><b>'+c.n+'</b><span>'+esc(c.t)+'</span><span>'+esc(c.s)+'</span></div>';
+    }).join(''):'<div class="none" style="grid-column:1/-1">엑셀을 올려 주세요</div>';
+  }
+  var iw=$('#dash-items');
+  if(iw){
+    if(!st.items.length){
+      iw.innerHTML='<div class="none">출고할 주문이 없습니다</div>';
+    }else{
+      var top=st.items.slice(0,4);
+      iw.innerHTML=top.map(function(it){
+        return '<div class="it"><span class="nm" title="'+esc(it.name)+'">'+esc(it.name)+'</span><span class="q">'+it.qty+'</span></div>';
+      }).join('')+(st.items.length>top.length?'<div class="more">외 '+(st.items.length-top.length)+'품목 · 합계 '+(st.items.reduce(function(a,b){ return a+b.qty; },0))+'개</div>':'');
+    }
+  }
+  var btn=$('#btn-dash-alps');
+  if(btn){
+    btn.disabled=!st.open.length;
+    btn.textContent='🚚 당일 출고건 롯데택배로 넘기기'+(st.todayNeed.length?(' ('+st.todayNeed.length+')'):'');
+  }
+}
+
+/* ---------------- 올린 파일 칩 · 몰 지정 · 열 맞추기 ---------------- */
+function renderFileChips(){
+  var el=$('#filechips'); if(!el) return;
+  var keys=Object.keys(S.sources||{});
+  if(!keys.length){ el.hidden=true; el.innerHTML=''; return; }
+  el.hidden=false;
+  el.innerHTML=keys.map(function(k){
+    var s=S.sources[k]||{};
+    var bad=!!s.error||!s.rows;
+    var html='<div class="fchip'+(bad?' bad':'')+(S.mapTarget===k?' sel':'')+'" data-key="'+esc(k)+'">';
+    html+='<span class="fn" title="'+esc(s.fileName||'')+'">'+esc(s.fileName||'파일')+'</span>';
+    if(s.rows){
+      html+=mallSelectHTML(s.mall,k);
+      html+='<span class="n">새 '+(s.added||0)+'건'+(s.updated?' · 갱신 '+s.updated+'건':'')+(s.skipped?' · 건너뜀 '+s.skipped+'건':'')+'</span>';
+      if(!s.added&&!s.updated) html+='<span class="err">읽은 주문 0건 — ⚙ 열 맞추기</span>';
+      html+='<button class="mini" type="button" data-act="map" data-key="'+esc(k)+'">⚙ 열 맞추기</button>';
+    }else{
+      html+='<span class="err">'+esc(s.error||'읽지 못했습니다')+'</span>';
+    }
+    html+='<button class="x" type="button" data-act="src-del" data-key="'+esc(k)+'" aria-label="이 파일 빼기">×</button>';
+    return html+'</div>';
+  }).join('');
+}
+/* 파일 하나를 다른 몰로 다시 읽거나, 직접 고른 열로 다시 읽는다 */
+function reimportSource(key, mall, mapOverride){
+  var src=S.sources[key];
+  if(!src||!src.rows) return null;
+  var rows=src.rows, fname=src.fileName, sname=src.sheetName;
+  var oldIds={};
+  S.orders.forEach(function(o){ if(o.srcKey===key) oldIds[o.id]=1; });
+  if(Object.keys(oldIds).length){
+    S.orders=S.orders.filter(function(o){ return o.srcKey!==key; });
+    Object.keys(oldIds).forEach(function(id){ S.picked.delete(id); S.ackSel.delete(id); });
+  }
+  delete S.sources[key];
+  if(S.srcSheet&&S.srcSheet.key===key) S.srcSheet=null;
+  var res=importRows(rows, fname, sname, mall||src.mall||'', mapOverride||(src.mapped?src.map:null));
+  if(!res.ok) addBadSource(fname,res.error);
+  else if(mapOverride) S.sources[res.key].mapped=true;
+  if(!S.srcSheet){
+    Object.keys(S.sources).some(function(k){
+      if(S.sources[k].mall==='coupang'&&S.sources[k].rows){ S.srcSheet=S.sources[k]; return true; }
+      return false;
+    });
+  }
+  saveOrders();
+  renderBoard(); renderDash(); renderFileChips(); renderStep1(); renderStep2(); renderStep3(); renderStep4(); renderSteps(); renderMapPanel();
+  return res;
+}
+function removeSource(key){
+  var src=S.sources[key]; if(!src) return;
+  var n=0;
+  S.orders=S.orders.filter(function(o){
+    if(o.srcKey!==key) return true;
+    S.picked.delete(o.id); S.ackSel.delete(o.id); n++;
+    return false;
+  });
+  delete S.sources[key];
+  if(S.mapTarget===key) S.mapTarget='';
+  if(S.srcSheet&&S.srcSheet.key===key){
+    S.srcSheet=null;
+    Object.keys(S.sources).some(function(k){
+      if(S.sources[k].mall==='coupang'&&S.sources[k].rows){ S.srcSheet=S.sources[k]; return true; }
+      return false;
+    });
+  }
+  saveOrders(); renderAll();
+  log('파일 빼기 · '+(src.fileName||'')+(n?' → 이 파일 주문 '+n+'건 제거':''),'info');
+  toast('파일을 뺐습니다'+(n?' · 주문 '+n+'건':'')+' (내려받은 엑셀은 그대로)');
+}
+var MAP_FIELDS=[['orderNo','주문번호'],['name','수령인'],['phone','연락처'],['phone2','휴대폰'],
+  ['zip','우편번호'],['addr','주소'],['addr2','상세주소'],['item','상품명'],['option','옵션'],
+  ['qty','수량'],['invoice','운송장번호'],['status','배송상태'],['courier','택배사']];
+function renderMapPanel(){
+  var wrap=$('#mapwrap'); if(!wrap) return;
+  var src=S.mapTarget?S.sources[S.mapTarget]:null;
+  if(!src||!src.rows){ wrap.hidden=true; return; }
+  wrap.hidden=false;
+  var f=$('#map-file');
+  if(f) f.textContent=(src.fileName||'파일')+(src.sheetName?(' · '+src.sheetName+' 시트'):'');
+  var head=(src.headerRow||[]), ncol=head.length;
+  (src.rows||[]).forEach(function(r){ if(r&&r.length>ncol) ncol=r.length; });
+  var curMap=src.map||{}, grid=$('#map-grid');
+  if(!grid) return;
+  grid.innerHTML=MAP_FIELDS.map(function(pair){
+    var f0=pair[0], cur=(curMap[f0]==null?'':String(curMap[f0])), opts='<option value="">(없음)</option>';
+    for(var i=0;i<ncol;i++){
+      var h=String(head[i]==null?'':head[i]).trim();
+      opts+='<option value="'+i+'"'+(cur===String(i)?' selected':'')+'>'+esc((i+1)+'. '+(h||('열 '+(i+1))))+'</option>';
+    }
+    return '<label>'+esc(pair[1])+'<select data-map="'+f0+'">'+opts+'</select></label>';
+  }).join('');
 }
 function renderSteps(){
   var c=counts(), vals=[S.orders.length, S.picked.size, pickedOrders().length, S.orders.filter(function(o){return o.invoice&&!o.shipped;}).length];
@@ -1647,6 +1973,8 @@ function renderStep4(){
   var anyInv=S.orders.filter(function(o){ return o.invoice; }).length;
   var coupInv=S.orders.filter(function(o){ return o.invoice&&mallOf(o)==='coupang'; }).length;
   var ssInv=S.orders.filter(function(o){ return o.invoice&&mallOf(o)==='smartstore'; }).length;
+  var c24Inv=S.orders.filter(function(o){ return o.invoice&&mallOf(o)==='cafe24'; }).length;
+  var akInv=S.orders.filter(function(o){ return o.invoice&&mallOf(o)==='appkorea'; }).length;
   var etcInv=S.orders.filter(function(o){ return o.invoice&&(mallOf(o)==='toss'||mallOf(o)==='etc'); }).length;
   var hasSrc=Object.keys(S.sources||{}).some(function(k){ return S.sources[k].mall==='coupang'&&S.sources[k].invCol!=null; });
   $('#btn-wing-xlsx').disabled=reg.length===0;
@@ -1656,6 +1984,8 @@ function renderStep4(){
   if(cu) cu.disabled=coupInv===0;
   var ba=$('#btn-all-inv'); if(ba) ba.disabled=anyInv===0;
   var bs=$('#btn-ss-inv'); if(bs) bs.disabled=ssInv===0;
+  var bc24=$('#btn-c24-inv'); if(bc24) bc24.disabled=c24Inv===0;
+  var bak=$('#btn-ak-inv'); if(bak) bak.disabled=akInv===0;
   var be=$('#btn-etc-inv'); if(be) be.disabled=(etcInv===0);
   var mdt=$('#mall-dl-title'), mds=$('#mall-dl-sub');
   if(mdt&&mds){
@@ -1664,6 +1994,8 @@ function renderStep4(){
       var bits=[];
       if(coupInv) bits.push('쿠팡 '+coupInv);
       if(ssInv) bits.push('스마트스토어 '+ssInv);
+      if(c24Inv) bits.push('카페24 '+c24Inv);
+      if(akInv) bits.push('앱코리아 '+akInv);
       if(etcInv) bits.push('토스·기타 '+etcInv);
       mds.textContent=bits.join(' · ')+' — 몰별로 바로 업로드할 수 있게 나누어 드립니다.';
     }else{
@@ -1697,6 +2029,12 @@ function renderStep4(){
   $('#btn-print4').disabled=withInv.length===0;
   $('#s4-note').innerHTML=reg.length?('<b>'+reg.length+'건</b>이 쿠팡 파일에 담깁니다 · 쿠팡윙에 올린 뒤 <b>발송처리 완료 표시</b>를 눌러 주세요.'):
     '롯데택배 ALPS 출력 엑셀(PIDPIC002U)을 올리면 주문번호로 맞춰 몰을 가리지 않고 운송장번호를 자동으로 넣습니다.';
+  if(S.orders.length){
+    var carry=[];
+    if(c24Inv) carry.push('카페24 '+c24Inv+'건은 <b>송장 일괄등록 CSV</b>로 받습니다');
+    if(akInv) carry.push('앱코리아 '+akInv+'건은 <b>원본 양식</b>에 운송장을 채워 받습니다');
+    if(carry.length) $('#s4-note').innerHTML+=' · '+carry.join(' · ');
+  }
   renderInvSummary();
 }
 
@@ -1721,38 +2059,40 @@ function setStep(n){
 /* 열 이름 사전 — 앞에 쓴 이름이 우선순위가 높다.
    (예: `수취인이름`이 있으면 `구매자`보다 먼저 쓰고, `노출상품명(옵션명)`이 있으면 `등록상품명`보다 먼저 쓴다.) */
 var ALIASES={
-  orderNo:['주문번호','주문번호(쿠팡)','주문ID','오더번호','주문No','쇼핑몰주문번호','주문고유번호','orderNo','OrderNo'],
-  bundle:['묶음배송번호'],
-  itemNo:['상품주문번호','주문상품번호','노출상품ID','주문상품','vendorItemId','itemNo'],
+  orderNo:['주문번호','주문번호(쿠팡)','주문ID','오더번호','주문No','쇼핑몰주문번호','주문고유번호','주문일련번호','주문코드','orderNo','OrderNo'],
+  bundle:['묶음배송번호','배송번호','배송묶음번호'],
+  itemNo:['상품주문번호','주문상품번호','노출상품ID','주문상품','vendorItemId','itemNo','품목코드','품목번호','상품고유번호','상품코드','상품번호','상품ID'],
+  /* 카페24 송장 일괄등록(CSV)에 쓰는 품목별주문번호 */
+  itemOrderNo:['품목별주문번호','품목별 주문번호','상품주문번호별','품목주문번호'],
   /* 쿠팡윙 주문서는 한 주문의 여러 품목(옵션)이 같은 노출상품ID로 내려온다 — 옵션ID까지 봐야 줄을 구분한다 */
-  optionId:['옵션ID','옵션아이디','옵션코드','옵션번호','옵션No'],
+  optionId:['옵션ID','옵션아이디','옵션코드','옵션번호','옵션No','품목옵션코드'],
   split:['분리배송 Y/N','분리배송YN','분리배송여부','분리배송 유무'],
-  orderedAt:['주문일시','주문일자','주문일','결제일시','결제일','주문시간','주문날짜','주문접수일시','결제완료일시'],
-  name:['수취인이름','수취인명','수령인','수령인명','수하인명','받는사람','받는분','수취인','받는분성명','고객명'],
-  buyer:['구매자명','주문자명','구매자','주문자'],
-  phone:['수취인전화번호','수취인연락처1','수령인전화번호','수령인연락처1','수취인연락처','연락처1','전화번호','연락처','수령인연락처','받는분전화번호','배송지전화번호','전화'],
-  phoneAlt:['구매자전화번호'],
-  phone2:['수취인휴대폰번호','수취인연락처2','수령인연락처2','수령인휴대폰번호','수령인핸드폰번호','휴대폰번호','휴대폰','핸드폰','휴대전화','연락처2','수취인휴대전화'],
-  zip:['우편번호','배송지우편번호','수취인우편번호','우편번호신','zipcode'],
-  addr:['수취인주소','수취인기본주소','주소','배송지주소','기본주소','수령인주소','도로명주소','배송주소','수하인기본주소','배송지기본주소','받는분주소','배송지'],
-  addr2:['상세주소','나머지주소','배송지상세주소','수취인상세주소'],
+  orderedAt:['주문일시','주문일자','주문일','결제일시','결제일','주문시간','주문날짜','주문접수일시','결제완료일시','주문생성일'],
+  name:['수취인이름','수취인명','수령인','수령인명','수하인명','받는사람','받는분','수취인','받는분성명','고객명','받는분이름','수신인','수송인'],
+  buyer:['구매자명','주문자명','구매자','주문자','주문자이름'],
+  phone:['수취인전화번호','수취인연락처1','수령인전화번호','수령인연락처1','수취인연락처','연락처1','전화번호','연락처','수령인연락처','받는분전화번호','배송지전화번호','전화','수령인전화','받는분연락처'],
+  phoneAlt:['구매자전화번호','주문자전화번호'],
+  phone2:['수취인휴대폰번호','수취인연락처2','수령인연락처2','수령인휴대폰번호','수령인핸드폰번호','휴대폰번호','휴대폰','핸드폰','휴대전화','연락처2','수취인휴대전화','수령인휴대폰','수령인핸드폰','수취인핸드폰','휴대폰전화번호','배송지휴대폰'],
+  zip:['우편번호','배송지우편번호','수취인우편번호','우편번호신','수령인우편번호','받는분우편번호','zipcode'],
+  addr:['수취인주소','수취인기본주소','주소','배송지주소','기본주소','수령인주소','도로명주소','배송주소','수하인기본주소','배송지기본주소','받는분주소','배송지','수령인주소전체','기본배송지','배송지전체주소','받는분주소전체'],
+  addr2:['상세주소','나머지주소','배송지상세주소','수취인상세주소','상세배송지','수령인상세주소','받는분상세주소','주소상세'],
   showName:['노출상품명(옵션명)','노출상품명'],
   regItem:['등록상품명'],
   regOption:['등록옵션명'],
-  item:['상품명','품목명','상품','상품이름','상품명옵션'],
-  option:['옵션','상품옵션','옵션명','옵션정보','상품옵션명','선택옵션'],
-  qty:['구매수(수량)','구매수','수량','주문수량','구매수량','개수','상품수량'],
-  msg:['배송메세지','배송메시지','배송요청사항','배송 요청사항','요청사항','배송메모','메세지','메시지','고객메세지','배송요청메시지'],
+  item:['상품명','품목명','상품','상품이름','상품명옵션','주문상품명','주문상품','상품제목'],
+  option:['옵션','상품옵션','옵션명','옵션정보','상품옵션명','선택옵션','옵션값','옵션내용'],
+  qty:['구매수(수량)','구매수','수량','주문수량','구매수량','개수','상품수량','주문수량계','판매수량'],
+  msg:['배송메세지','배송메시지','배송요청사항','배송 요청사항','요청사항','배송메모','메세지','메시지','고객메세지','배송요청메시지','배송메모내용','전달메시지'],
   msgAlt:['상품별 추가메시지'],
   msgAlt2:['주문자 추가메시지'],
-  status:['배송상태','주문상태','상태','배송상태명','처리상태'],
-  due:['주문시 출고예정일','출고예정일','발송기한','출고기한','출고예정','배송기한'],
+  status:['배송상태','주문상태','상태','배송상태명','처리상태','주문상태명','배송처리상태'],
+  due:['주문시 출고예정일','출고예정일','발송기한','출고기한','출고예정','배송기한','배송예정일'],
   dueSplit:['분리배송 출고예정일'],
   shippedAt:['출고일(발송일)','출고일'],
   doneAt:['배송완료일'],
   confirmedAt:['구매확정일자'],
-  courier:['택배사','배송업체','택배업체','택배사명','배송택배사'],
-  invoice:['운송장번호','송장번호','운송장'],
+  courier:['택배사','배송업체','택배업체','택배사명','배송택배사','배송회사','택배회사'],
+  invoice:['운송장번호','송장번호','운송장','운송장No','송장No','운송장번호(송장)'],
   /* 롯데택배 ALPS 출력 엑셀(PIDPIC002U, Sheet0 48열) */
   printed:['출력여부'],
   manage:['관리번호']
@@ -1785,30 +2125,37 @@ function pickHeaderRow(rows){
 }
 
 var LAST_SHEET='';      /* 1단계에서 올린 주문서의 시트 이름 — 원본 양식으로 돌려줄 때 쓴다 */
-/* 파일 하나를 모든 시트까지 읽는다 — 발주확인 엑셀은 시트가 여러 장일 수 있다 */
-function readWorkbook(file){
+/* 파일 하나를 고사직각으로 읽는다.
+   ① 여러 파일을 한 번에 고를 때 파일 선택창을 닫은 뒤(입력 값을 비운 뒤)에는
+     안드로이드·삼성인터넷에서 파일을 다시 못읽는 경우가 있다(NotReadableError).
+   → 파일을 고른 바로 그 동작 안에서 모든 파일의 내용을 먼저 읽어 둔다. */
+function readFileData(file){
   return new Promise(function(resolve,reject){
-    var name=(file.name||'').toLowerCase();
+    var name=String((file&&file.name)||'').toLowerCase();
+    var csv=/\.csv$/.test(name);
+    if(!window.XLSX && !csv){ reject(new Error('엑셀 기능을 불러오지 못했습니다 — 인터넷 연결 후 다시 시도하거나 CSV로 저장해 올려 주세요')); return; }
     var fr=new FileReader();
-    fr.onerror=function(){ reject(new Error('파일을 읽지 못했습니다')); };
-    fr.onload=function(){
-      try{
-        if(/\.csv$/.test(name) || !window.XLSX){
-          if(/\.csv$/.test(name)===false && !window.XLSX){ reject(new Error('엑셀 기능을 불러오지 못했습니다 — 인터넷 연결 후 다시 시도하거나 CSV로 저장해 올려 주세요')); return; }
-          resolve({ sheets:[{ name:'', rows:parseCsv(String(fr.result||'')) }] });
-          return;
-        }
-        var wb=XLSX.read(new Uint8Array(fr.result),{type:'array',cellDates:true});
-        var sheets=wb.SheetNames.map(function(n){
-          var ws=wb.Sheets[n];
-          return { name:n||'', rows:XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}) };
-        }).filter(function(sh){ return sh.rows&&sh.rows.length; });
-        resolve({ sheets:sheets });
-      }catch(e){ reject(new Error('표를 읽지 못했습니다: '+(e.message||e))); }
-    };
-    if(/\.csv$/.test(name) || !window.XLSX) fr.readAsText(file,'utf-8');
-    else fr.readAsArrayBuffer(file);
+    fr.onerror=function(){ reject(new Error('파일을 읽지 못했습니다 — 파일을 다시 선택해 주세요')); };
+    fr.onload=function(){ resolve({ buf:fr.result, isCsv:csv }); };
+    try{
+      if(csv) fr.readAsText(file,'utf-8');
+      else fr.readAsArrayBuffer(file);
+    }catch(e){ reject(new Error('파일을 읽지 못했습니다: '+((e&&e.message)||e))); }
   });
+}
+/* 읽어 둔 내용 → 시트 목록 (여러 시트 중 주문서를 고르는 것은 bestSheet) */
+function sheetsFromData(data, fileName){
+  if(!data) return [];
+  if(data.isCsv || !window.XLSX) return [{ name:'', rows:parseCsv(String(data.buf||'')) }];
+  var wb=XLSX.read(new Uint8Array(data.buf),{type:'array',cellDates:true});
+  return wb.SheetNames.map(function(n){
+    var ws=wb.Sheets[n];
+    return { name:n||'', rows:XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}) };
+  }).filter(function(sh){ return sh.rows&&sh.rows.length; });
+}
+/* 파일 하나를 모든 시트가지 읽는다 — 4단계 ALPS 엑셀처럼 한 장만 보면 되는 곳이 쓴다 */
+function readWorkbook(file){
+  return readFileData(file).then(function(d){ return { sheets:sheetsFromData(d,file&&file.name) }; });
 }
 /* 여러 시트 중 주문서 머리글이 가장 잘 맞는 시트를 고른다 */
 function bestSheet(sheets){
@@ -1851,7 +2198,13 @@ function rowToOrder(rows,map,idx,headerIdx,ctx){
   var r=rows[idx]||[];
   ctx=ctx||{};
   var mall=ctx.mall||'coupang';
-  function v(f){ var i=map[f]; return i==null?'':String(r[i]==null?'':r[i]).trim(); }
+  function v(f){
+    var i=map[f]; if(i==null) return '';
+    var s=String(r[i]==null?'':r[i]).trim();
+    /* 카페24·일부 몰 CSV는 앞자리 0을 지키려고 ="00012" 처럼 내보낸다 — 따옴표를 떼어 낸다 */
+    if(/^=".*"$/.test(s)) s=s.slice(2,-1);
+    return s.trim();
+  }
   var orderNo=v('orderNo'), name=v('name')||v('buyer');
   if(!orderNo && !name) return null;
   var phone=v('phone')||v('phoneAlt'), phone2=v('phone2')||phone;
@@ -1869,7 +2222,7 @@ function rowToOrder(rows,map,idx,headerIdx,ctx){
     else status='상품준비중';   /* 발주확인 후 내려받은 주문서이므로 기본은 상품준비중 */
   }
   var o={
-    id:'', mall:mall, bundle:v('bundle'), orderNo:orderNo, itemNo:v('itemNo'), optionId:v('optionId'),
+    id:'', mall:mall, bundle:v('bundle'), orderNo:orderNo, itemNo:v('itemNo'), itemOrderNo:v('itemOrderNo'), optionId:v('optionId'),
     split:v('split'), orderedAt:v('orderedAt'),
     name:name, buyer:v('buyer'), phone:phone, phone2:phone2, zip:zipStr(v('zip')),
     addr:v('addr'), addr2:v('addr2'), item:item, option:option,
@@ -1886,7 +2239,12 @@ function rowToOrder(rows,map,idx,headerIdx,ctx){
      둘째 줄이 첫째 줄을 덮어써 1건만 남는다(12-09 제보). 옵션ID를 덧붙이고,
      그래도 같은 줄(같은 상품·같은 옵션)이 또 있으면 #2·#3 을 붙여 줄마다 다른 id를 준다.
      같은 파일을 다시 올리면 줄 순서가 같아 같은 id가 나오므로 새 주문이 늘지 않는다. */
-  var iid=o.itemNo||(''+(idx-headerIdx));
+  /* 상품ID 열이 없는 몰(cafe24·앱코리아 등)은 예전에 줄 번호만으로 id를 만들어,
+     파일을 2개 올리면 두 파일의 첫 줄이 같은 id가 되어 앞 파일 줄을 덮어썼다(12-12 제보).
+     줄 번호 대신 줄 내용(주문번호·상품·옵션·받는분·주소·수량)의 지문을 써서
+     파일이 달라도 섞이지 않고, 같은 파일을 다시 올리면 같은 id가 나오게 한다. */
+  var iid=o.itemNo||('h'+cpHash([o.orderNo,o.item||o.showName||'',o.option||'',o.name||'',
+    (o.addr||'')+(o.addr2||''),o.qty||''].join('|')));
   var base=(mall==='coupang'?uid:(mall+'|'+uid))+'-'+iid+(o.optionId?('_'+o.optionId):'');
   var dup=0, seen=ctx.seen;
   if(seen){ dup=seen[base]||0; seen[base]=dup+1; }
@@ -1922,29 +2280,52 @@ function detectMall(rows, head, sheetName, fileName){
   var m=head.map||{};
   if(h.indexOf(normHead('노출상품명(옵션명)'))>=0 || h.indexOf('묶음배송번호')>=0 || h.indexOf(normHead('구매수(수량)'))>=0) return 'coupang';
   if(m.showName!=null || (m.regItem!=null && m.itemNo!=null)) return 'coupang';
+  /* 파일·시트 이름에 몰 이름이 있으면 그것을 먼저 본다 (같은 머리글을 쓰는 몰이 많다) */
+  if(/앱코리아|앱코|appkorea|appkorea|appkorea/.test(nm)) return 'appkorea';
+  if(/카페24|cafe24|cafe/.test(nm)) return 'cafe24';
   if(/토스|toss/.test(nm)) return 'toss';
   if(/스마트스토어|스마트|네이버|발주확인|발송관리|naver|smartstore/.test(nm)) return 'smartstore';
   if(h.indexOf('상품주문번호')>=0 && (h.indexOf('수취인명')>=0||h.indexOf('수취인연락처1')>=0||h.indexOf('주문상태')>=0)) return 'smartstore';
+  /* 카페24 주문 엑셀 형식 — 주문번호·품목코드·수령인·수령인주소(전체)·주문상품명·상품옵션 */
+  if(h.indexOf('품목코드')>=0 || (h.indexOf('수령인')>=0 && (h.indexOf('주문상품명')>=0||h.indexOf('수령인주소전체')>=0||h.indexOf('상품옵션')>=0))) return 'cafe24';
+  if(h.indexOf('앱코리아')>=0 || h.indexOf('앱코')>=0) return 'appkorea';
   return 'etc';
 }
 
-/* 파일 하나를 읽어 주문으로 담는다 — 몰 구분·합배송은 주문마다 붙는다 */
-function importRows(rows, fileName, sheetName, mallHint){
-  var res={ file:fileName||'', sheet:sheetName||'', ok:false, error:'', mall:mallHint||'', added:0, updated:0, skipped:0, map:null, missing:[] };
+/* 파일 하나를 읽어 주문으로 담는다 — 몰 구분·합배송은 주문마다 붙는다.
+   mapOverride: 파일의 열 이름을 못 알아볼 때 화면에서 직접 고른 열 번호 */
+function importRows(rows, fileName, sheetName, mallHint, mapOverride){
+  var res={ file:fileName||'', sheet:sheetName||'', ok:false, error:'', mall:mallHint||'', added:0, updated:0, skipped:0, map:null, missing:[], key:'' };
   if(!rows||!rows.length){ res.error='표가 비어 있습니다'; return res; }
   var head=pickHeaderRow(rows);
+  var hi=(head.idx==null||head.idx<0)?0:head.idx;
+  /* 화면에서 짚어 준 열 — 머리글을 못 찾았어도 이 열들을 쓰면 읽는다 */
+  if(mapOverride){
+    var ov={};
+    Object.keys(mapOverride).forEach(function(k){
+      var i=mapOverride[k];
+      if(i==null||i===''||isNaN(Number(i))) return;
+      ov[k]=Number(i);
+    });
+    if(Object.keys(ov).length){
+      var merged={};
+      Object.keys(head.map||{}).forEach(function(k){ merged[k]=head.map[k]; });
+      Object.keys(ov).forEach(function(k){ merged[k]=ov[k]; });
+      head={ idx:hi, map:merged, score:scoreMap(merged) };
+    }
+  }
   /* 롯데택배 ALPS 출력 엑셀(PIDPIC002U)을 1단계에 올리면 4단계로 안내한다 */
   if(head.map.printed!=null || head.map.manage!=null){
     res.error='롯데택배 ALPS 출력 엑셀입니다 — 4단계에 올려 주세요. 1단계에는 몰 주문 엑셀을 올립니다';
     return res;
   }
-  if(head.score<2){ res.error='주문번호·수령인 같은 열 이름을 찾지 못했습니다. 몰 주문서 파일인지 확인해 주세요'; return res; }
+  if(!mapOverride && head.score<2){ res.error='주문번호·수령인 같은 열 이름을 찾지 못했습니다. 몰 주문서 파일인지 확인하거나 열 맞추기로 직접 골라 주세요'; return res; }
   var mall=mallHint||detectMall(rows,head,sheetName,fileName);
   var map=head.map, key='f'+(++S.srcSeq);
   var added=0, updated=0, skipped=0, seen={};
-  for(var i=head.idx+1;i<rows.length;i++){
+  for(var i=hi+1;i<rows.length;i++){
     var o;
-    try{ o=rowToOrder(rows,map,i,head.idx,{mall:mall,srcKey:key,seen:seen}); }catch(e){ o=null; }
+    try{ o=rowToOrder(rows,map,i,hi,{mall:mall,srcKey:key,seen:seen}); }catch(e){ o=null; }
     if(!o){ skipped++; continue; }
     var old=null;
     for(var j=0;j<S.orders.length;j++) if(S.orders[j].id===o.id){ old=S.orders[j]; break; }
@@ -1969,33 +2350,74 @@ function importRows(rows, fileName, sheetName, mallHint){
       S.orders.push(o); added++;
     }
   }
-  S.sources[key]={ key:key, rows:rows, headIdx:head.idx, fileName:fileName||'', sheetName:sheetName||'',
-    map:map, headerRow:(rows[head.idx]||[]).slice(), mall:mall,
+  S.sources[key]={ key:key, rows:rows, headIdx:hi, fileName:fileName||'', sheetName:sheetName||'',
+    map:map, headerRow:(rows[hi]||[]).slice(), mall:mall, added:added, updated:updated, skipped:skipped, error:'',
+    mapped:!!mapOverride,
     invCol:(map.invoice==null?null:map.invoice), statusCol:(map.status==null?null:map.status),
     courierCol:(map.courier==null?null:map.courier) };
   if(mall==='coupang' && !S.srcSheet) S.srcSheet=S.sources[key];
   res.ok=true; res.mall=mall; res.added=added; res.updated=updated; res.skipped=skipped;
-  res.map=map; res.headIdx=head.idx; res.key=key;
+  res.map=map; res.headIdx=hi; res.key=key;
   res.missing=REQUIRED.filter(function(k){ return map[k]==null; });
   return res;
 }
+/* 읽지 못한 파일도 목록에 남겨 화면에서 바로 고칠 수 있게 한다 */
+function addBadSource(fileName, error){
+  var key='e'+(++S.srcSeq);
+  S.sources[key]={ key:key, rows:null, headIdx:0, fileName:fileName||'파일', sheetName:'', map:null,
+    headerRow:[], mall:'', added:0, updated:0, skipped:0, error:error||'읽지 못했습니다',
+    invCol:null, statusCol:null, courierCol:null };
+  return key;
+}
 
-/* 여러 파일을 차례대로 읽어 한 번에 반영한다 */
+/* 여러 파일을 한 번에 담는다
+   ① 파일 선택 직후(같은 동작 안에서) 모든 파일의 내용을 먼저 읽어 둔다
+   ② 읽은 내용을 차례대로 주문으로 담는다 — 파일 하나가 실패해도 나머지는 그대로 들어간다 */
 function importFiles(fileList, shopHint){
   var files=Array.prototype.slice.call(fileList||[]);
   if(!files.length) return Promise.resolve([]);
-  var results=[], chain=Promise.resolve();
-  files.forEach(function(f){
-    chain=chain.then(function(){
-      return readWorkbook(f).then(function(wb){
-        var sh=bestSheet(wb.sheets);
-        return importRows(sh.rows, f.name, sh.name, shopHint);
-      }).catch(function(err){
-        return { file:f.name, ok:false, error:(err&&err.message)||String(err) };
+  return Promise.all(files.map(function(f){
+    return readFileData(f).then(function(d){ return { file:f, data:d, err:null }; },
+      function(e){ return { file:f, data:null, err:e }; });
+  })).then(function(reads){
+    var results=[], chain=Promise.resolve();
+    reads.forEach(function(rd){
+      chain=chain.then(function(){
+        var fname=(rd.file&&rd.file.name)||'파일';
+        if(rd.err||!rd.data){
+          addBadSource(fname,(rd.err&&rd.err.message)||'파일을 읽지 못했습니다');
+          results.push({ file:fname, ok:false, error:(rd.err&&rd.err.message)||'파일을 읽지 못했습니다', mall:'', added:0, updated:0, skipped:0 });
+          return;
+        }
+        var sheets, sh;
+        try{
+          sheets=sheetsFromData(rd.data, fname);
+          rd.data=null;   /* 다 읽은 원본 바이트는 바로 버린다(여러 파일을 올릴 때 메모리 절약) */
+          if(!sheets||!sheets.length) throw new Error('표가 비어 있습니다');
+          sh=bestSheet(sheets);
+        }catch(e){
+          var em='표를 읽지 못했습니다: '+((e&&e.message)||e);
+          addBadSource(fname,em);
+          results.push({ file:fname, ok:false, error:em, mall:'', added:0, updated:0, skipped:0 });
+          return;
+        }
+        try{
+          var r=importRows(sh.rows, fname, sh.name, shopHint);
+          if(!r.ok) addBadSource(fname, r.error);
+          results.push(r);
+        }catch(e){
+          var em2='주문을 담지 못했습니다: '+((e&&e.message)||e);
+          addBadSource(fname,em2);
+          results.push({ file:fname, ok:false, error:em2, mall:'', added:0, updated:0, skipped:0 });
+        }
       });
-    }).then(function(r){ results.push(r); });
+    });
+    return chain.then(function(){
+      try{ finishImport(results); }
+      catch(e){ toast('가져온 주문을 정리하지 못했습니다: '+((e&&e.message)||e),'warn'); }
+      return results;
+    });
   });
-  return chain.then(function(){ finishImport(results); return results; });
 }
 
 function finishImport(results){
@@ -2023,12 +2445,19 @@ function finishImport(results){
   });
   if(autoN) log('발주확인 자동 · '+autoN+'건 (실제 발주확인은 몰에서 눌러 주세요)','wing');
   saveOrders();
-  renderBoard(); renderStep1(); renderStep2(); renderSteps();
-  if(added||updated){
-    toast(added+updated+'건 읽었습니다 ('+mallCounts(S.orders)+')'+(autoN?' · 발주확인 '+autoN+'건 자동':'')+(skipped?' · '+skipped+'행 건너뜀':''));
+  renderBoard(); renderDash(); renderFileChips(); renderStep1(); renderStep2(); renderSteps();
+  if(added||updated||results.some(function(r){ return !r.ok; })){
+    var errN=results.filter(function(r){ return !r.ok; }).length;
+    if(added||updated){
+      toast(added+updated+'건 읽었습니다 ('+mallCounts(S.orders)+')'+(autoN?' · 발주확인 '+autoN+'건 자동':'')+(skipped?' · '+skipped+'행 건넘삼':'')+(errN?' · 실패 '+errN+'개 파일':''), errN?'warn':undefined);
+    }else{
+      toast('파일 '+errN+'개를 읽지 못했습니다 — 파일 옆 <몰 선택>·⚙ 열 맞추기를 확인하세요','warn');
+    }
   }
-  /* 새 주문서를 올렸고 자동 발주확인이 켜져 있으면 바로 2단계로 — 일일이 체크해 누를 일을 줄인다 */
-  if(S.autoAck && added>0 && S.step===1) setStep(2);
+  /* 새 주문서를 올렸고 자동 발주확인이 켜져 있으면 바로 2단계로 — 일일이 체크해 누를 일을 줄인다.
+     다만 읽지 못한 파일이 있으면 1단계에 머물러 파일 칩의 안내를 보게 한다(몰 지정·열 맞추기). */
+  var hasErr=results.some(function(r){ return !r.ok; });
+  if(S.autoAck && added>0 && !hasErr && S.step===1) setStep(2);
   return { added:added, updated:updated, skipped:skipped, autoAck:autoN };
 }
 
@@ -2645,6 +3074,69 @@ function exportOtherMallInvoices(){
   window.__cp_lastOtherMall=sheets;
 }
 
+/* CSV 저장 — 카페24 송장 일괄등록은 CSV만 받는다(엑셀에서 열어 저장하지 않고 바로 올린다) */
+function saveCsv(rows,fileName){
+  var csv=(rows||[]).map(function(r){
+    return (r||[]).map(function(c){
+      var s=String(c==null?'':c);
+      return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+    }).join(',');
+  }).join('\r\n');
+  var blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=String(fileName||'송장').replace(/\.xlsx?$/i,'')+'.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500);
+  return true;
+}
+/* ④ 카페24 — 송장 일괄등록 CSV 4열: 주문번호, 품목번호, 품목별주문번호, 운송장번호
+   (카페24 관리자 > 주문관리 > 엑셀 배송 시작 > 엑셀양식다운로드와 같은 순서)
+   주문서에 품목코드가 없으면 품목번호를 `all` 로 넣어 주문 전체를 배송처리한다. */
+function cafe24InvoiceRows(list){
+  var rows=[['주문번호','품목번호','품목별주문번호','운송장번호']];
+  (list||[]).forEach(function(o){
+    rows.push([o.orderNo||'', (o.itemNo||'all'), (o.itemOrderNo||''), digits(o.invoice)]);
+  });
+  return rows;
+}
+function exportCafe24Invoices(){
+  var list=invList('cafe24');
+  if(!list.length){ toast('카페24 주문에 넣을 운송장이 없습니다','warn'); return; }
+  var rows=cafe24InvoiceRows(list);
+  saveCsv(rows,'카페24_송장일괄등록_'+stamp()+'.xlsx');
+  var allCnt=list.filter(function(o){ return !o.itemNo; }).length;
+  log('카페24 송장 일괄등록 CSV · '+list.length+'건'+(allCnt?' (품목코드 없음 '+allCnt+'건은 all)':''),'wing');
+  toast(list.length+'건 카페24 송장 일괄등록 CSV를 내려받았습니다'+(allCnt?' · 품목코드 없는 '+allCnt+'건은 all':''),'ok');
+  window.__cp_lastCafe24=rows;
+}
+/* ⑤ 앱코리아(appKorea) — 주문 엑셀을 올렸고 운송장번호 열이 있으면 그 양식 그대로 채우고,
+   없으면 공통 5열(주문번호·수령인·택배사·송장번호·주문상태)로 드린다. */
+function exportAppkoreaInvoices(){
+  var list=invList('appkorea');
+  if(!list.length){ toast('앱코리아 주문에 넣을 운송장이 없습니다','warn'); return; }
+  var keys={};
+  list.forEach(function(o){ if(o.srcKey&&S.sources[o.srcKey]&&S.sources[o.srcKey].invCol!=null) keys[o.srcKey]=1; });
+  var ks=Object.keys(keys);
+  if(ks.length===1){
+    var src=Object.assign({ __key:ks[0] },S.sources[ks[0]]);
+    var filled=fillSourceRows(src,list);
+    if(filled&&filled.filled){
+      saveTable(filled.rows, S.sources[ks[0]].sheetName||'주문목록', '앱코리아_송장채운_원본양식_'+stamp()+'.xlsx');
+      log('앱코리아 송장 엑셀 · 원본 양식에 '+filled.filled+'건 채움','wing');
+      toast(filled.filled+'건 운송장을 채운 앱코리아 원본 양식 엑셀을 내려받았습니다','ok');
+      window.__cp_lastAppkorea={rows:filled.rows, source:true, filled:filled.filled};
+      return;
+    }
+  }
+  var rows=[['주문번호','수령인','택배사','송장번호','주문상태']];
+  list.forEach(function(o){ rows.push([o.orderNo||'', o.name||'', o.courier||'롯데택배', digits(o.invoice), '배송중']); });
+  saveTable(rows,'송장','앱코리아_송장_'+stamp()+'.xlsx');
+  log('앱코리아 송장 엑셀 · 공통 5열 '+list.length+'건','wing');
+  toast(list.length+'건 앱코리아 송장 엑셀을 내려받았습니다 · 올릴 때 열 이름이 다르면 알려 주세요','ok');
+  window.__cp_lastAppkorea={rows:rows, source:false};
+}
+
 /* ---------------- 운송장 넣기 ---------------- */
 /* 롯데택배 ALPS 출력 엑셀(PIDPIC002U, Sheet0 48열)·결과 엑셀을 읽어
    주문번호(1순위) → 수하인명(2순위) 순서로 맞춰 운송장번호만 채운다.
@@ -2982,6 +3474,41 @@ function markShipped(){
 }
 
 /* ---------------- events ---------------- */
+/* 📊 대시보드 — 오늘 출고할 주문을 골라 3단계(ALPS)로 넘긴다 */
+function dashToAlps(){
+  var open=S.orders.filter(isOpen);
+  if(!open.length){ toast('넘길 주문이 없습니다','warn'); return; }
+  var today=open.filter(function(o){ var b=bucketOf(o); return b==='당일출고필요'||b==='출고지연'; });
+  var target=today.length?today:open.filter(function(o){ return !o.invoice; });
+  if(!target.length) target=open;
+  if(S.picked.size && !confirm('지금 고른 '+S.picked.size+'건을 오늘 출고 대상 '+target.length+'건으로 바꿀까요?')) return;
+  S.picked=new Set(target.map(function(o){ return o.id; }));
+  saveOrders();
+  setStep(3);
+  log('대시보드 → 롯데택배 넘김 · '+target.length+'건 선택 ('+mallCounts(target)+')','alps');
+  toast(target.length+'건을 3단계로 넘겼습니다 — 일괄주문접수 엑셀을 내려받으세요','ok');
+}
+/* 열 맞추기 — 화면에서 고른 열로 그 파일만 다시 읽는다 */
+function applyMapPanel(){
+  var key=S.mapTarget, src=S.sources[key];
+  if(!key||!src){ toast('파일을 먼저 고르세요','warn'); return; }
+  var map={};
+  $$('#map-grid select').forEach(function(s){
+    var k=s.getAttribute('data-map');
+    if(k&&s.value!=='') map[k]=Number(s.value);
+  });
+  if(map.orderNo==null && map.name==null){ toast('주문번호나 수령인 열은 꼭 골라 주세요','warn'); return; }
+  var res=reimportSource(key,null,map);
+  if(res&&res.ok){
+    S.mapTarget=res.key||'';
+    log('열 맞추기 · '+(res.file||'')+' → 새 주문 '+res.added+'건'+(res.updated?' · 갱신 '+res.updated+'건':''),'ok');
+    toast('고른 열로 다시 읽었습니다 · 새 주문 '+res.added+'건'+(res.skipped?' · 건너뜀 '+res.skipped+'건':''));
+  }else{
+    toast((res&&res.error)||'다시 읽지 못했습니다','warn');
+  }
+  renderFileChips(); renderMapPanel();
+}
+
 function wire(){
   $('#g-portal').href=portalHome();
   $('#btn-portal').href=portalHome();
@@ -3001,11 +3528,12 @@ function wire(){
   $('#btn-reset').addEventListener('click',function(){
     if(!confirm('불러온 주문을 모두 지울까요? (내려받은 엑셀은 그대로 남습니다)')) return;
     S.orders=[]; S.picked.clear(); S.ackSel.clear(); S.cur=null; S.lastMap=null; S.srcSheet=null; S.bucket=null; S.filter='전체'; S.q=''; S.invSummary=null;
-    S.sources={}; S.srcSeq=0; S.mallFilter=''; S.lastAlpsForm='';
+    S.sources={}; S.srcSeq=0; S.mallFilter=''; S.lastAlpsForm=''; S.mapTarget='';
     var q=$('#f-q'); if(q) q.value='';
     srm(K_DATA);
     $('#wing-map').textContent='아직 불러온 파일이 없습니다.';
     delete $('#wing-map').dataset.filled;
+    renderFileChips(); renderMapPanel();
     setStep(1);
     log('불러온 주문을 비웠습니다','info');
     toast('주문을 비웠습니다');
@@ -3027,6 +3555,19 @@ function wire(){
 
   $('#btn-sample').addEventListener('click',loadSample);
   $('#btn-template').addEventListener('click',exportTemplate);
+
+  var dt=$('#dash-toggle');
+  if(dt) dt.addEventListener('click',function(){
+    S.dashOpen=!S.dashOpen; jset('cp.dash.v1',S.dashOpen?1:0); renderDash();
+  });
+  var dgo=$('#btn-dash-alps');
+  if(dgo) dgo.addEventListener('click',dashToAlps);
+  var mapply=$('#map-apply');
+  if(mapply) mapply.addEventListener('click',applyMapPanel);
+  var mcancel=$('#map-cancel');
+  if(mcancel) mcancel.addEventListener('click',function(){
+    S.mapTarget=''; renderFileChips(); renderMapPanel();
+  });
 
   var oa=$('#opt-autoack');
   if(oa){
@@ -3140,6 +3681,8 @@ function wire(){
   $('#btn-wing-full').addEventListener('click',exportWingFull);
   $('#btn-all-inv').addEventListener('click',exportUnifiedInvoices);
   $('#btn-ss-inv').addEventListener('click',exportSmartstoreInvoices);
+  $('#btn-c24-inv').addEventListener('click',exportCafe24Invoices);
+  $('#btn-ak-inv').addEventListener('click',exportAppkoreaInvoices);
   $('#btn-etc-inv').addEventListener('click',exportOtherMallInvoices);
   var xm=$('#opt-xmall');
   if(xm){
@@ -3158,6 +3701,19 @@ function wire(){
   });
   document.addEventListener('change',function(e){
     var t=e.target;
+    if(t.dataset&&t.dataset.act==='mallpick'){
+      var mk=t.dataset.key, msrc=S.sources[mk];
+      if(msrc&&msrc.rows){
+        var mres=reimportSource(mk,t.value,null);
+        if(mres&&mres.ok){
+          log('몰 지정 · '+(msrc.fileName||'파일')+' → '+mallLabel(t.value)+' (새 주문 '+mres.added+'건)','ok');
+          toast((msrc.fileName||'파일')+' → '+mallLabel(t.value)+' · 새 주문 '+mres.added+'건');
+        }else{
+          toast((mres&&mres.error)||'다시 읽지 못했습니다','warn');
+        }
+      }
+      return;
+    }
     if(t.dataset&&t.dataset.act==='sel'){
       if(t.checked) S.ackSel.add(t.dataset.id); else S.ackSel.delete(t.dataset.id);
       renderStep1();
@@ -3206,6 +3762,13 @@ function wire(){
     var t=e.target.closest?e.target.closest('[data-act]'):null;
     if(!t) return;
     var act=t.dataset.act;
+    if(act==='map'){
+      S.mapTarget=t.dataset.key;
+      renderFileChips(); renderMapPanel();
+      var mw=$('#mapwrap'); if(mw) mw.scrollIntoView({ block:'nearest' });
+      return;
+    }
+    if(act==='src-del'){ removeSource(t.dataset.key); return; }
     if(act==='cur'){ S.cur=t.dataset.id; renderStep3(); return; }
     if(act==='copy-one'){ var o=findOrder(t.dataset.id); if(o) copyText(orderText(o),o.name+' 건 정보를 복사했습니다'); return; }
     if(act==='copy-inv'){
@@ -3236,7 +3799,18 @@ function wire(){
 }
 
 /* ---------------- boot ---------------- */
+/* 화면에서 잡히지 않은 오류도 기록·안내한다(휴대폰에서 원인을 찾기 위해) */
+window.addEventListener('error',function(e){
+  try{ log('오류 · '+((e&&e.message)||'알 수 없는 오류'),'info'); }catch(_){}
+});
+window.addEventListener('unhandledrejection',function(e){
+  try{
+    var r=e&&e.reason, m=(r&&(r.message||r))||'알 수 없는 오류';
+    log('오류 · '+m,'info');
+  }catch(_){}
+});
 function boot(){
+  try{ var dOpen=jget('cp.dash.v1',1); S.dashOpen=!(dOpen===0||dOpen===false); }catch(e){}
   wire();
   /* 보안(2026-11-27): 서버 토큰이 없거나 권한이 없으면 포털 로그인으로 */
   if(window.KDWSEC && !KDWSEC.guard('coupang')) return;
@@ -3270,7 +3844,12 @@ window.__cp={
   detectMall:detectMall, importRows:importRows, importFiles:importFiles, groupOrders:groupOrders,
   unifiedAlpsRows:unifiedAlpsRows, cp41Row:cp41Row, CP41_HEAD:CP41_HEAD,
   exportUnifiedInvoices:exportUnifiedInvoices, exportSmartstoreInvoices:exportSmartstoreInvoices,
-  exportOtherMallInvoices:exportOtherMallInvoices, mallOf:mallOf, itemText:itemText
+  exportOtherMallInvoices:exportOtherMallInvoices, mallOf:mallOf, itemText:itemText,
+  dashStats:dashStats, renderDash:renderDash, dashToAlps:dashToAlps,
+  renderFileChips:renderFileChips, reimportSource:reimportSource, removeSource:removeSource,
+  applyMapPanel:applyMapPanel, renderMapPanel:renderMapPanel, addBadSource:addBadSource,
+  cafe24InvoiceRows:cafe24InvoiceRows, exportCafe24Invoices:exportCafe24Invoices, exportAppkoreaInvoices:exportAppkoreaInvoices,
+  saveCsv:saveCsv, mallLabel:mallLabel, MALL_LABEL:MALL_LABEL, cpHash:cpHash
 };
 
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot);
