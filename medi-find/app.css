@@ -89,6 +89,9 @@ a{color:inherit}
   min-width:0;font-family:inherit;
 }
 .search input::placeholder{color:#9db1ab}
+/* 브라우저가 스스로 그리는 ✕(검색 입력의 기본 지우기 단추)는 숨기고 우리 ✕ 하나만 씁니다. */
+.search input::-webkit-search-cancel-button,
+.search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
 .clear{border:0;background:#eef4f1;color:var(--muted);width:22px;height:22px;border-radius:50%;font-size:11px}
 
 /* quick chips — 이름을 몰라도 한 번에 모아 보기 */
