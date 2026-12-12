@@ -1,0 +1,22 @@
+{
+  "id": "/sns-multi/",
+  "name": "SNS 원소스 멀티유즈",
+  "short_name": "SNS 멀티유즈",
+  "description": "글 하나·사진 하나로 인스타·페이스북·유튜브·스레드·블로그·카카오톡 문구와 1:1·4:5·9:16·16:9 이미지를 한 번에",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#fff8f0",
+  "theme_color": "#ff6b3d",
+  "categories": ["productivity", "social", "photo"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

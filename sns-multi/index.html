@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff6b3d">
+<title>SNS 원소스 멀티유즈 — 하나로 6개 채널 문구·4가지 비율</title>
+<meta name="description" content="글 하나·사진 하나로 인스타그램·페이스북·유튜브·스레드·블로그·카카오톡 문구와 1:1·4:5·9:16·16:9 이미지를 한 번에 만드는 무료 앱">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23ff6b3d'/%3E%3Cpath d='M17 26h7l13-8v26l-13-8h-7z' fill='white'/%3E%3Cpath d='M42 24c4 3 4 11 0 14' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M47 19c6 5 6 21 0 26' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SNS 멀티유즈">
+<meta property="og:title" content="SNS 원소스 멀티유즈">
+<meta property="og:description" content="하나만 올리면 6개 채널 문구 + 4가지 비율 이미지가 한 번에">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">📢</span>
+      <div class="brand-txt">
+        <h1>원소스 멀티유즈</h1>
+        <p class="tagline">하나만 쓰면, 6개 채널 문구 + 4가지 비율 이미지</p>
+      </div>
+    </div>
+    <span class="free-badge">무료 · 설치 없이</span>
+  </div>
+  <div class="hero-strip">
+    <span>📸 인스타</span><span>📘 페이스북</span><span>🎬 유튜브</span><span>🧵 스레드·X</span><span>🟢 블로그</span><span>💬 카톡</span>
+  </div>
+</header>
+
+<nav class="steps" aria-label="진행 단계">
+  <button type="button" class="step-btn on" data-step="1"><b>1</b><span>원본 넣기</span></button>
+  <button type="button" class="step-btn" data-step="2"><b>2</b><span>문구 6종</span></button>
+  <button type="button" class="step-btn" data-step="3"><b>3</b><span>사진 비율</span></button>
+  <button type="button" class="step-btn" data-step="4"><b>4</b><span>발행 일정</span></button>
+</nav>
+
+<main class="wrap">
+
+  <!-- ============ 1. 원본 ============ -->
+  <section class="panel on" id="panel-1">
+
+    <div class="card">
+      <h2 class="card-t">무엇을 알릴까요?</h2>
+      <p class="card-sub">용도에 맞는 말투와 구성을 자동으로 골라 드려요.</p>
+      <div class="seg seg3" id="presetRow">
+        <button type="button" class="on" data-preset="shop"><span aria-hidden="true">🛍️</span>상품·매장 홍보</button>
+        <button type="button" data-preset="church"><span aria-hidden="true">⛪</span>교회·행사 안내</button>
+        <button type="button" data-preset="life"><span aria-hidden="true">📝</span>일반·일상 공유</button>
+      </div>
+
+      <p class="exlabel">처음이라면 예시로 바로 해 보세요</p>
+      <div class="examples">
+        <button type="button" class="ex" data-example="0">
+          <span class="ex-ico" aria-hidden="true">🐟</span>
+          <span class="ex-txt"><b>경덕농수산 반건조 생선 홍보</b><i>가격·장소·주문 안내 포함</i></span>
+          <span class="ex-go">불러오기</span>
+        </button>
+        <button type="button" class="ex" data-example="1">
+          <span class="ex-ico" aria-hidden="true">⛪</span>
+          <span class="ex-txt"><b>덕신교회 주일·행사 안내</b><i>일시·장소·처음 오시는 분 안내</i></span>
+          <span class="ex-go">불러오기</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span class="lab">핵심 제목 / 주제 <b class="req">필수</b></span>
+        <input id="title" type="text" autocomplete="off" placeholder="예) 반건조 참조기 (500g, 2~3마리)">
+      </label>
+
+      <label class="field">
+        <span class="lab">본문 메모 <span class="sub">특징·가격·일시·장소를 줄로 나눠 적으면 그대로 살려 드려요</span></span>
+        <textarea id="memo" rows="6" spellcheck="false" placeholder="손질 없이 바로 구워 먹는 반건조 참조기&#10;짜지 않고 담백해서 아이들도 잘 먹어요&#10;가격: 1팩 12,000원 / 3팩 33,000원&#10;일시: 매일 오전 9시 ~ 오후 6시&#10;장소: 순천 조례동 경덕농수산&#10;문의: 카카오톡 채널"></textarea>
+      </label>
+
+      <label class="field">
+        <span class="lab">링크 URL <span class="sub">선택 — 블로그·쇼핑몰·예배 안내 링크</span></span>
+        <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://">
+      </label>
+
+      <div class="field">
+        <span class="lab">말투</span>
+        <div class="seg seg3 tone" id="toneRow">
+          <button type="button" class="on" data-tone="friendly">친근하게</button>
+          <button type="button" data-tone="formal">정중하게</button>
+          <button type="button" data-tone="short">간결하게</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="lab">사진 <span class="sub">선택 — 올리면 4가지 비율로 자동 변환</span></span>
+        <div class="upload">
+          <input id="fileInput" type="file" accept="image/*" multiple hidden>
+          <button type="button" class="btn ghost" id="pickBtn">📷 사진 올리기</button>
+          <div class="thumbs" id="thumbs" aria-label="올린 사진"></div>
+        </div>
+      </div>
+
+      <button type="button" class="btn primary big" id="generateBtn">✨ 6개 채널 문구 만들기</button>
+      <p class="keepnote">🔒 입력한 글·사진은 이 기기 안에서만 처리되고 서버로 보내지 않습니다.</p>
+    </div>
+  </section>
+
+  <!-- ============ 2. 문구 ============ -->
+  <section class="panel" id="panel-2">
+    <div class="empty" id="step2Empty">
+      <div class="empty-ico" aria-hidden="true">📝</div>
+      <h2>아직 만든 문구가 없어요</h2>
+      <p>1단계에서 제목만 적고 <b>6개 채널 문구 만들기</b>를 눌러 주세요.<br>예시 불러오기로 바로 체험할 수도 있어요.</p>
+      <button type="button" class="btn primary" onclick="document.querySelector('.step-btn[data-step=\'1\']').click()">← 원본 넣으러 가기</button>
+    </div>
+
+    <div class="result-head card" id="resultHead" hidden>
+      <div class="rh-txt">
+        <h2 class="card-t">6개 채널 문구가 준비됐어요</h2>
+        <p class="card-sub" id="summary"></p>
+      </div>
+      <div class="result-tools">
+        <button type="button" class="btn ghost sm" id="regenBtn">🔄 다른 표현</button>
+        <button type="button" class="btn ghost sm" id="copyAllBtn">📋 전체 복사</button>
+        <button type="button" class="btn primary sm" id="toPhotoBtn">🖼️ 사진 비율 변환 →</button>
+      </div>
+    </div>
+
+    <div id="cards" class="cards"></div>
+
+    <p class="tip-note">💡 각 칸은 그대로 고쳐 쓸 수 있어요. 고친 내용은 자동으로 저장됩니다. 인스타·스레드 등에 붙여 넣고 <b>발행 완료</b>를 눌러 두면 어떤 채널에 올렸는지 남습니다.</p>
+  </section>
+
+  <!-- ============ 3. 사진 ============ -->
+  <section class="panel" id="panel-3">
+    <div class="empty card-soft" id="photoEmpty">
+      <div class="empty-ico" aria-hidden="true">🖼️</div>
+      <h2>사진을 올리면 네 가지 비율로 바꿔 드려요</h2>
+      <p><b>1:1</b> 인스타 피드 · <b>4:5</b> 인스타 세로 · <b>9:16</b> 릴스·쇼츠 · <b>16:9</b> 유튜브·블로그</p>
+      <button type="button" class="btn primary" id="pickBtn2">📷 사진 올리기</button>
+      <p class="keepnote">🔒 사진도 기기 안에서만 변환됩니다.</p>
+    </div>
+
+    <div id="photoTool" hidden>
+      <div class="card">
+        <div class="photopick">
+          <div class="thumbs" id="photoPick"></div>
+          <button type="button" class="btn ghost sm" id="pickBtn3" onclick="document.getElementById('fileInput').click()">＋ 사진 더</button>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <span class="lab">채우기 방식</span>
+            <div class="seg" id="modeRow">
+              <button type="button" class="on" data-mode="cover">꽉 채우기</button>
+              <button type="button" data-mode="blur">여백 블러</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="lab">자막 얹기</span>
+            <label class="switch">
+              <input type="checkbox" id="capToggle">
+              <span class="track"><span class="knob"></span></span>
+              <span class="switch-txt">사진 아래에 제목 한 줄</span>
+            </label>
+            <input id="capText" class="capinput" type="text" placeholder="사진에 넣을 문구 (비우면 제목)">
+          </div>
+        </div>
+      </div>
+
+      <div class="ratios" id="ratioGrid"></div>
+
+      <button type="button" class="btn primary big" id="zipBtn">⬇️ 4종 전체 저장 (ZIP)</button>
+      <p class="tip-note">💡 휴대폰에서는 저장한 사진이 <b>다운로드</b> 폴더나 갤러리에 들어갑니다. ZIP이 안 열리면 카드마다 <b>이미지 저장</b>을 눌러 하나씩 받으세요.</p>
+    </div>
+  </section>
+
+  <!-- ============ 4. 일정 ============ -->
+  <section class="panel" id="panel-4">
+    <div class="card">
+      <h2 class="card-t">발행 일정 잡기</h2>
+      <p class="card-sub">정해 둔 날짜·시간은 아래 달력에 남고, 구글 캘린더 알림으로 바로 넣을 수 있어요.</p>
+      <div class="row2">
+        <label class="field"><span class="lab">날짜</span><input id="schDate" type="date"></label>
+        <label class="field"><span class="lab">시간</span><input id="schTime" type="time" value="10:00"></label>
+      </div>
+      <div class="field">
+        <span class="lab">올릴 채널 <span class="sub">여러 개 고르세요</span></span>
+        <div class="chips" id="schChannels"></div>
+      </div>
+      <label class="field">
+        <span class="lab">메모 <span class="sub">비우면 제목이 들어갑니다</span></span>
+        <input id="schMemo" type="text" placeholder="예) 신상품 오픈 홍보">
+      </label>
+      <div class="row2 btns">
+        <button type="button" class="btn primary" id="schSave">📅 일정에 저장</button>
+        <button type="button" class="btn ghost" id="gcalBtn">🗓️ 구글 캘린더에 알림 추가</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="calhead">
+        <button type="button" id="calPrev" aria-label="이전 달">‹</button>
+        <b id="calTitle"></b>
+        <button type="button" id="calNext" aria-label="다음 달">›</button>
+      </div>
+      <div class="caldow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+      <div class="calgrid" id="calGrid"></div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-t">저장한 일정 <span id="schCount" class="count-t"></span></h2>
+      <div class="schlist" id="schList"></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p><b>SNS 원소스 멀티유즈</b> · 무료 · 서버 없이 내 기기에서만 동작</p>
+    <p>문구는 입력한 내용을 바탕으로 조립합니다. 올리기 전에 한 번 읽고 다듬어 주세요.</p>
+    <p class="ver">v1 · <a href="https://hanseong1007.github.io/sns-multi/">hanseong1007.github.io/sns-multi</a></p>
+  </footer>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="js/writer.js?v=1"></script>
+<script src="js/photo.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
