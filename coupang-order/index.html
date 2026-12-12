@@ -2506,6 +2506,8 @@ function DAYS(n){ var d=new Date(); d.setDate(d.getDate()+n); return d.getFullYe
 
 function loadSample(){
   S.orders=[]; S.picked.clear(); S.ackSel.clear();
+  /* 샘플을 넣을 때는 앞서 올린 파일 목록도 비운다(남은 파일 칩이 새 주문과 섞이지 않게) */
+  S.sources={}; S.srcSeq=0; S.srcSheet=null; S.mapTarget='';
   importTable(sampleRows(),'샘플 주문 12건','coupang');
   toast('샘플 주문 12건을 불러왔습니다');
 }
