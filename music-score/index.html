@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#121620">
+<meta name="format-detection" content="telephone=no">
+<title>마이뮤직 스코어</title>
+<meta name="description" content="PDF·사진 악보를 한곳에 — 연주 소리 자동 넘김, 필기, 메트로놈·튜너, 셋리스트, 연습 기록">
+<meta name="application-name" content="마이뮤직 스코어">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="마이뮤직">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23121620'/%3E%3Cpath d='M40 14v25.5a8.5 8.5 0 1 1-5-7.7V22l-14 4v20.5a8.5 8.5 0 1 1-5-7.7V21.5z' fill='%23f0b64b'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <header class="hdr">
+    <div class="hdr-l">
+      <div class="logo">🎼</div>
+      <div class="brand">
+        <h1>마이뮤직 스코어</h1>
+        <p id="hdrSub">내 악보 · 연주 · 연습</p>
+      </div>
+    </div>
+    <div class="hdr-r">
+      <button class="icon-btn" id="btnSettings" aria-label="설정">⚙</button>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ===== 내 악보 ===== -->
+    <section class="view" id="view-library">
+      <div class="quick">
+        <button class="quick-btn" id="btnUpload">
+          <span class="qb-i">📄</span><span class="qb-t">악보 올리기<small>PDF · 사진</small></span>
+        </button>
+        <button class="quick-btn" id="btnScan">
+          <span class="qb-i">📷</span><span class="qb-t">종이 악보 스캔<small>자동 보정 · 여러 장</small></span>
+        </button>
+      </div>
+
+      <div class="searchbar" id="searchBar">
+        <span>🔍</span>
+        <input id="searchInput" type="search" placeholder="곡 제목 · 작곡가로 찾기" autocomplete="off">
+        <button id="searchClear" class="mini" aria-label="지우기">✕</button>
+      </div>
+
+      <div class="chips" id="catChips"></div>
+
+      <div class="grid" id="scoreGrid"></div>
+
+      <div class="empty" id="libEmpty" hidden>
+        <div class="empty-i">🎵</div>
+        <b>아직 악보가 없어요</b>
+        <p>PDF·사진을 올리거나 종이 악보를 스캔해 보세요.<br>기본 샘플 악보 4곡도 들어 있어요.</p>
+        <button class="btn primary" id="btnUpload2">악보 올리기</button>
+      </div>
+      <div class="foot-note">모든 악보는 이 기기 안(IndexedDB)에만 저장돼요 · 인터넷 없이도 열려요</div>
+    </section>
+
+    <!-- ===== 셋리스트 ===== -->
+    <section class="view" id="view-setlist" hidden>
+      <div class="sec-hd">
+        <h2>셋리스트</h2>
+        <button class="btn small" id="btnNewSetlist">+ 새 셋리스트</button>
+      </div>
+      <p class="sec-sub">예배·공연 순서대로 악보를 묶어 두면, 연주 중 다음 곡으로 바로 넘어가요.</p>
+      <div id="setlistList" class="setlists"></div>
+      <div class="empty" id="setlistEmpty" hidden>
+        <div class="empty-i">📋</div>
+        <b>셋리스트가 없어요</b>
+        <p>“+ 새 셋리스트”로 만들고, 악보의 ⋯ 메뉴에서 곡을 담아 보세요.</p>
+      </div>
+    </section>
+
+    <!-- ===== 연습 ===== -->
+    <section class="view" id="view-practice" hidden>
+      <div class="stat-row">
+        <div class="stat"><b id="pToday">0분</b><span>오늘 연습</span></div>
+        <div class="stat"><b id="pStreak">0일</b><span>연속 연습</span></div>
+        <div class="stat"><b id="pWeek">0분</b><span>이번 주</span></div>
+      </div>
+      <div class="card-panel">
+        <div class="panel-hd"><b>최근 7일</b><span id="pGoalTxt">목표 30분</span></div>
+        <div class="bars" id="pBars"></div>
+        <div class="goal-row">
+          <label for="goalInput">하루 목표</label>
+          <input id="goalInput" type="range" min="10" max="180" step="10" value="30">
+          <output id="goalOut">30분</output>
+        </div>
+      </div>
+      <div class="card-panel">
+        <div class="panel-hd"><b>곡별 연습 시간</b><span id="pTotal"></span></div>
+        <div id="pByScore" class="by-score"></div>
+      </div>
+      <div class="card-panel">
+        <div class="panel-hd"><b>자료 백업</b></div>
+        <p class="panel-p">악보·필기·셋리스트·연습 기록을 파일 하나로 내려받아 다른 기기에 옮길 수 있어요.</p>
+        <div class="btn-row">
+          <button class="btn" id="btnBackup">⬇ 백업 파일 저장</button>
+          <button class="btn" id="btnRestore">⬆ 백업 불러오기</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 도구 ===== -->
+    <section class="view" id="view-tools" hidden>
+      <div class="tool-grid">
+        <button class="tool-card" data-tool="metronome">
+          <span class="ti">🥁</span><b>메트로놈</b><small>2/4 · 3/4 · 4/4 · 6/8 · 탭 템포</small>
+        </button>
+        <button class="tool-card" data-tool="tuner">
+          <span class="ti">🎹</span><b>실시간 튜너</b><small>마이크로 음정·계이름 확인</small>
+        </button>
+        <button class="tool-card" data-tool="transpose">
+          <span class="ti">🔁</span><b>이조 도우미</b><small>키를 바꿔 코드표로 바로 보기</small>
+        </button>
+        <button class="tool-card" data-tool="help">
+          <span class="ti">💡</span><b>사용법</b><small>자동 넘김·필기·셋리스트</small>
+        </button>
+      </div>
+      <div class="tip-card">
+        <b>🦶 블루투스 페달 쓰기</b>
+        <p>페달·키보드를 블루투스로 연결하고 악보 화면에서 넘기면, 방향키·PageUp/PageDown·스페이스 키가 그대로 페이지 넘김으로 동작해요.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-tab="library" class="on"><span>📚</span>내 악보</button>
+    <button data-tab="setlist"><span>📋</span>셋리스트</button>
+    <button data-tab="practice"><span>🔥</span>연습</button>
+    <button data-tab="tools"><span>🎹</span>도구</button>
+  </nav>
+</div>
+
+<!-- ===================== 악보 뷰어 ===================== -->
+<div class="viewer" id="viewer" hidden aria-hidden="true">
+  <header class="vw-top">
+    <button class="icon-btn" id="vwBack" aria-label="닫기">‹</button>
+    <div class="vw-head">
+      <div class="vw-title" id="vwTitle">악보</div>
+      <div class="vw-meta" id="vwMeta"></div>
+    </div>
+    <button class="icon-btn" id="vwFav" aria-label="즐겨찾기">☆</button>
+    <button class="icon-btn" id="vwMore" aria-label="더보기">⋯</button>
+  </header>
+
+  <div class="vw-stage" id="vwStage">
+    <div class="vw-scroll" id="vwScroll">
+      <div class="vw-pages" id="vwPages"></div>
+    </div>
+    <div class="vw-edge left" id="vwPrevZone" aria-hidden="true">‹</div>
+    <div class="vw-edge right" id="vwNextZone" aria-hidden="true">›</div>
+    <div class="vw-loading" id="vwLoading" hidden><span class="spin"></span>불러오는 중…</div>
+    <div class="vw-toast" id="vwToast"></div>
+
+    <div class="vw-autobar" id="vwAutoBar" hidden>
+      <div class="auto-modes">
+        <button data-automode="off">끔</button>
+        <button data-automode="mic">🎙 연주 소리</button>
+        <button data-automode="bpm">⏱ BPM</button>
+        <button data-automode="pedal">🦶 페달·터치</button>
+      </div>
+      <div class="auto-opts" id="autoOpts"></div>
+      <div class="auto-live" id="autoLive" hidden>
+        <div class="meter"><i id="autoMeter"></i></div>
+        <span id="autoCount">0 / 16</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="vw-bar" id="vwBar">
+    <button class="vb" id="vwPrev" aria-label="이전 쪽">◀</button>
+    <button class="vb page" id="vwPageBtn">1 / 1</button>
+    <button class="vb" id="vwNext" aria-label="다음 쪽">▶</button>
+    <button class="vb" id="vwModeBtn" title="보기 방식">1쪽</button>
+    <button class="vb" id="vwAutoBtn" title="자동 넘김">자동</button>
+    <button class="vb" id="vwPenBtn" title="필기">✏️</button>
+    <button class="vb" id="vwWakeBtn" title="화면 꺼짐 방지">💡</button>
+  </div>
+
+  <div class="vw-penbar" id="vwPenBar" hidden>
+    <div class="pen-row">
+      <button class="pb on" data-pen="pen">✏️ 펜</button>
+      <button class="pb" data-pen="hl">🖍 형광펜</button>
+      <button class="pb" data-pen="text">🅣 메모</button>
+      <button class="pb" data-pen="erase">⌫ 지우개</button>
+      <button class="pb done" id="penDone">✓ 필기 끝</button>
+    </div>
+    <div class="pen-row">
+      <div class="pen-colors" id="penColors"></div>
+      <div class="pen-sizes" id="penSizes">
+        <button class="ps" data-size="2">가늘게</button>
+        <button class="ps on" data-size="4">보통</button>
+        <button class="ps" data-size="7">굵게</button>
+      </div>
+    </div>
+    <div class="pen-row">
+      <button class="pb" id="penUndo">↶ 되돌리기</button>
+      <button class="pb" id="penClear">이 쪽 비우기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 스캔 검토 ===================== -->
+<div class="fullscreen" id="scanSheet" hidden>
+  <header class="fs-hd">
+    <button class="icon-btn" id="scanClose" aria-label="닫기">‹</button>
+    <div class="fs-title">종이 악보 스캔</div>
+    <button class="btn small primary" id="scanSave">저장</button>
+  </header>
+  <div class="fs-body">
+    <p class="scan-tip">사진을 골라 보정하면 글자와 오선이 또렷해져요. 여러 장을 한 곡으로 묶습니다.</p>
+    <div class="scan-filter">
+      <button class="chip on" data-filter="scan">🖤 흑백 보정</button>
+      <button class="chip" data-filter="gray">🌗 회색조</button>
+      <button class="chip" data-filter="none">🎨 원본</button>
+    </div>
+    <div class="scan-grid" id="scanGrid"></div>
+    <div class="scan-add">
+      <button class="btn" id="scanMore">📷 사진 더 찍기</button>
+    </div>
+    <label class="field"><span>곡 제목</span><input id="scanTitle" type="text" placeholder="예) 주님 다시 오실 때까지"></label>
+    <label class="field"><span>분류</span>
+      <select id="scanCat">
+        <option>찬양·CCM</option><option>반주</option><option>클래식</option><option>연습곡</option><option>기타</option>
+      </select>
+    </label>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="application/pdf,image/*" multiple hidden>
+<input type="file" id="cameraInput" accept="image/*" capture="environment" multiple hidden>
+<input type="file" id="restoreInput" accept="application/json,.json" hidden>
+
+<!-- 공용 시트(모달) -->
+<div class="sheet-back" id="sheetBack" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-hd">
+      <b id="sheetTitle"></b>
+      <button class="icon-btn" id="sheetClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+</div>
+
+<!-- 확인/입력 대화상자 -->
+<div class="dlg-back" id="dlgBack" hidden>
+  <div class="dlg" role="dialog" aria-modal="true">
+    <p id="dlgMsg"></p>
+    <input id="dlgInput" type="text" hidden>
+    <div class="dlg-btns">
+      <button class="btn" id="dlgCancel">취소</button>
+      <button class="btn primary" id="dlgOk">확인</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/core.js?v=1"></script>
+<script src="js/samples.js?v=1"></script>
+<script src="js/pdf.js?v=1"></script>
+<script src="js/scan.js?v=1"></script>
+<script src="js/annotate.js?v=1"></script>
+<script src="js/viewer.js?v=1"></script>
+<script src="js/library.js?v=1"></script>
+<script src="js/setlist.js?v=1"></script>
+<script src="js/tools.js?v=1"></script>
+<script src="js/practice.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>

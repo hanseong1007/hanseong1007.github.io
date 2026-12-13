@@ -1,0 +1,27 @@
+{
+  "id": "/music-score/",
+  "name": "마이뮤직 스코어",
+  "short_name": "마이뮤직",
+  "description": "PDF·사진 악보를 한곳에 — 연주 소리 자동 넘김, 필기, 메트로놈·튜너, 셋리스트, 연습 기록",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "any",
+  "background_color": "#0f131a",
+  "theme_color": "#121620",
+  "categories": ["music", "productivity", "education"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "종이 악보 스캔", "short_name": "스캔", "url": "./?action=scan", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "셋리스트", "short_name": "셋리스트", "url": "./?tab=setlist" }
+  ]
+}
