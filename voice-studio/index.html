@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14121f">
+<meta name="format-detection" content="telephone=no">
+<title>AI 보이스 스튜디오</title>
+<meta name="description" content="무료·무제한 한국어 AI 성우 TTS, 내 목소리 녹음·보정, 배경음악 믹싱까지 한 화면에서">
+<meta name="application-name" content="AI 보이스 스튜디오">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="보이스 스튜디오">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2314121f'/%3E%3Crect x='25' y='12' width='14' height='24' rx='7' fill='%23ffb347'/%3E%3Cpath d='M18 31a14 14 0 0 0 28 0' fill='none' stroke='%23ffb347' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M32 45v8' stroke='%23ffb347' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app">
+
+  <header class="hdr">
+    <div class="hdr-l">
+      <div class="logo">🎙️</div>
+      <div class="brand">
+        <h1>AI 보이스 스튜디오</h1>
+        <p id="hdrSub">대본 → AI 성우 · 내 목소리 · 배경음악</p>
+      </div>
+    </div>
+    <div class="hdr-r">
+      <span class="chip-state" id="engineChip" title="AI 성우 연결 상태">연결 확인 중…</span>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ================= 1. 대본 · AI 성우 ================= -->
+    <section class="view" id="view-script">
+      <div class="card">
+        <div class="card-h">
+          <h2>✍️ 대본</h2>
+          <span class="hint" id="scriptCount">0자</span>
+        </div>
+
+        <div class="chips" id="templateChips"></div>
+
+        <textarea id="scriptInput" class="script-input" rows="7"
+          placeholder="읽고 싶은 글을 붙여 넣으세요. 빈 줄로 문단을 나누면 문단마다 다른 성우를 고를 수 있어요."></textarea>
+
+        <div class="row row-3">
+          <label class="field">
+            <span>기본 성우</span>
+            <select id="baseVoice">
+              <option value="ko-KR-SunHiNeural">선희 · 여성(밝고 또렷)</option>
+              <option value="ko-KR-InJoonNeural">인준 · 남성(차분)</option>
+              <option value="ko-KR-HyunsuMultilingualNeural">현수 · 남성(부드러움)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>속도 <b id="rateVal">보통</b></span>
+            <input type="range" id="rateRange" min="-40" max="40" step="2" value="0">
+          </label>
+          <label class="field">
+            <span>높낮이 <b id="pitchVal">0Hz</b></span>
+            <input type="range" id="pitchRange" min="-20" max="20" step="1" value="0">
+          </label>
+        </div>
+
+        <div class="row">
+          <button class="btn primary big" id="btnGenerate">🔊 AI 성우로 만들기</button>
+          <button class="btn ghost" id="btnStopAudio" title="재생 멈춤">⏹ 멈춤</button>
+        </div>
+        <div class="progress" id="genProgress" hidden><div class="bar" id="genBar"></div><span id="genLabel">준비 중…</span></div>
+        <p class="note" id="engineNote" hidden></p>
+      </div>
+
+      <div class="card" id="parasCard" hidden>
+        <div class="card-h">
+          <h2>🎭 문단별 성우</h2>
+          <button class="mini" id="btnAllSame">모두 같은 성우</button>
+        </div>
+        <div id="paraList" class="para-list"></div>
+        <div class="row">
+          <button class="btn" id="btnDownloadWav">⬇ 전체 음성 (WAV)</button>
+          <button class="btn" id="btnDownloadSrt">⬇ 자막 (.srt)</button>
+        </div>
+        <div class="row">
+          <button class="btn ghost" id="btnSendToMix">🎚️ 이 음성으로 믹싱하기</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>💡 이렇게 쓰세요</h2></div>
+        <ul class="tips">
+          <li>긴 대본은 문장 단위로 나눠 생성하고, 저장할 때 한 파일로 이어 붙입니다.</li>
+          <li>교회 안내는 <b>선희</b>, 다큐 해설은 <b>인준</b>, 광고는 <b>현수</b>가 잘 어울려요.</li>
+          <li>전체 음성(WAV)과 자막(.srt)을 같이 받으면 영상 편집 프로그램에 그대로 올릴 수 있어요.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================= 2. 내 목소리 녹음 ================= -->
+    <section class="view" id="view-record" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>📜 프롬프터</h2>
+          <span class="hint" id="prompterInfo">대본을 불러오면 여기에 크게 떠요</span>
+        </div>
+        <div class="prompter" id="prompter"><div class="prompter-inner" id="prompterText">대본 탭에서 글을 쓰고 <b>대본 불러오기</b>를 누르세요.</div></div>
+        <div class="row row-3">
+          <label class="field">
+            <span>자동 스크롤 <b id="scrollVal">보통</b></span>
+            <input type="range" id="scrollRange" min="0" max="10" step="1" value="3">
+          </label>
+          <label class="field">
+            <span>글자 크기 <b id="fontVal">32px</b></span>
+            <div class="row tight">
+              <button class="btn tiny" id="fontMinus">가−</button>
+              <button class="btn tiny" id="fontPlus">가+</button>
+            </div>
+          </label>
+          <label class="field">
+            <span>대본</span>
+            <button class="btn tiny" id="btnLoadScript">대본 불러오기</button>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <h2>🎙️ 녹음</h2>
+          <span class="hint" id="recTimer">00:00</span>
+        </div>
+        <div class="meter"><div class="meter-bar" id="recMeter"></div></div>
+        <div class="row rec-row">
+          <button class="btn rec-btn" id="btnRec"><span class="dot"></span> 녹음 시작</button>
+          <button class="btn ghost" id="btnRecPause" disabled>⏸ 일시정지</button>
+          <button class="btn ghost" id="btnRecStop" disabled>⏹ 정지</button>
+        </div>
+        <p class="note" id="recNote">마이크 권한을 허용하면 바로 녹음됩니다. 녹음한 소리는 이 기기 안에만 있어요.</p>
+        <div class="player" id="recPlayer" hidden>
+          <audio id="recAudio" controls preload="metadata"></audio>
+          <div class="row tight">
+            <button class="btn tiny" id="btnRecRetake">↺ 다시 녹음</button>
+            <button class="btn tiny" id="btnRecToMix">🎚️ 믹싱으로</button>
+            <button class="btn tiny" id="btnRecSave">⬇ WAV 저장</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <h2>🎛️ 목소리 보정</h2>
+          <span class="hint" id="editInfo">녹음하거나 파일을 불러오면 쓸 수 있어요</span>
+        </div>
+        <div class="chips" id="presetChips"></div>
+        <div class="row row-2">
+          <label class="field">
+            <span>톤 <b id="toneVal">보통</b></span>
+            <input type="range" id="toneRange" min="-100" max="100" step="5" value="0">
+          </label>
+          <label class="field">
+            <span>속도 <b id="speedVal">1.00×</b></span>
+            <input type="range" id="speedRange" min="80" max="125" step="1" value="100">
+          </label>
+        </div>
+        <div class="row row-2">
+          <label class="check"><input type="checkbox" id="optNormalize" checked> 음량 자동 맞춤</label>
+          <label class="check"><input type="checkbox" id="optTrim" checked> 무음 구간 줄이기</label>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnApplyFx">✨ 보정 적용</button>
+          <button class="btn ghost" id="btnLoadAudio">📂 오디오 파일 열기</button>
+          <button class="btn ghost" id="btnResetFx">↺ 원본</button>
+        </div>
+        <div class="player" id="fxPlayer" hidden>
+          <audio id="fxAudio" controls preload="metadata"></audio>
+          <div class="row tight">
+            <button class="btn tiny" id="btnFxToMix">🎚️ 믹싱으로</button>
+            <button class="btn tiny" id="btnFxSave">⬇ WAV 저장</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 3. 배경음악 믹싱 ================= -->
+    <section class="view" id="view-mix" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>🎚️ 목소리</h2>
+          <span class="hint" id="mixVoiceInfo">아직 없음</span>
+        </div>
+        <div class="row tight">
+          <button class="btn tiny" id="btnMixUseRec">녹음 가져오기</button>
+          <button class="btn tiny" id="btnMixUseTts">AI 성우 가져오기</button>
+          <button class="btn tiny" id="btnMixLoad">오디오 파일</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>🎵 배경음악</h2><span class="hint" id="bgmInfo">잔잔한 피아노</span></div>
+        <div class="chips" id="bgmChips"></div>
+        <div class="row tight">
+          <button class="btn tiny" id="btnBgmPreview">▶ 들어보기</button>
+          <button class="btn tiny" id="btnBgmUpload">📂 내 음악 올리기</button>
+          <span class="hint" id="bgmFileInfo"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>🔊 균형</h2></div>
+        <label class="field">
+          <span>목소리 <b id="voiceVolVal">100%</b></span>
+          <input type="range" id="voiceVol" min="0" max="150" step="5" value="100">
+        </label>
+        <label class="field">
+          <span>배경음 <b id="bgmVolVal">28%</b></span>
+          <input type="range" id="bgmVol" min="0" max="100" step="2" value="28">
+        </label>
+        <div class="row row-2">
+          <label class="field">
+            <span>페이드 인 <b id="fadeInVal">1.2초</b></span>
+            <input type="range" id="fadeIn" min="0" max="5" step="0.2" value="1.2">
+          </label>
+          <label class="field">
+            <span>페이드 아웃 <b id="fadeOutVal">2.0초</b></span>
+            <input type="range" id="fadeOut" min="0" max="6" step="0.2" value="2">
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="optDuck" checked> 목소리가 나올 때 배경음 자동으로 낮추기</label>
+        <div class="row">
+          <button class="btn primary" id="btnMixPlay">▶ 미리듣기</button>
+          <button class="btn ghost" id="btnMixStop">⏹ 멈춤</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnMixExport">⬇ 완성본 WAV 저장</button>
+        </div>
+        <p class="note" id="mixNote">내장 배경음은 이 앱이 직접 만든 소리라 저작권 걱정 없이 쓸 수 있어요.</p>
+      </div>
+    </section>
+
+    <!-- ================= 4. 보관함 ================= -->
+    <section class="view" id="view-shelf" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>📁 프로젝트</h2>
+          <button class="mini" id="btnNewProject">+ 새 프로젝트</button>
+        </div>
+        <p class="note">대본·녹음·보정 설정이 이 기기 안(IndexedDB)에 저장됩니다. 서버로 올라가지 않아요.</p>
+        <div class="row">
+          <button class="btn primary" id="btnSaveProject">💾 지금 작업 저장</button>
+        </div>
+        <div id="projectList" class="project-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>⚡ 빠른 템플릿</h2></div>
+        <div id="templateList" class="template-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><h2>ℹ️ 앱 정보</h2></div>
+        <ul class="tips">
+          <li>AI 성우: Microsoft Edge 신경망 음성 3종(선희·인준·현수) — 무료·무제한, 키 없음.</li>
+          <li>녹음·보정·믹싱: 브라우저 안에서만 처리되고 파일도 기기에서 만들어집니다.</li>
+          <li>버전 1.0 · 만든 날 2026-12-13</li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-tab="script"><span>✍️</span>대본</button>
+    <button class="tab" data-tab="record"><span>🎙️</span>녹음</button>
+    <button class="tab" data-tab="mix"><span>🎚️</span>믹싱</button>
+    <button class="tab" data-tab="shelf"><span>📁</span>보관함</button>
+  </nav>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box">
+      <h3 id="modalTitle">이름</h3>
+      <input type="text" id="modalInput" placeholder="프로젝트 이름">
+      <div class="row tight end">
+        <button class="btn ghost" id="modalCancel">취소</button>
+        <button class="btn primary" id="modalOk">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="fileAudio" accept="audio/*" hidden>
+  <input type="file" id="fileBgm" accept="audio/*" hidden>
+  <audio id="player" hidden></audio>
+</div>
+
+<script src="js/core.js?v=1"></script>
+<script src="js/audio.js?v=1"></script>
+<script src="js/bgm.js?v=1"></script>
+<script src="js/tts.js?v=1"></script>
+<script src="js/rec.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>

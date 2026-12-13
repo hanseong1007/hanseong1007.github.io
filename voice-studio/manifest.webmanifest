@@ -1,0 +1,27 @@
+{
+  "id": "/voice-studio/",
+  "name": "AI 보이스 스튜디오",
+  "short_name": "보이스 스튜디오",
+  "description": "무료·무제한 한국어 AI 성우 TTS, 내 목소리 녹음·보정, 배경음악 믹싱까지 한 화면에서",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#14121f",
+  "theme_color": "#14121f",
+  "categories": ["productivity", "music", "utilities"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "AI 성우로 대본 읽기", "short_name": "AI 성우", "url": "./?tab=script" },
+    { "name": "녹음", "short_name": "녹음", "url": "./?tab=record" }
+  ]
+}
