@@ -137,7 +137,9 @@
     go('library');
     var qs = new URLSearchParams(location.search);
     if (qs.get('tab')) go(qs.get('tab'));
-    if (qs.get('action') === 'scan') setTimeout(function () { $('#cameraInput').click(); }, 800);
+    if (qs.get('action') === 'scan') {
+      setTimeout(function () { MS.toast('📷 “종이 악보 스캔” 을 눌러 사진을 찍어 주세요', 2600); }, 700);
+    }
     MS.library.refresh().then(function () {
       return seed();
     }).then(function (made) {
