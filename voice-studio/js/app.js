@@ -149,7 +149,7 @@
         + '<span class="dur">' + (dur ? VS.fmtDur(dur) : '–') + '</span></div>'
         + '<div class="para-text">' + VS.esc(p.text) + '</div>'
         + '<div class="row tight"><button class="btn tiny" data-play="' + i + '">▶ 듣기</button>'
-        + '<button class="btn tiny" data-save="' + i + '">⬇ MP3</button></div>'
+        + '<button class="btn tiny" data-save="' + i + '">⬇ 저장</button></div>'
         + '</div>';
     }).join('');
 

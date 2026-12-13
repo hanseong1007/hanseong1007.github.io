@@ -138,6 +138,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;border-radius:12px}
 .tabs .tab span{font-size:19px;line-height:1}
 .tabs .tab.on{color:var(--amber);background:rgba(255,179,71,.1)}
+@media(min-width:820px){.tabs{left:50%;right:auto;transform:translateX(-50%);width:760px;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0}.tabs .tab{font-size:12px}}
 
 /* toast + modal */
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);
