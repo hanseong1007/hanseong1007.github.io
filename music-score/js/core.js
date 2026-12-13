@@ -350,4 +350,24 @@
     return store.put('scores', score);
   };
   MS.formatPageCount = function (n) { return n + '쪽'; };
+
+  /* 마지막으로 보던 쪽 — 악보 덩어리(사진·PDF)를 매번 다시 쓰지 않도록 따로 보관 */
+  MS.pos = {
+    _cache: null,
+    all: function () {
+      var self = this;
+      if (self._cache) return Promise.resolve(self._cache);
+      return store.get('kv', 'pos').then(function (r) {
+        self._cache = (r && r.v) || {};
+        return self._cache;
+      }).catch(function () { self._cache = {}; return self._cache; });
+    },
+    set: function (id, page) {
+      var self = this;
+      return self.all().then(function (m) {
+        m[id] = { p: page, at: Date.now() };
+        return store.put('kv', { k: 'pos', v: m });
+      }).catch(function () {});
+    }
+  };
 })();

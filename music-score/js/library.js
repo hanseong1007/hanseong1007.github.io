@@ -79,7 +79,11 @@
   }
 
   function refresh() {
-    return MS.allScores().then(function (list) {
+    return Promise.all([MS.allScores(), MS.pos.all()]).then(function (res) {
+      var list = res[0], pos = res[1] || {};
+      list.forEach(function (s) {
+        if (pos[s.id]) { s.lastPage = pos[s.id].p; s.lastOpened = pos[s.id].at; }
+      });
       scores = list;
       loaded = true;
       render();

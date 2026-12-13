@@ -264,7 +264,7 @@
     if (!S.score) return;
     S.score.lastPage = S.cur;
     S.score.lastOpened = Date.now();
-    MS.saveScore(S.score).catch(function () {});
+    MS.pos.set(S.score.id, S.cur);
   }
 
   function closeViewer(silent) {
@@ -297,8 +297,8 @@
   }
 
   /* ---------- 화면 꺼짐 방지 ---------- */
-  function requestWake() {
-    if (!('wakeLock' in navigator)) { vwToast('이 브라우저는 화면 꺼짐 방지를 지원하지 않아요'); return; }
+  function requestWake(silent) {
+    if (!('wakeLock' in navigator)) { if (!silent) vwToast('이 브라우저는 화면 꺼짐 방지를 지원하지 않아요'); return; }
     navigator.wakeLock.request('screen').then(function (s) {
       S.wake = s;
       s.addEventListener('release', function () { S.wake = null; updateBar(); });
@@ -306,7 +306,7 @@
     }).catch(function () {
       S.wake = null;
       updateBar();
-      vwToast('화면 꺼짐 방지를 켤 수 없어요');
+      if (!silent) vwToast('화면 꺼짐 방지를 켤 수 없어요');
     });
   }
   function releaseWake() {
@@ -319,6 +319,12 @@
     MS.saveSettings({ viewMode: S.mode });
     if (S.mode === 'spread' && S.cur % 2 === 1) S.cur -= 1;
     arrange();
+    if (S.mode === 'scroll') {
+      setTimeout(function () {
+        var el = S.pageEls[S.cur];
+        if (el) $('#vwScroll').scrollTo({ top: el.offsetTop - 6, behavior: 'auto' });
+      }, 80);
+    }
     updateBar();
     if (S.auto === 'bpm') armBpm();
     vwToast(S.mode === 'fit' ? '한 쪽씩 보기' : S.mode === 'spread' ? (window.innerHeight > window.innerWidth ? '두 쪽 펼쳐 보기 · 가로로 돌리면 더 커요' : '두 쪽 펼쳐 보기') : '세로 스크롤');
@@ -797,7 +803,7 @@
         if (S.wake) { try { S.wake.release(); } catch (e) {} S.wake = null; updateBar(); }
       } else {
         if (MS.practice) MS.practice.resume();
-        if (MS.settings().wakeLock) requestWake();
+        if (MS.settings().wakeLock) requestWake(true);
       }
     });
     document.addEventListener('keydown', onKey);
@@ -807,11 +813,14 @@
   MS.viewer = {
     bind: bind,
     open: function (id, opts) {
+      opts = opts || {};
       /* PDF 는 문서 핸들을 먼저 연다 */
       if (S.open) closeViewer(true);
       S._pre = 0;
-      return MS.getScore(id).then(function (score) {
+      return Promise.all([MS.getScore(id), MS.pos.all()]).then(function (res) {
+        var score = res[0], pos = res[1] || {};
         if (!score) { MS.toast('악보를 찾을 수 없어요'); return; }
+        if (pos[id] && !opts.page) { score.lastPage = pos[id].p; score.lastOpened = pos[id].at; }
         if (score.pdfBlob) {
           var doc = MS.pdf.open(score.pdfBlob, (score.pageCount || 1) + 2);
           doc.init().then(function (n) {
@@ -854,7 +863,7 @@
     updateBar();
     S.open = true;
     $('#vwLoading').hidden = true;
-    if (MS.settings().wakeLock) requestWake();
+    if (MS.settings().wakeLock) requestWake(true);
     if (MS.practice) MS.practice.begin(score.id);
     setTimeout(function () { if (S.ann) S.ann.resizeAll(); }, 120);
   }
