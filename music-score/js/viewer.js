@@ -738,14 +738,10 @@
     $('#vwPageBtn').addEventListener('click', pagePicker);
     $('#vwModeBtn').addEventListener('click', cycleMode);
     $('#vwAutoBtn').addEventListener('click', function () {
-      $('#vwAutoBar').hidden = false;
+      var bar = $('#vwAutoBar');
+      if (!bar.hidden) { bar.hidden = true; return; }   /* 한 번 더 누르면 패널만 접는다(자동 넘김은 계속) */
+      bar.hidden = false;
       renderAutoOpts();
-      if (S.auto === 'off') {
-        var pref = MS.settings().autoMode || 'bpm';
-        startAuto(pref === 'off' ? 'bpm' : pref);
-      } else {
-        startAuto(S.auto);
-      }
     });
     $('#vwPenBtn').addEventListener('click', function () { setPenEnabled(!(S.ann && S.ann.enabled)); });
     $('#vwWakeBtn').addEventListener('click', function () {
