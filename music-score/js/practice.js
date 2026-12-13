@@ -137,11 +137,13 @@
       $('#goalInput').value = goal;
       $('#goalOut').textContent = goal + '분';
 
-      var max = Math.max(goal * 60, week.reduce(function (a, d) { return Math.max(a, d.sec); }, 0), 60);
+      var weekMax = week.reduce(function (a, d) { return Math.max(a, d.sec); }, 0);
+      var max = Math.max(weekMax, goal * 60 * 0.5, 300);   /* 작은 기록도 막대가 보이도록 */
       $('#pBars').innerHTML = week.map(function (d) {
-        var h = Math.max(3, Math.round((d.sec / max) * 84));
+        var h = Math.max(d.sec ? 8 : 3, Math.round((d.sec / max) * 84));
+        var mins = d.sec ? (d.sec < 60 ? '<1' : Math.round(d.sec / 60)) : '';
         return '<div class="bar' + (d.today ? ' today' : '') + '">' +
-          '<b>' + (d.sec ? Math.round(d.sec / 60) : '') + '</b>' +
+          '<b>' + mins + '</b>' +
           '<i style="height:' + h + 'px"></i><span>' + d.label + '</span></div>';
       }).join('');
 
