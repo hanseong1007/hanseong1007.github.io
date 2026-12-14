@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3b4bc8">
+<meta name="format-detection" content="telephone=no">
+<title>학원관리 플로우</title>
+<meta name="description" content="학원관리 플로우 — 등원 키패드 출결, 학생·상담, 수업일지와 학습리포트, 청구·수납, 문자 안내, A4 인쇄, 암호화 구글 시트 동기화를 한 곳에서">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app">
+  <header class="top">
+    <div class="top-row">
+      <div class="logo" aria-hidden="true">🎓</div>
+      <div class="brand">
+        <h1 id="brandTitle">학원관리 플로우</h1>
+        <p id="brandSub">오늘 수업과 수납을 한눈에</p>
+      </div>
+      <div class="top-actions">
+        <button class="sync-chip" id="btnSyncChip" type="button" title="구글 시트 동기화">
+          <i class="dot" aria-hidden="true"></i><span id="syncChipText">동기화</span>
+        </button>
+        <button class="icon-btn" id="btnSettings" type="button" title="설정" aria-label="설정">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main" tabindex="-1"></main>
+
+  <nav class="tabbar" id="tabbar" aria-label="주 메뉴">
+    <a href="#/home" data-nav="home"><span class="ico">🏠</span><span>홈</span></a>
+    <a href="#/attend" data-nav="attend"><span class="ico">⌨️</span><span>출결</span></a>
+    <a href="#/students" data-nav="students"><span class="ico">👩‍🎓</span><span>학생</span></a>
+    <a href="#/classes" data-nav="classes"><span class="ico">📚</span><span>수업</span></a>
+    <a href="#/billing" data-nav="billing"><span class="ico">💳</span><span>청구</span></a>
+    <a href="#/messages" data-nav="messages"><span class="ico">💬</span><span>메시지</span></a>
+  </nav>
+</div>
+
+<!-- A4 인쇄용 문서가 채워지는 자리 (화면에서는 보이지 않음) -->
+<div id="printRoot" class="print-root" aria-hidden="true"></div>
+
+<div id="modalHost" class="modal-host" hidden></div>
+<div id="fileInputHost" hidden></div>
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="js/core.js?v=1"></script>
+<script src="js/home.js?v=1"></script>
+<script src="js/students.js?v=1"></script>
+<script src="js/classes.js?v=1"></script>
+<script src="js/billing.js?v=1"></script>
+<script src="js/messages.js?v=1"></script>
+<script src="js/settings.js?v=1"></script>
+<script src="js/seed.js?v=1"></script>
+<script src="sync.js?v=1"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
