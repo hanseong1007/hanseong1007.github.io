@@ -1636,6 +1636,7 @@ function applyPastedOrder(o){
   $('#sel-name').textContent=o.name||'';
   $('#sel-who').textContent='📋 붙여넣은 주문';
   renderList(); renderPreview();
+  try{ fitPreview(); }catch(e){}   /* 채운 뒤 미리보기 배율을 다시 맞춘다 */
   toast('붙여넣은 주문으로 라벨을 채웠습니다');
   try{
     if(window.innerWidth<=960){
