@@ -41,6 +41,9 @@ function setup() {
   var ss = book_();
   var url = '';
   try { url = ScriptApp.getService().getUrl() || ''; } catch (err) { url = ''; }
+  Logger.log('동기화 암호: ' + key);
+  Logger.log('시트: ' + ss.getUrl());
+  Logger.log('웹앱 주소: ' + (url || '(아직 배포 전 — 배포한 뒤 다시 확인하세요)'));
   return '동기화 암호: ' + key + '\n시트: ' + ss.getUrl() + '\n웹앱 주소: ' + (url || '(아직 배포 전 — 배포한 뒤 다시 확인하세요)');
 }
 
