@@ -269,7 +269,7 @@ window.Plow = (function () {
   function billLeft(b) { return b ? Math.max(0, num(b.amount) - num(b.paid)) : 0; }
 
   function monthStats(m) {
-    const list = billsInMonth(m).filter(b => b.status !== '취소');
+    const list = billsInMonth(m).filter(b => b.status !== '취소' && b.status !== '환불');
     const billed = list.reduce((s, b) => s + num(b.amount), 0);
     const paid = list.reduce((s, b) => s + num(b.paid), 0);
     const count = list.length;

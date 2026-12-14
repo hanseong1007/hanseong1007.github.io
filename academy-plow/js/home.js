@@ -14,7 +14,7 @@
     const at = P.attendanceStats(t);
     const classes = P.todaysClasses();
     const students = P.activeStudents();
-    const unpaid = P.billsInMonth(m).filter(b => b.status !== '취소' && P.billLeft(b) > 0 && b.status !== '완납');
+    const unpaid = P.billsInMonth(m).filter(b => b.status !== '취소' && b.status !== '환불' && P.billLeft(b) > 0);
     const empty = !P.state.students.length && !P.state.classes.length;
 
     let h = '';
@@ -477,7 +477,7 @@
       const w = P.dowNo(m + '-' + P.pad2(d));
       head += '<th style="' + (w === 0 ? 'color:#c00' : w === 6 ? 'color:#33c' : '') + '">' + d + '</th>';
     }
-    head += '<th style="width:8mm">출석</th><th style="width:8mm">지각</th><th style="width:8mm">결석</th></tr>';
+    head += '<th style="width:10mm">출석</th><th style="width:10mm">지각</th><th style="width:10mm">결석</th></tr>';
 
     const html = P.sheet(P.printHead(P.monthLabel(m) + ' 출석부', (boardClass ? P.className(boardClass) + ' · ' : '') + '재원 ' + list.length + '명', esc(P.state.academy.name || ''))
       + '<table class="p-table tight" style="table-layout:fixed">' + head + rows + '</table>'

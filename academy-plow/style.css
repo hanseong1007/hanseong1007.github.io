@@ -176,7 +176,7 @@ h1,h2,h3,h4,p{margin:0}
 .kp-screen{background:rgba(255,255,255,.1); border-radius:14px; padding:12px 13px; min-height:78px; display:flex; flex-direction:column; justify-content:center}
 .kp-label{font-size:11px; opacity:.75; font-weight:700}
 .kp-num{font-size:26px; font-weight:800; letter-spacing:2px; margin-top:2px; min-height:34px; word-break:break-all}
-.kp-num.empty{opacity:.42; font-size:16px; letter-spacing:0}
+.kp-num.empty{opacity:.62; font-size:16px; letter-spacing:0}
 .kp-match{font-size:12.5px; margin-top:3px; opacity:.9}
 .kp-keys{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px}
 .kp-keys button{height:52px; border-radius:14px; background:rgba(255,255,255,.14); color:#fff; font-size:21px; font-weight:800}

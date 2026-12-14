@@ -23,7 +23,7 @@
     const st = P.monthStats(billMonth);
     const list = P.billsInMonth(billMonth).filter(b => {
       if (billFilter === 'unpaid') return b.status !== '취소' && b.status !== '환불' && P.billLeft(b) > 0;
-      if (billFilter === 'paid') return b.status !== '취소' && b.status !== '환불' && P.billLeft(b) <= 0;
+      if (billFilter === 'paid') return b.status !== '취소' && b.status !== '환불' && num(b.amount) > 0 && P.billLeft(b) <= 0;
       return true;
     }).sort((a, b) => {
       const la = P.billLeft(a) > 0 ? 0 : 1, lb = P.billLeft(b) > 0 ? 0 : 1;
@@ -223,6 +223,7 @@
       + '<div class="row wrap" style="margin-top:8px">'
       + '<button class="btn xs ghost" type="button" data-act="billing.reset" data-b="' + esc(b.id) + '">수납 취소</button>'
       + '<button class="btn xs ghost" type="button" data-act="billing.refund" data-b="' + esc(b.id) + '">환불 처리</button>'
+      + '<button class="btn xs ghost" type="button" data-act="billing.cancelBill" data-b="' + esc(b.id) + '">청구 취소</button>'
       + '<div class="spacer"></div><button class="btn xs danger" type="button" data-act="billing.remove" data-b="' + esc(b.id) + '">청구 삭제</button></div>';
 
     P.openModal({ title: '청구 상세', body, actions: [{ label: '닫기', cls: 'ghost' }] });
@@ -269,6 +270,15 @@
     P.confirmBox('환불 처리하면 청구가 <b>환불</b>로 바뀌고 수납 합계에서 빠집니다.<br>납부한 ' + money(b.paid || 0) + '은 환불된 것으로 기록합니다.', '환불 처리', () => {
       b.status = '환불'; b.paid = 0; b.refundedAt = P.today(); b.upd = Date.now();
       P.save(); P.closeModal(); P.render(); P.toast('환불로 기록했습니다');
+    }, true);
+  };
+
+  P.acts['billing.cancelBill'] = (el) => {
+    const b = P.state.bills.find(x => x.id === el.getAttribute('data-b'));
+    if (!b) return;
+    P.confirmBox('이 청구를 <b>취소</b>할까요?<br>기록은 남고 청구·수납 합계에서 빠집니다.', '청구 취소', () => {
+      b.status = '취소'; b.paid = 0; b.canceledAt = P.today(); b.upd = Date.now();
+      P.save(); P.closeModal(); P.render(); P.toast('청구를 취소했습니다');
     }, true);
   };
 
