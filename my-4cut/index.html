@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ff5a5f">
+<meta name="format-detection" content="telephone=no">
+<title>나만의 네컷 — 4컷 포토부스</title>
+<meta name="description" content="태블릿·스마트폰으로 바로 찍는 4컷 포토부스. 프레임·필터·스티커로 꾸미고 PNG 저장·A4 인쇄·키오스크 모드까지.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23ff5a5f'/%3E%3Crect x='18' y='12' width='28' height='40' rx='4' fill='white'/%3E%3Cg fill='%23ff5a5f'%3E%3Crect x='21' y='15' width='22' height='7' rx='1.6'/%3E%3Crect x='21' y='24.5' width='22' height='7' rx='1.6'/%3E%3Crect x='21' y='34' width='22' height='7' rx='1.6'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="나만의 네컷">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body data-view="capture">
+
+<div id="boot" class="boot"><span class="spin"></span></div>
+
+<header class="appbar">
+  <div class="brand">
+    <span class="mark" aria-hidden="true">📸</span>
+    <div class="brandtxt"><b>나만의 네컷</b><small>4컷 포토부스</small></div>
+  </div>
+  <div class="appr">
+    <button type="button" class="pill" id="btnKiosk">🖥️ 키오스크</button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ═══════════ 1. 촬영 ═══════════ -->
+  <section class="view on" id="view-capture" aria-label="촬영">
+    <div class="stage">
+      <div class="camera" id="camWrap">
+        <video id="cam" playsinline muted autoplay></video>
+        <div class="camveil" id="camVeil">
+          <div class="veilico">📷</div>
+          <p id="camMsg">카메라를 준비하고 있어요…</p>
+          <button type="button" class="btn ghost sm" id="camRetry" hidden>카메라 다시 켜기</button>
+        </div>
+        <div class="countdown" id="countdown" hidden><span id="countNum">3</span></div>
+        <div class="flash" id="flash"></div>
+        <div class="shotbadge" id="shotBadge" hidden>1 / 4</div>
+        <div class="camtools">
+          <button type="button" class="roundbtn" id="btnFlip" title="전면/후면 바꾸기" aria-label="전면·후면 카메ラ 바꾸기">🔄</button>
+          <button type="button" class="roundbtn on" id="btnMirror" title="좌우 반전(거울)" aria-label="좌우 반전">🪞</button>
+        </div>
+        <div class="camhint" id="camHint">거울처럼 보여요 · 사진도 거울처럼 저장</div>
+      </div>
+      <div class="shots" id="shots" aria-label="찍은 사진 4장"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <div class="label">모양</div>
+        <div class="seg" id="segLayout">
+          <button type="button" data-layout="strip" class="on">1×4 스트립</button>
+          <button type="button" data-layout="grid">2×2 그리드</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="label">카운트다운</div>
+        <div class="seg" id="segTimer">
+          <button type="button" data-timer="3" class="on">3초</button>
+          <button type="button" data-timer="5">5초</button>
+          <button type="button" data-timer="10">10초</button>
+        </div>
+      </div>
+
+      <button type="button" class="btn primary big" id="btnShoot"><span>📸 촬영 시작</span></button>
+
+      <div class="btnrow">
+        <button type="button" class="btn" id="btnAlbum">🖼️ 앨범에서 4장</button>
+        <button type="button" class="btn" id="btnGoStudio" disabled>🎨 꾸미기로</button>
+      </div>
+      <p class="hint">첫 컷만 고른 시간만큼 세고, 나머지 세 컷은 3초 간격으로 찍혀요. 찍는 동안 화면을 봐 주세요.</p>
+      <input type="file" id="inpAlbum" accept="image/*" multiple hidden>
+    </div>
+  </section>
+
+  <!-- ═══════════ 2. 꾸미기 ═══════════ -->
+  <section class="view" id="view-studio" aria-label="꾸미기">
+    <div class="studio">
+      <div class="canvaswrap">
+        <canvas id="preview" aria-label="네컷 미리보기"></canvas>
+        <div class="empty" id="studioEmpty">
+          <div class="em">🎨</div>
+          <p>아직 사진이 없어요.</p>
+          <p class="sub">촬영하거나 앨범에서 4장을 골라 주세요.</p>
+          <button type="button" class="btn sm" data-goto="capture">촬영하러 가기</button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="ctl-block">
+          <div class="ctl-head">모양</div>
+          <div class="chips" id="chipsLayout">
+            <button type="button" class="chip on" data-layout="strip">1×4 스트립</button>
+            <button type="button" class="chip" data-layout="grid">2×2 그리드</button>
+          </div>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">테마</div>
+          <div class="chips themes" id="themeChips"></div>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">필름 필터</div>
+          <div class="chips" id="filterChips"></div>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">사진 칸 모양</div>
+          <div class="chips" id="shapeChips"></div>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">문구</div>
+          <input class="inp" id="inpTop" type="text" maxlength="30" placeholder="위쪽 문구 (예: 2026 성탄 축하)">
+          <input class="inp" id="inpBottom" type="text" maxlength="30" placeholder="아래쪽 문구 (예: 덕신교회 포토존)">
+          <label class="check"><input type="checkbox" id="chkDate" checked> 오늘 날짜 넣기</label>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">배경·글자색</div>
+          <div class="colors">
+            <label class="colorlab">배경<input type="color" id="colBg" value="#ffffff"></label>
+            <label class="colorlab">글자<input type="color" id="colInk" value="#111111"></label>
+            <button type="button" class="linkbtn" id="btnColReset">테마 색으로</button>
+          </div>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">내 로고·행사 이미지</div>
+          <div class="btnrow">
+            <label class="btn sm filebtn">🖼️ 이미지 올리기<input type="file" id="inpLogo" accept="image/*" hidden></label>
+            <button type="button" class="linkbtn" id="btnLogoClear" hidden>지우기</button>
+          </div>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">스티커 <small>누르면 붙고, 끌어서 옮겨요</small></div>
+          <div class="chips stickers" id="stickerChips"></div>
+          <div class="btnrow">
+            <button type="button" class="linkbtn" id="btnStickerUndo">마지막 스티커 지우기</button>
+          </div>
+        </div>
+
+        <div class="ctl-block">
+          <div class="ctl-head">내 프리셋 <small>프레임 설정을 저장해 두고 다시 써요</small></div>
+          <div class="row tight">
+            <input class="inp" id="inpPresetName" type="text" maxlength="24" placeholder="프리셋 이름 (예: 성탄 포토존)">
+            <button type="button" class="btn sm" id="btnPresetSave">저장</button>
+          </div>
+          <div class="chips presets" id="presetChips"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="savebar">
+      <button type="button" class="btn primary" id="btnSavePng">💾 PNG 저장</button>
+      <button type="button" class="btn" id="btnShare">📤 공유</button>
+      <button type="button" class="btn" id="btnPrint">🖨️ A4 인쇄</button>
+    </div>
+  </section>
+
+  <!-- ═══════════ 3. 갤러리 ═══════════ -->
+  <section class="view" id="view-gallery" aria-label="갤러리">
+    <div class="galhead">
+      <h2>내 네컷 갤러리</h2>
+      <span class="count" id="galCount"></span>
+    </div>
+    <div class="gal" id="galGrid"></div>
+    <div class="empty" id="galEmpty">
+      <div class="em">🖼️</div>
+      <p>아직 저장한 네컷이 없어요.</p>
+      <p class="sub">찍은 사진은 이 기기에만 저장됩니다.</p>
+      <button type="button" class="btn sm" data-goto="capture">첫 네컷 찍기</button>
+    </div>
+  </section>
+
+  <!-- ═══════════ 4. 설정 ═══════════ -->
+  <section class="view" id="view-settings" aria-label="설정">
+    <div class="lockwrap" id="setLock" hidden>
+      <div class="lockcard">
+        <div class="em">🔒</div>
+        <h2>설정 잠금</h2>
+        <p>관리자 PIN 4자리를 넣어 주세요.</p>
+        <input class="inp pin" id="setPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••">
+        <p class="authmsg" id="setPinMsg" role="status"></p>
+        <button type="button" class="btn primary" id="btnSetUnlock">열기</button>
+      </div>
+    </div>
+
+    <div id="setBody" hidden>
+
+      <div class="card">
+        <h3>🖥️ 손님용 키오스크 모드</h3>
+        <p class="desc">태블릿을 행사장에 세워 두고 손님이 터치 한 번으로 촬영→테마→저장까지 하게 합니다.</p>
+        <button type="button" class="btn primary" id="btnKioskStart2">키오스크 시작</button>
+        <div class="row tight">
+          <div>
+            <div class="label">관리자 PIN</div>
+            <p class="desc sm" id="pinState">아직 없음 — 키오스크에서 나갈 때 PIN을 묻습니다.</p>
+          </div>
+          <button type="button" class="btn sm" id="btnPinSet">PIN 정하기</button>
+        </div>
+        <p class="desc sm">PIN을 잊으면 앱을 지우기 전에는 풀 수 없으니 꼭 기억해 두세요.</p>
+      </div>
+
+      <div class="card">
+        <h3>🖨️ A4 인쇄</h3>
+        <div class="row tight">
+          <div><div class="label">한 장에 담을 네컷</div></div>
+          <select class="sel" id="selCopies">
+            <option value="2">2개 (한 줄)</option>
+            <option value="4">4개 (두 줄)</option>
+            <option value="6">6개 (세 줄)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>☁️ 구글 시트 동기화</h3>
+        <p class="desc">테마·문구·프리셋 설정을 기기끼리 맞춥니다. 사진은 올리지 않고, 올라가는 내용은 암호문뿐입니다.</p>
+        <div class="row tight">
+          <div class="label">웹앱 주소</div>
+          <span class="state" id="syncState">연결 안 됨</span>
+        </div>
+        <input class="inp" id="inpSyncUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+        <input class="inp" id="inpSyncKey" type="password" autocomplete="new-password" placeholder="동기화 암호키 (6자 이상)">
+        <div class="btnrow">
+          <button type="button" class="btn sm primary" id="btnSyncConnect">연결</button>
+          <button type="button" class="btn sm" id="btnSyncNow">지금 동기화</button>
+          <button type="button" class="linkbtn" id="btnSyncOff" hidden>해제</button>
+        </div>
+        <label class="check"><input type="checkbox" id="chkAutoSync" checked> 자료가 바뀌면 조용히 자동 동기화</label>
+        <p class="desc sm" id="syncMsg"></p>
+        <details class="scriptdoc">
+          <summary>동기화 서버(Apps Script) 준비 방법</summary>
+          <ol>
+            <li>구글 시트를 새로 만들고 <b>확장 프로그램 → Apps Script</b>를 엽니다.</li>
+            <li>이 앱의 <code>apps-script/my-4cut-sync.gs</code> 내용을 붙여 넣고 저장합니다.</li>
+            <li><b>배포 → 새 배포 → 웹앱</b> · 실행 ‘나’ · 액세스 ‘모든 사용자’로 배포합니다.</li>
+            <li>나온 <code>/exec</code> 주소를 위에 붙여 넣고 암호키를 정해 연결합니다.</li>
+          </ol>
+        </details>
+      </div>
+
+      <div class="card">
+        <h3>📷 사진 화질</h3>
+        <div class="row tight">
+          <div><div class="label">저장 크기</div><p class="desc sm">고화질은 인쇄에 좋고, 보통은 저장 공간을 적게 씁니다.</p></div>
+          <select class="sel" id="selQuality">
+            <option value="high">고화질</option>
+            <option value="normal">보통</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ℹ️ 앱 정보</h3>
+        <p class="desc sm">나만의 네컷 v1.0.0 · 웹 <a href="https://kdw-portal.pages.dev/my-4cut/" target="_blank" rel="noopener">kdw-portal.pages.dev/my-4cut</a></p>
+        <p class="desc sm">사진과 설정은 이 기기 브라우저 안에만 저장됩니다. 서버로 사진을 보내지 않습니다.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar" id="tabbar" aria-label="메뉴">
+  <button type="button" class="tab on" data-tab="capture"><i>📸</i><span>촬영</span></button>
+  <button type="button" class="tab" data-tab="studio"><i>🎨</i><span>꾸미기</span></button>
+  <button type="button" class="tab" data-tab="gallery"><i>🖼️</i><span>갤러리</span></button>
+  <button type="button" class="tab" data-tab="settings"><i>⚙️</i><span>설정</span></button>
+</nav>
+
+<!-- ═══════════ 키오스크 ═══════════ -->
+<div class="kiosk" id="kiosk" hidden>
+  <section class="kstep on" id="kStep1">
+    <div class="khero">
+      <div class="kbadge">PHOTO BOOTH</div>
+      <h1>나만의 네컷</h1>
+      <p>화면을 한 번 눌러 주세요</p>
+      <button type="button" class="kstart" id="kStart">터치해서 시작</button>
+      <p class="khint">촬영은 약 <b id="kSecs">20</b>초 걸려요</p>
+    </div>
+  </section>
+
+  <section class="kstep" id="kStep2">
+    <div class="kcam">
+      <video id="kcam" playsinline muted autoplay></video>
+      <div class="countdown kcd" id="kCount" hidden><span id="kCountNum">3</span></div>
+      <div class="flash" id="kFlash"></div>
+      <div class="kshotbadge" id="kShotBadge" hidden>1 / 4</div>
+    </div>
+    <p class="kmsg" id="kMsg">준비되면 화면을 봐 주세요</p>
+  </section>
+
+  <section class="kstep" id="kStep3">
+    <div class="kresult">
+      <canvas id="kcanvas"></canvas>
+    </div>
+    <div class="kthemes" id="kThemes"></div>
+    <div class="kactions">
+      <button type="button" class="kbtn" id="kAgain">↺ 다시 찍기</button>
+      <button type="button" class="kbtn" id="kSave">💾 저장</button>
+      <button type="button" class="kbtn primary" id="kPrint">🖨️ 인쇄</button>
+    </div>
+    <p class="kauto" id="kAuto">30초 뒤 처음 화면으로 돌아갑니다</p>
+  </section>
+
+  <button type="button" class="kexit" id="kExit" title="관리자" aria-label="관리자 나가기">🔒</button>
+</div>
+
+<div class="printRoot" id="printRoot"></div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modalbg" data-close="1"></div>
+  <div class="modalcard" id="modalCard" role="dialog" aria-modal="true"></div>
+</div>
+
+<script src="sync.js?v=1" defer></script>
+<script src="app.js?v=1" defer></script>
+</body>
+</html>
