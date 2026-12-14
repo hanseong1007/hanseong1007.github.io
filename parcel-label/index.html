@@ -82,6 +82,35 @@ main{display:grid;grid-template-columns:minmax(330px,400px) minmax(0,1fr);gap:14
 .searchbox input:focus{border-color:var(--brand);background:#fff}
 .searchbox .hint{margin:6px 2px 0;font-size:11.5px;color:#94a3b8}
 
+/* ---- 주문 복사 붙여넣기 ---- */
+.pastebar{padding:9px 10px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#f0fdfa,#fff)}
+.pastebar .pbtn{display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;
+  border:1.5px dashed var(--brand);border-radius:11px;background:#fff;cursor:pointer;text-align:left}
+.pastebar .pbtn:hover{background:#f0fdfa}
+.pastebar .pi{font-size:19px;flex:none;line-height:1}
+.pastebar .pt{display:flex;flex-direction:column;min-width:0}
+.pastebar .pt b{font-size:13.5px;color:var(--brand);letter-spacing:-.2px}
+.pastebar .pt small{font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:1px}
+.modal .box.wide{max-width:520px}
+.modal .sub{margin:-4px 0 10px;font-size:12px;color:var(--muted);line-height:1.5}
+.modal textarea{width:100%;min-height:128px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;
+  background:#f8fafc;outline:none;font-size:12.5px;line-height:1.5;resize:vertical;font-family:inherit}
+.modal textarea:focus{border-color:var(--brand);background:#fff}
+.pastep{margin-top:9px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.pastep .prow{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-bottom:1px solid #f1f5f9;cursor:pointer;color:var(--ink)}
+.pastep .prow:last-child{border-bottom:0}
+.pastep .prow.on{background:#f0fdfa}
+.pastep .prow input[type=radio]{width:14px;height:14px;margin:3px 0 0;padding:0;border:0;background:none;
+  flex:0 0 auto;accent-color:var(--brand)}
+.pastep .pbody{min-width:0;flex:1 1 auto}
+.pastep .pname{font-weight:800;font-size:13.5px;letter-spacing:-.2px}
+.pastep .pmall{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;background:#e2e8f0;
+  color:#475569;font-size:10.5px;font-weight:800;vertical-align:1px}
+.pastep .pmeta{font-size:11.5px;color:#334155;line-height:1.45;margin-top:1px;word-break:break-all}
+.pastep .pemp{font-size:11.5px;color:#b45309;margin-top:2px;font-weight:700}
+.pastep .phint{padding:9px 11px;font-size:11.5px;color:var(--muted);background:#f8fafc;line-height:1.5}
+.modal .pmsg{margin-top:8px;font-size:12px;color:#b45309;min-height:16px;line-height:1.45}
+
 #list{max-height:calc(100vh - 250px);overflow:auto;overscroll-behavior:contain}
 @media (max-width:960px){#list{max-height:52vh}}
 .row{padding:9px 12px;border-bottom:1px solid #f1f5f9;cursor:pointer;display:block;width:100%;
@@ -271,6 +300,12 @@ main{display:grid;grid-template-columns:minmax(330px,400px) minmax(0,1fr);gap:14
     <!-- 목록 -->
     <section class="panel" id="listPane">
       <div class="ph"><h2>거래처</h2><span class="cnt" id="list-count"></span><span class="sp"></span></div>
+      <div class="pastebar">
+        <button class="pbtn" id="btn-paste-open" type="button" aria-haspopup="dialog" title="쇼핑몰 주문 화면을 복사해 붙여넣으면 이름·연락처·주소·품목이 자동으로 채워집니다">
+          <span class="pi">📋</span>
+          <span class="pt"><b>주문 복사 붙여넣기</b><small>쇼핑몰 주문 화면을 그대로 복사해 붙이면 라벨이 채워집니다</small></span>
+        </button>
+      </div>
       <div class="searchbox">
         <input id="q" type="text" placeholder="고객명 · 전화 · 휴대폰 · 주소 · 코드 검색" autocomplete="off" spellcheck="false">
         <div class="hint">찾은 거래처를 누르면 오른쪽에 택배주소가 만들어집니다</div>
@@ -384,6 +419,7 @@ main{display:grid;grid-template-columns:minmax(330px,400px) minmax(0,1fr);gap:14
         </div>
         <div class="btnrow">
           <button class="btn primary" id="btn-print" type="button">🖨 인쇄 / PDF 저장</button>
+          <button class="btn ghost" id="btn-paste2" type="button" title="쇼핑몰 주문 화면을 복사해 붙여넣으면 라벨이 자동으로 채워집니다">📋 주문 붙여넣기</button>
           <button class="btn ghost" id="btn-clear" type="button">초기화</button>
           <button class="btn ghost" id="btn-edit" type="button">✏️ 거래처 수정</button>
           <button class="btn ghost" id="btn-alps" type="button" title="지금 라벨의 이름·연락처·주소·품목을 롯데택배 ALPS ‘건별주문접수’ 수하인 칸에 채울 수 있게 보냅니다">🚚 롯데택배 자동기입</button>
@@ -408,6 +444,7 @@ main{display:grid;grid-template-columns:minmax(330px,400px) minmax(0,1fr);gap:14
 </div>
 
 <script src="/sec.js"></script>
+<script src="/kdw-paste-order.js?v=1"></script>
 <script>
 /* ============================================================
    경덕농수산 · 택배주소출력
@@ -1012,6 +1049,7 @@ function alpsPayload(){
     mobile:mob?phone:'',
     tel:mob?'':phone,
     addr:addr,
+    zip:String(S.sel.zip||'').trim(),
     item:$('#in-item').value.trim(),
     code:S.sel.code||'',
     ts:Date.now()
@@ -1493,6 +1531,119 @@ function openEditor(row){
   };
 }
 
+/* ---------- 주문 복사 붙여넣기 ----------
+   쇼핑몰 주문 화면(앱코리아 수신자정보 · 스마트스토어 배송지 정보 · 카페24 · 카톡)을
+   드래그해 복사한 글을 붙여넣으면 이름·연락처·주소·품목을 읽어 라벨을 채운다.
+   읽는 일은 /kdw-paste-order.js 가 한다(쿠팡택배 앱과 같은 파일).
+   고객 정보는 이 화면 어디에도 저장하지 않는다 — 채우고 나면 그만이다. */
+function pasteReady(){ return !!(window.KDWPaste && window.KDWPaste.parse); }
+var MALL_NAME={ appkorea:'앱코리아', cafe24:'카페24', smartstore:'스마트스토어', coupang:'쿠팡', toss:'토스', etc:'직접입력' };
+function pasteOrderAddress(o){
+  var a=String((o&&o.addr)||'').trim();
+  var b=String((o&&o.addr2)||'').trim();
+  if(a&&b) return a+' '+b;
+  return a||b;
+}
+function openPaste(){
+  if(!pasteReady()){ toast('붙여넣기 기능을 불러오지 못했습니다 — 화면을 새로고침해 주세요'); return; }
+  var old=$('#pasteModal'); if(old) old.remove();
+  var m=document.createElement('div');
+  m.className='modal'; m.id='pasteModal';
+  m.innerHTML='<div class="box wide"><h3>📋 주문 복사 붙여넣기</h3>'
+    +'<p class="sub">쇼핑몰 주문 화면을 드래그해 복사한 뒤(<b>Ctrl+V</b>) 아래에 붙여넣으면 이름·연락처·주소·품목을 읽어 라벨을 채웁니다.</p>'
+    +'<textarea id="paste-ta" spellcheck="false" placeholder="예)&#10;수신자&#9;오종수&#10;우편번호&#9;55759&#10;주소&#9;전북 남원시 용성로 133 (동충동)&#10;남원미쓰박차이나&#10;South Korea (Republic of)&#10;전화번호&#9;063-620-1028&#10;휴대전화&#9;01040096094"></textarea>'
+    +'<div class="pastep" id="paste-list" hidden></div>'
+    +'<div class="pmsg" id="paste-msg">복사한 글을 붙여넣어 주세요.</div>'
+    +'<div class="acts"><button class="btn ghost" id="paste-clear" type="button">지우기</button>'
+    +'<span class="sp"></span><button class="btn ghost" id="paste-cancel" type="button">닫기</button>'
+    +'<button class="btn primary" id="paste-ok" type="button" disabled>라벨에 채우기</button></div></div>';
+  document.body.appendChild(m);
+  var ta=$('#paste-ta'), box=$('#paste-list'), msg=$('#paste-msg'), okBtn=$('#paste-ok');
+  var parsed=[], pick=0, timer=null;
+  function close(){ if(timer) clearTimeout(timer); m.remove(); }
+  function esc2(s){ return esc(s); }
+  function renderList(){
+    if(!parsed.length){ box.hidden=true; box.innerHTML=''; okBtn.disabled=true; return; }
+    box.hidden=false;
+    okBtn.disabled=false;
+    box.innerHTML=parsed.map(function(o,i){
+      var addr=pasteOrderAddress(o);
+      var lines=[];
+      if(o.phone) lines.push((o.mobile?'휴대폰 ':'전화 ')+o.phone);
+      else if(o.tel) lines.push('전화 '+o.tel);
+      if(o.zip) lines.push('우편번호 '+o.zip);
+      if(addr) lines.push(addr);
+      if(o.item) lines.push('품목 '+String(o.item).replace(/\n/g,' / '));
+      var miss=[];
+      if(!o.name) miss.push('이름');
+      if(!addr) miss.push('주소');
+      if(!o.phone&&!o.tel) miss.push('연락처');
+      return '<label class="prow'+(i===pick?' on':'')+'">'
+        +'<input type="radio" name="pastepick" value="'+i+'"'+(i===pick?' checked':'')+'>'
+        +'<span class="pbody"><span class="pname">'+esc2(o.name||'(이름 없음)')+'</span>'
+        +'<span class="pmall">'+esc2(MALL_NAME[o.mall]||'직접입력')+'</span>'
+        +'<div class="pmeta">'+esc2(lines.join(' · '))+'</div>'
+        +(miss.length?'<div class="pemp">'+esc2(miss.join('·')+' 을(를) 찾지 못했습니다 — 채운 뒤 직접 고쳐 주세요')+'</div>':'')+'</span></label>';
+    }).join('');
+  }
+  function run(){
+    var txt=ta.value||'';
+    if(!txt.trim()){ parsed=[]; renderList(); msg.textContent='복사한 글을 붙여넣어 주세요.'; return; }
+    try{ parsed=window.KDWPaste.parse(txt)||[]; }catch(e){ parsed=[]; }
+    pick=0;
+    if(!parsed.length){ msg.textContent='읽어 낸 주문이 없습니다 — 이름·연락처·주소가 들어 있는지 확인해 주세요.'; }
+    else if(parsed.length>1){ msg.textContent=parsed.length+'건을 읽었습니다. 라벨에 채울 건을 골라 주세요.'; }
+    else { msg.textContent=''; }
+    renderList();
+  }
+  ta.addEventListener('input',function(){
+    if(timer) clearTimeout(timer);
+    timer=setTimeout(run,180);
+  });
+  ta.addEventListener('paste',function(){ setTimeout(run,60); });
+  ta.addEventListener('keydown',function(e){ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){ e.preventDefault(); $("#paste-ok").click(); } });
+  box.addEventListener('change',function(e){
+    var v=e.target&&e.target.value; if(v==null) return;
+    pick=parseInt(v,10)||0; renderList();
+  });
+  $('#paste-clear').onclick=function(){ ta.value=''; parsed=[]; renderList(); msg.textContent='복사한 글을 붙여넣어 주세요.'; ta.focus(); };
+  $('#paste-cancel').onclick=close;
+  m.addEventListener('click',function(e){ if(e.target===m) close(); });
+  okBtn.onclick=function(){
+    var o=parsed[pick];
+    if(!o){ msg.textContent='붙여넣은 글에서 주문을 찾지 못했습니다.'; return; }
+    applyPastedOrder(o);
+    close();
+  };
+}
+function applyPastedOrder(o){
+  var addr=pasteOrderAddress(o);
+  var mobile=o.mobile||'', tel=o.tel||'';
+  S.sel={ code:'', name:o.name||'', mobile:mobile, tel:tel, addr:addr, biz:'', paste:true, zip:o.zip||'' };
+  S.contact = mobile?'mobile':(tel?'tel':'custom');
+  S.addrkind = addr?'addr':'custom';
+  $('#rc-mobile').checked=S.contact==='mobile';
+  $('#rc-tel').checked=S.contact==='tel';
+  $('#rc-custom').checked=S.contact==='custom';
+  $('#ra-addr').checked=S.addrkind==='addr';
+  $('#ra-biz').checked=false;
+  $('#ra-custom').checked=S.addrkind==='custom';
+  $('#in-contact').hidden=(S.contact!=='custom');
+  $('#in-addr').hidden=(S.addrkind!=='custom');
+  $('#in-contact').value=(S.contact==='custom')?(mobile||tel):pickValue(S.contact);
+  $('#in-addr').value=(S.addrkind==='custom')?addr:'';
+  if(o.item) $('#in-item').value=String(o.item).replace(/\s*\n\s*/g,' / ');
+  $('#sel-name').textContent=o.name||'';
+  $('#sel-who').textContent='📋 붙여넣은 주문';
+  renderList(); renderPreview();
+  toast('붙여넣은 주문으로 라벨을 채웠습니다');
+  try{
+    if(window.innerWidth<=960){
+      var pv=$('#previewWrap'); if(pv&&pv.scrollIntoView) pv.scrollIntoView({block:'start'});
+    }
+  }catch(e){}
+}
+
 /* ---------- 이벤트 ---------- */
 function wire(){
   $('#lg-btn').onclick=doLogin;
@@ -1602,11 +1753,16 @@ function wire(){
     $('#in-contact').value=''; $('#in-addr').value=''; $('#in-item').value='';
     $('#in-contact').hidden=true; $('#in-addr').hidden=true;
     $('#sel-freight').value='<<착불>>'; S.freight='<<착불>>'; $('#in-freight').hidden=true;
-    $('#sel-name').textContent='';
+    $('#sel-name').textContent=''; $('#sel-who').textContent='';
     renderList(); renderPreview();
   };
-  $('#btn-edit').onclick=function(){ if(S.sel) openEditor(S.sel); else toast('수정할 거래처를 먼저 선택하세요'); };
+  $('#btn-edit').onclick=function(){
+    if(S.sel&&S.sel.paste){ toast('붙여넣은 주문은 거래처 시트에 없습니다 — 라벨만 채웁니다'); return; }
+    if(S.sel) openEditor(S.sel); else toast('수정할 거래처를 먼저 선택하세요');
+  };
   $('#btn-alps').onclick=alpsSend;
+  $('#btn-paste-open').onclick=openPaste;
+  $('#btn-paste2').onclick=openPaste;
   $('#hd-add').onclick=function(){ openEditor(null); };
   $('#hd-refresh').onclick=function(){
     if(!S.user) return;

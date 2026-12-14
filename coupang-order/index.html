@@ -216,6 +216,43 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 .mapline.bad{border-color:var(--red-line);background:var(--red-soft)}
 .mapline.bad b{color:#a12424}
 
+/* ---------------- 주문 화면 복사 붙여넣기 ---------------- */
+.pastecard{flex:0 0 auto;border:1.5px dashed var(--brand-line);border-radius:12px;background:#f7fbf9;overflow:hidden}
+.pastecard.open{border-style:solid;background:#fff}
+.phead{display:flex;align-items:center;gap:9px;width:100%;padding:10px 11px;border:0;background:none;
+  cursor:pointer;text-align:left;color:inherit}
+.phead:hover{background:#eef8f4}
+.phead .pi{font-size:17px;flex:0 0 auto;line-height:1}
+.phead .pt{display:flex;flex-direction:column;min-width:0;gap:1px}
+.phead .pt b{font-size:12px;font-weight:800;color:var(--brand-dark)}
+.phead .pt b small{font-weight:800;color:var(--brand);font-size:10px;background:var(--brand-soft);
+  border:1px solid var(--brand-line);border-radius:6px;padding:0 4px;margin-left:4px}
+.phead .pt > small{font-size:10.2px;color:var(--muted);font-weight:600;line-height:1.4}
+.phead .caret{flex:0 0 auto;color:var(--muted);font-size:11px;transition:transform .15s}
+.pastecard.open .phead .caret{transform:rotate(180deg)}
+.pbody{padding:0 11px 11px;display:flex;flex-direction:column;gap:7px}
+.pbody[hidden]{display:none}
+.pbody textarea{width:100%;min-height:96px;padding:9px 10px;border:1.5px solid var(--line);border-radius:9px;
+  background:#fbfcfb;font-size:11.5px;line-height:1.5;resize:vertical;outline:none}
+.pbody textarea:focus{border-color:var(--brand);background:#fff}
+.prow2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.prow2 select{height:31px;padding:0 8px;border:1.5px solid var(--line);border-radius:8px;background:#fff;
+  font-size:11.5px;font-weight:700;color:var(--ink2)}
+.pasteprev{border:1px solid var(--line2);border-radius:9px;background:#fbfcfb;overflow:hidden}
+.pasteprev .pv{padding:8px 10px;border-bottom:1px solid var(--line2);font-size:10.6px;line-height:1.5;color:var(--ink2);font-weight:600}
+.pasteprev .pv:last-child{border-bottom:0}
+.pasteprev .pv .pn{font-size:11.6px;font-weight:800;color:var(--ink)}
+.pasteprev .pv .pm{font-size:9.6px;font-weight:800;color:var(--brand);background:var(--brand-soft);
+  border:1px solid var(--brand-line);border-radius:5px;padding:0 4px;margin-left:5px;vertical-align:1px}
+.pasteprev .pv .pe{color:#a12424;font-weight:800;font-size:9.8px;margin-top:1px}
+.pasteprev .pv .pa{word-break:break-all}
+.pasteempty{padding:9px 10px;font-size:10.5px;color:var(--muted);font-weight:600;line-height:1.5}
+.alpssend{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--brand-line);background:var(--brand-soft);
+  color:var(--brand-dark);border-radius:7px;padding:3px 7px;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
+.alpssend:hover{background:#dff2ea}
+.alpssend:disabled{opacity:.5;cursor:default}
+.c-alps{display:flex;align-items:center;justify-content:center;padding:0}
+
 /* 자동 발주확인 스위치 */
 .autoline{
   display:flex;align-items:flex-start;gap:9px;padding:8px 10px;border:1px solid var(--brand-line);
@@ -273,7 +310,7 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 .listwrap{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 .thead,.row{display:grid;gap:9px;align-items:center;padding:7px 14px}
 .thead{flex:0 0 auto;font-size:10.3px;font-weight:800;color:var(--muted);border-bottom:1px solid var(--line);background:#fafcfb}
-.thead.s1,.row.s1{grid-template-columns:28px 118px 118px minmax(120px,1fr) minmax(140px,1.1fr) 96px 92px}
+.thead.s1,.row.s1{grid-template-columns:28px 112px 106px minmax(110px,1fr) minmax(126px,1.1fr) 92px 88px 34px}
 .thead.s2,.row.s2{grid-template-columns:28px 118px 112px minmax(120px,1fr) minmax(130px,1fr) 96px}
 .thead.s4,.row.s4{grid-template-columns:118px 96px minmax(110px,1fr) 150px 56px 86px}
 .list{flex:1;min-height:0;overflow:auto}
@@ -820,6 +857,35 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 
           <div class="filechips" id="filechips" hidden></div>
 
+          <div class="pastecard" id="pastecard">
+            <button class="phead" id="paste-toggle" type="button" aria-expanded="false" aria-controls="pastebody">
+              <span class="pi">📋</span>
+              <span class="pt">
+                <b>주문 화면 복사 붙여넣기 <small>소량·건별</small></b>
+                <small>앱코리아·스마트스토어·카페24·카톡 주문 화면을 그대로 복사해 붙이면 바로 주문 목록에 들어갑니다</small>
+              </span>
+              <span class="caret">▾</span>
+            </button>
+            <div class="pbody" id="pastebody" hidden>
+              <textarea id="paste-ta" spellcheck="false" placeholder="쇼핑몰 주문 화면을 드래그해 복사한 뒤 여기에 붙여넣으세요 (Ctrl+V)&#10;예) 수신자 / 우편번호 / 주소 / 전화번호 / 휴대전화 / 상품명 …"></textarea>
+              <div class="prow2">
+                <select id="paste-mall" aria-label="쇼핑몰 선택">
+                  <option value="auto">몰 자동 판별</option>
+                  <option value="appkorea">앱코리아</option>
+                  <option value="smartstore">스마트스토어</option>
+                  <option value="cafe24">카페24</option>
+                  <option value="toss">토스쇼핑</option>
+                  <option value="etc">기타몰</option>
+                </select>
+                <button class="btn primary sm" id="btn-paste-add" type="button" disabled>주문 추가</button>
+                <button class="btn sm" id="btn-paste-clear" type="button">지우기</button>
+              </div>
+              <div class="pasteprev" id="paste-prev">
+                <div class="pasteempty">붙여넣으면 읽어 낸 내용이 여기에 보입니다. 여러 건이면 한 번에 모두 들어갑니다.</div>
+              </div>
+            </div>
+          </div>
+
           <div class="mapwrap" id="mapwrap" hidden>
             <h4>⚙ 열 맞추기 · <span id="map-file">파일</span></h4>
             <div class="mg" id="map-grid"></div>
@@ -874,7 +940,7 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
         <div class="listwrap">
           <div class="thead s1">
             <div><input type="checkbox" id="ack-all" aria-label="전체 선택"></div>
-            <div>주문번호</div><div>수령인</div><div>배송지</div><div>상품 / 수량</div><div>배송상태</div><div>발주확인</div>
+            <div>주문번호</div><div>수령인</div><div>배송지</div><div>상품 / 수량</div><div>배송상태</div><div>발주확인</div><div>ALPS</div>
           </div>
           <div class="list" id="list1"></div>
         </div>
@@ -1097,6 +1163,7 @@ main{flex:1;min-height:0;padding:8px 18px 10px;display:flex;overflow:hidden}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="xlsx.full.min.js"></script>
+<script src="/kdw-paste-order.js?v=1"></script>
 <script src="/sec.js"></script>
 <script>
 (function(){
@@ -1825,6 +1892,7 @@ function renderStep1(){
         '<div data-l="발주확인"><span class="v">'+(mallOf(o)!=='coupang'
           ? '<span class="pill gray">몰 주문</span><small>'+esc(mallLabel(mallOf(o)))+'</small>'
           : '<label class="ack"><input type="checkbox" data-act="acked" data-id="'+esc(o.id)+'"'+(o.acked?' checked':'')+'><span>'+(o.acked?'완료':'대기')+'</span></label>')+'</span></div>'+
+        '<div class="c-alps" data-l="ALPS">'+alpsBtnHTML(o)+'</div>'+
       '</div>';
     }).join('');
   }
@@ -1897,6 +1965,7 @@ function renderStep3(){
           '<div class="pmeta">'+esc(o.phone||o.phone2||'')+' · '+esc(o.orderNo||'')+'</div>'+
           '<div class="pid">'+
             '<button class="btn sm" type="button" data-act="copy-one" data-id="'+esc(o.id)+'">정보 복사</button>'+
+            '<button class="btn sm" type="button" data-act="alps-one" data-id="'+esc(o.id)+'" title="이 주문의 이름·전화번호·주소·품목을 롯데택배 ALPS 건별주문접수에 채웁니다">🚚 롯데택배 자동기입</button>'+
             '<span class="pill '+(o.invoice?'green':'gray')+'">'+(o.invoice?esc(o.invoice):'운송장 미등록')+'</span>'+
           '</div>'+
         '</div>'+
@@ -3419,6 +3488,140 @@ function openModal(o){
 }
 function closeModal(){ $('#modal').classList.remove('on'); }
 
+/* ---------------- 롯데택배 ALPS 건별 자동기입 ----------------
+   택배주소출력 앱과 같은 두 길로 보낸다.
+     ① 크롬 확장프로그램(postMessage · CustomEvent)
+     ② 클립보드([KDW-ALPS]{...}) — 확장 팝업의 '붙여넣기'로 채우기
+   고객 정보는 ALPS에 넣는 것 말고는 어디에도 저장하지 않는다. */
+function alpsBtnHTML(o){
+  if(!o) return '';
+  return '<button class="alpssend" type="button" data-act="alps-one" data-id="'+esc(o.id)+'"'
+    +' title="이 주문의 이름·전화번호·주소·품목을 롯데택배 ALPS 건별주문접수에 채웁니다">🚚 자동입력</button>';
+}
+function alpsOrderPayload(o){
+  if(!o) return null;
+  var src={ name:o.name||'', phone:o.phone||o.phone2||'', mobile:'', tel:'',
+            addr:o.addr||'', addr2:o.addr2||'', item:itemText(o), zip:o.zip||'' };
+  if(window.KDWPaste && KDWPaste.alpsPayload) return KDWPaste.alpsPayload(src);
+  var phone=String(src.phone||'').trim();
+  var mob=/^01[016789]/.test(digits(phone));
+  return { name:src.name, phone:phone, mobile:mob?phone:'', tel:mob?'':phone,
+    addr:(src.addr+(src.addr2?' '+src.addr2:'')).trim(), zip:digits(src.zip),
+    item:src.item, ts:Date.now() };
+}
+function alpsSendOrder(o){
+  if(!o){ toast('보낼 주문을 찾지 못했습니다','warn'); return; }
+  var p=alpsOrderPayload(o);
+  if(!p || (!p.name && !p.addr)){ toast('이름·주소가 없어 보낼 수 없습니다','warn'); return; }
+  var clip='[KDW-ALPS]'+JSON.stringify({name:p.name,phone:p.phone,mobile:p.mobile,tel:p.tel,addr:p.addr,item:p.item});
+  try{ window.postMessage({type:'KDW_PARCEL_TO_ALPS',payload:p},'*'); }catch(e){}
+  try{ window.dispatchEvent(new CustomEvent('kdw-parcel-to-alps',{detail:p})); }catch(e){}
+  copyText(clip,'롯데택배 ALPS로 보냈어요 (클립보드에도 복사됨)');
+  log('롯데택배 자동기입 · '+p.name+' · '+p.phone,'alps');
+}
+
+/* ---------------- 주문 화면 복사 붙여넣기 ----------------
+   엑셀을 받기 번거로운 소량 주문은 주문 화면을 그대로 복사해 붙여넣는다.
+   읽는 일은 /kdw-paste-order.js(택배주소출력과 같은 파일)가 하고,
+   여기서는 주문 목록에 넣고 2·3단계로 넘긴다. */
+var PASTE={list:[], timer:null};
+function pasteReady(){ return !!(window.KDWPaste && KDWPaste.parse); }
+function pasteSetOpen(on){
+  var body=$('#pastebody'), card=$('#pastecard'), btn=$('#paste-toggle');
+  if(!body) return;
+  body.hidden=!on;
+  if(card) card.classList.toggle('open',!!on);
+  if(btn) btn.setAttribute('aria-expanded',on?'true':'false');
+}
+function pasteRender(){
+  var box=$('#paste-prev'), ta=$('#paste-ta'), add=$('#btn-paste-add');
+  if(!box||!ta) return;
+  var txt=ta.value||'';
+  var pick=$('#paste-mall')?$('#paste-mall').value:'auto';
+  if(!txt.trim()){
+    PASTE.list=[]; if(add) add.disabled=true;
+    box.innerHTML='<div class="pasteempty">붙여넣으면 읽어 낸 내용이 여기에 보입니다. 여러 건이면 한 번에 모두 들어갑니다.</div>';
+    return;
+  }
+  var list=[];
+  try{ list=(window.KDWPaste&&KDWPaste.parse)?KDWPaste.parse(txt):[]; }catch(e){ list=[]; }
+  PASTE.list=list||[];
+  if(add) add.disabled=!PASTE.list.length;
+  if(!PASTE.list.length){
+    box.innerHTML='<div class="pasteempty">읽어 낸 주문이 없습니다 — 이름·연락처·주소가 들어 있는지 확인해 주세요.</div>';
+    return;
+  }
+  box.innerHTML=PASTE.list.map(function(o){
+    var m=(pick&&pick!=='auto')?pick:o.mall;
+    var lines=[];
+    if(o.phone) lines.push('연락처 '+o.phone);
+    if(o.zip) lines.push('우편번호 '+o.zip);
+    if(o.addr) lines.push(String(o.addr)+(o.addr2?' '+o.addr2:''));
+    if(o.item) lines.push('품목 '+String(o.item).replace(/\s*\n\s*/g,' / ')+(o.qty&&o.qty!=='1'?' ×'+o.qty:''));
+    var miss=[];
+    if(!o.name) miss.push('이름');
+    if(!o.addr) miss.push('주소');
+    if(!o.phone) miss.push('연락처');
+    return '<div class="pv"><div class="pn">'+esc(o.name||'(이름 없음)')+'<span class="pm">'+esc(mallLabel(m))+'</span></div>'
+      +(lines.length?'<div class="pa">'+esc(lines.join(' · '))+'</div>':'')
+      +(miss.length?'<div class="pe">'+esc(miss.join('·'))+' 를 찾지 못했습니다 — 넣은 뒤 확인해 주세요</div>':'')
+      +'</div>';
+  }).join('');
+}
+function makePasteOrder(p, mall){
+  var name=String(p.name||'').trim();
+  var phone=String(p.mobile||p.phone||p.tel||'').trim();
+  var addr=String(p.addr||'').trim();
+  var item=String(p.item||'').replace(/\s*\n\s*/g,' / ').trim();
+  var key=String(p.orderNo||'').trim()
+    ? ('no:'+String(p.orderNo).replace(/\s/g,''))
+    : ('n:'+name+'|'+digits(phone));
+  var o={
+    id:'paste|'+key, legacyId:'paste|'+key, mall:mall||'etc', bundle:'',
+    orderNo:String(p.orderNo||'').trim(), itemNo:'', itemOrderNo:'', optionId:'', split:'',
+    orderedAt:todayStr(), name:name, buyer:String(p.buyer||'').trim(),
+    phone:phone, phone2:phone, zip:zipStr(p.zip||''), addr:addr, addr2:String(p.addr2||'').trim(),
+    item:item, option:'', regItem:'', regOption:'',
+    qty:String(p.qty||'1'), msg:String(p.msg||'').trim(),
+    courier:'롯데택배', invoice:'', status:'상품준비중', due:'',
+    shippedAt:'', doneAt:'', confirmedAt:'', shipped:false, acked:true,
+    src:'paste', srcRow:-1, srcKey:'paste', shipKey:'', lineNo:1
+  };
+  return o;
+}
+function pasteAdd(){
+  var ta=$('#paste-ta');
+  if(!ta) return;
+  var list=PASTE.list||[];
+  if(!list.length){ toast('붙여넣은 글에서 주문을 찾지 못했습니다','warn'); return; }
+  var pick=$('#paste-mall')?$('#paste-mall').value:'auto';
+  var added=0, updated=0;
+  list.forEach(function(p){
+    var o=makePasteOrder(p, (pick&&pick!=='auto')?pick:p.mall);
+    var old=null;
+    for(var i=0;i<S.orders.length;i++){ if(S.orders[i].id===o.id){ old=S.orders[i]; break; } }
+    if(old){
+      var keepInv=old.invoice||'', keepShip=!!old.shipped, keepPick=S.picked.has(old.id);
+      Object.keys(o).forEach(function(k){ old[k]=o[k]; });
+      old.invoice=keepInv;
+      old.shipped=keepShip;
+      if(keepPick) S.picked.add(old.id);
+      updated++;
+    }else{
+      S.orders.push(o);
+      added++;
+    }
+  });
+  S.filter='전체';
+  saveOrders(); renderAll();
+  log('주문 화면 붙여넣기 · '+(added?('추가 '+added+'건'):'')+((added&&updated)?' · ':'')+(updated?('갱신 '+updated+'건'):''),'wing');
+  ta.value='';
+  pasteRender();
+  if(added) toast(added+'건을 주문 목록에 넣었습니다 · 2단계에서 체크하거나 🚚로 바로 넘기세요');
+  else if(updated) toast(updated+'건을 최신 내용으로 고쳤습니다');
+  else toast('새로 넣을 주문이 없습니다','warn');
+}
+
 /* ---------------- 복사 ---------------- */
 function copyText(txt,okMsg){
   if(navigator.clipboard && navigator.clipboard.writeText){
@@ -3778,6 +3981,7 @@ function wire(){
     }
     if(act==='src-del'){ removeSource(t.dataset.key); return; }
     if(act==='cur'){ S.cur=t.dataset.id; renderStep3(); return; }
+    if(act==='alps-one'){ alpsSendOrder(findOrder(t.dataset.id)); return; }
     if(act==='copy-one'){ var o=findOrder(t.dataset.id); if(o) copyText(orderText(o),o.name+' 건 정보를 복사했습니다'); return; }
     if(act==='copy-inv'){
       var oo=findOrder(t.dataset.id);
@@ -3789,6 +3993,22 @@ function wire(){
   $$('.fmtbtn').forEach(function(b){
     b.addEventListener('click',function(){ S.fmt=b.dataset.fmt; renderStep3(); });
   });
+
+  /* ---- 주문 화면 복사 붙여넣기 ---- */
+  if($('#pastecard') && $('#paste-toggle')){
+    pasteSetOpen(true);
+    $('#paste-toggle').addEventListener('click',function(){ pasteSetOpen($('#pastebody').hidden); });
+    $('#paste-ta').addEventListener('input',function(){
+      if(PASTE.timer) clearTimeout(PASTE.timer);
+      PASTE.timer=setTimeout(pasteRender,200);
+    });
+    $('#paste-ta').addEventListener('paste',function(){ setTimeout(pasteRender,60); });
+    $('#paste-mall').addEventListener('change',pasteRender);
+    $('#btn-paste-add').addEventListener('click',pasteAdd);
+    $('#btn-paste-clear').addEventListener('click',function(){
+      $('#paste-ta').value=''; pasteRender(); $('#paste-ta').focus();
+    });
+  }
 
   $('#logbar').addEventListener('click',function(){
     S.logOpen=!S.logOpen;
