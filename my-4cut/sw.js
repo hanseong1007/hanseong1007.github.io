@@ -1,7 +1,7 @@
 /* 나만의 네컷 서비스워커 — 앱 껍데기를 저장해 지하주차장·행사장에서도 열린다.
  * 사진과 설정은 브라우저 저장소(IndexedDB·localStorage)에 있고 여기서 다루지 않는다.
  * 동기화(Apps Script) 요청은 다른 오리진이라 캐시하지 않는다. */
-var VERSION = 'm4c-v1';
+var VERSION = 'm4c-v2';
 var CACHE = 'my-4cut-' + VERSION;
 var BASE = new URL('./', self.location.href);
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'manifest.json',
