@@ -11,7 +11,7 @@
  *  준비 (한 번만)
  *   1) 구글 드라이브에서 새 스프레드시트를 만들고 이름을 '학원관리 플로우 동기화' 로 정합니다.
  *   2) 그 시트에서 [확장 프로그램 → Apps Script] 를 열고 이 코드를 붙여 넣고 저장합니다.
- *   3) 아래 KEY_TO_SET 에 원하는 동기화 암호를 적고 저장한 뒤, 함수 목록에서 setup() 을 한 번 실행합니다(권한 승인).
+ *   3) 함수 목록에서 setup() 을 한 번 실행합니다(권한 승인). 실행 로그에 만들어진 동기화 암호가 나옵니다.
  *   4) [배포 → 새 배포 → 웹 앱] · 실행: 나 · 액세스: 모든 사용자 → 나온 /exec 주소를 앱에 넣습니다.
  *
  *  코드를 고친 뒤에는 [배포 → 배포 관리 → 편집 → 새 버전] 으로 다시 배포해야 반영됩니다.
@@ -25,16 +25,19 @@ var SHEET_NAME = '동기화';
 var CHUNK = 45000;                       // 시트 한 칸에 들어가는 글자 수 (한도 50,000)
 var MAX_BYTES = 4500000;                 // 암호문 최대 길이
 
-/* ↓ 원하는 동기화 암호를 여기에 적고, 함수 목록에서 setup() 을 한 번 실행하세요. */
+/* ↓ 원하는 동기화 암호가 있으면 여기에 적어 두세요. 비워 두면 setup() 이 새 암호를 만들어 줍니다. */
 var KEY_TO_SET = '';
 
-/** 편집기에서 이 함수를 실행하면 KEY_TO_SET 의 암호와 시트가 준비됩니다. */
+/** 편집기에서 이 함수를 한 번 실행하면 동기화 암호와 시트가 준비되고, 실행 로그에 암호가 나옵니다. */
 function setup() {
+  var props = PropertiesService.getScriptProperties();
   var key = String(KEY_TO_SET || '').trim();
-  if (!key) throw new Error("KEY_TO_SET 에 원하는 동기화 암호를 먼저 적고 저장해 주세요");
-  PropertiesService.getScriptProperties().setProperty(PROP_KEY, key);
-  book_();
-  return '동기화 암호와 시트를 준비했습니다. 폰·PC 앱의 [⚙️ 설정]에 같은 암호를 넣으세요.';
+  if (!key) key = props.getProperty(PROP_KEY) || Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  props.setProperty(PROP_KEY, key);
+  var ss = book_();
+  var url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (err) { url = ''; }
+  return '동기화 암호: ' + key + '\n시트: ' + ss.getUrl() + '\n웹앱 주소: ' + (url || '(아직 배포 전 — 배포한 뒤 다시 확인하세요)');
 }
 
 /** 편집기에서 이 함수를 한 번 실행하면 동기화 암호가 정해집니다. */
