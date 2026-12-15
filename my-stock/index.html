@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f2f4a">
+<meta name="format-detection" content="telephone=no">
+<title>내 주식 관리 — 오늘 내 종목</title>
+<meta name="description" content="개인용 주식 관리 — 내 종목 평가손익, 물타기 계산, 오늘의 이슈, 매매 복기와 원칙, 암호화 시트 동기화">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230f2f4a'/%3E%3Cpath d='M13 44l11-13 8 7 10-14 9 10' fill='none' stroke='%236ee7b7' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='51' cy='34' r='4' fill='%23ff8f8f'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app" hidden>
+  <header class="top no-print">
+    <div class="top-row">
+      <div class="logo">📈</div>
+      <div class="brand">
+        <h1>내 주식 관리</h1>
+        <p>오늘 내 종목 · 내 폰 안에서</p>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btnRefresh" title="시세 새로고침" aria-label="시세 새로고침">⟳</button>
+        <span class="sync-dot" id="syncDot" title="구글 시트 동기화"></span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ═════════ 홈 ═════════ -->
+    <section class="view" id="v-home">
+      <div class="hero">
+        <div class="hero-top"><span>총 평가금액</span><span class="tiny" id="hAsOf"></span></div>
+        <div class="amount" id="hValue">0<small>원</small></div>
+        <div class="hero-pl">
+          <span id="hPl">0원</span>
+          <span class="pill" id="hPlPct">0%</span>
+        </div>
+        <div class="hero-grid">
+          <div><div class="k">총 매입금액</div><div class="v" id="hCost">0원</div></div>
+          <div><div class="k">오늘 손익</div><div class="v" id="hDay">-</div></div>
+          <div><div class="k">수익 중</div><div class="v" id="hCount">0 / 0</div></div>
+        </div>
+      </div>
+
+      <div class="idxstrip" id="idxStrip"></div>
+
+      <div class="row no-print">
+        <button class="btn primary" id="btnAddStock">＋ 종목 추가</button>
+        <button class="btn" id="btnPrintHome">🖨 A4 인쇄</button>
+      </div>
+
+      <div id="holdList"></div>
+
+      <div class="card" id="watchCard" hidden>
+        <div class="card-head"><h2>👀 관심 종목</h2><button class="more no-print" id="btnAddWatch">+ 추가</button></div>
+        <div id="watchList"></div>
+      </div>
+
+      <p class="tiny foot">시세는 네이버 금융 공개 자료를 무료로 받아 옵니다(약 20초 지연). 실제 주문·체결과 다를 수 있어요.</p>
+    </section>
+
+    <!-- ═════════ 계산 ═════════ -->
+    <section class="view" id="v-calc" hidden>
+      <div class="card">
+        <div class="card-head"><h2>🧮 물타기 계산기</h2><span class="tiny">손절·목표까지 한 번에</span></div>
+        <div class="pick" id="calcPicks"></div>
+        <div class="seg" id="calcMode">
+          <button data-mode="amount" class="on">금액으로</button>
+          <button data-mode="qty">수량으로</button>
+        </div>
+        <label class="field" id="calcAmountWrap">
+          <span>추가로 살 금액</span>
+          <input id="calcAmount" inputmode="numeric" placeholder="예) 500000" autocomplete="off">
+        </label>
+        <label class="field" id="calcQtyWrap" hidden>
+          <span>추가로 살 수량(주)</span>
+          <input id="calcQty" inputmode="numeric" placeholder="예) 10" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>살 때 가격(주당)</span>
+          <input id="calcPrice" inputmode="numeric" placeholder="비우면 지금 가격" autocomplete="off">
+        </label>
+        <div class="quick" id="calcQuick">
+          <button data-amt="100000">10만</button>
+          <button data-amt="300000">30만</button>
+          <button data-amt="500000">50만</button>
+          <button data-amt="1000000">100만</button>
+          <button data-amt="0">지우기</button>
+        </div>
+      </div>
+      <div id="calcOut"></div>
+    </section>
+
+    <!-- ═════════ 이슈 ═════════ -->
+    <section class="view" id="v-brief" hidden>
+      <div class="row no-print">
+        <button class="btn primary" id="btnBrief">📰 오늘 이슈 불러오기</button>
+        <span class="tiny" id="briefAt"></span>
+      </div>
+      <div class="idx-grid" id="briefIdx"></div>
+      <div id="briefList"></div>
+    </section>
+
+    <!-- ═════════ 복기 ═════════ -->
+    <section class="view" id="v-journal" hidden>
+      <div class="card">
+        <div class="card-head"><h2>💰 실현손익</h2><button class="more no-print" id="btnAddTrade">+ 매매 기록</button></div>
+        <div class="stat-grid" id="realStats"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>📒 매매 일지</h2><span class="tiny" id="tradeCount"></span></div>
+        <div id="tradeList"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>✅ 나만의 매매 원칙</h2><button class="more no-print" id="btnAddPrin">+ 추가</button></div>
+        <div class="tiny" style="margin:-2px 0 8px">살 때마다 한 번씩 확인해 보세요.</div>
+        <div id="prinList"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>✍️ 복기 노트</h2><button class="more no-print" id="btnAddReview">+ 쓰기</button></div>
+        <div id="reviewList"></div>
+        <div class="row no-print" style="margin-top:10px"><button class="btn" id="btnPrintJournal">🖨 복기 요약 A4 인쇄</button></div>
+      </div>
+    </section>
+
+    <!-- ═════════ 설정 ═════════ -->
+    <section class="view" id="v-set" hidden>
+      <div id="setBody"></div>
+    </section>
+  </main>
+
+  <button class="fab no-print" id="fab" aria-label="종목 추가">＋</button>
+
+  <nav class="tabs no-print" id="tabs">
+    <button data-go="home" class="on"><span class="ti">🏠</span>홈</button>
+    <button data-go="calc"><span class="ti">🧮</span>계산</button>
+    <button data-go="brief"><span class="ti">📰</span>이슈</button>
+    <button data-go="journal"><span class="ti">📒</span>복기</button>
+    <button data-go="set"><span class="ti">⚙️</span>설정</button>
+  </nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="printRoot" class="print-root"></div>
+
+<script src="js/core.js?v=1" defer></script>
+<script src="js/data.js?v=1" defer></script>
+<script src="js/quotes.js?v=1" defer></script>
+<script src="js/sync.js?v=1" defer></script>
+<script src="js/ui.js?v=1" defer></script>
+<script src="js/app.js?v=1" defer></script>
+</body>
+</html>

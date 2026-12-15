@@ -1,0 +1,17 @@
+{
+  "name": "내 주식 관리 — 오늘 내 종목",
+  "short_name": "내 주식",
+  "description": "내 종목 평가손익, 물타기 계산, 오늘의 이슈, 매매 복기",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f5f8",
+  "theme_color": "#0f2f4a",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
