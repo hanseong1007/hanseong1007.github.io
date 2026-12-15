@@ -773,14 +773,20 @@
       okText: '코드 복사',
       cancelText: '닫기',
       body:
-        '<div class="tiny" style="line-height:1.7">' +
-        '<b>1.</b> 구글 시트를 새로 만들고 이름을 <b>내 주식 관리 동기화</b>로 정합니다.<br>' +
-        '<b>2.</b> 그 시트에서 메뉴 <b>확장 프로그램 → Apps Script</b> 를 엽니다.<br>' +
-        '<b>3.</b> 아래 <b>코드 복사</b>를 눌러 편집기에 붙여넣고 저장(Ctrl+S)합니다.<br>' +
-        '<b>4.</b> <b>배포 → 새 배포 → 유형 웹앱 · 실행 나 · 액세스 모든 사용자</b> 로 배포하고 나온 <b>/exec</b> 주소를 복사합니다.<br>' +
-        '<b>5.</b> 이 화면 설정의 <b>Apps Script 웹앱 주소</b> 칸에 붙여넣고, <b>동기화 암호</b>를 정해 <b>연결하기</b>를 누릅니다.<br>' +
-        '다른 기기에서도 같은 주소·같은 암호를 넣으면 이어집니다.' +
+        '<div class="tiny" style="line-height:1.8">' +
+        '<b>이미 준비해 둔 것이 있어요.</b><br>' +
+        '· 구글 시트 <b>내 주식 관리 동기화</b> (탭: 동기화·기록·사용안내)<br>' +
+        '· Apps Script 웹앱(<b>/exec</b>) — 주소는 아래 칸에 이미 채워져 있습니다<br>' +
+        '그래서 <b>할 일은 하나</b>뿐입니다: <b>동기화 암호</b>(6자 이상)를 정해 <b>연결하기</b>를 누르면 끝.<br>' +
+        '폰과 PC 에서 <b>같은 암호</b>를 넣으면 같은 자료를 봅니다.' +
         '</div>' +
+        '<details style="margin-top:10px"><summary class="tiny" style="cursor:pointer;font-weight:700">직접 새로 만들고 싶다면 (4단계)</summary>' +
+        '<div class="tiny" style="line-height:1.7;margin-top:6px">' +
+        '<b>1.</b> 구글 시트를 새로 만들고 이름을 <b>내 주식 관리 동기화</b>로 정합니다.<br>' +
+        '<b>2.</b> 그 시트에서 <b>확장 프로그램 → Apps Script</b> 를 엽니다.<br>' +
+        '<b>3.</b> 아래 <b>코드 복사</b>로 붙여넣고 저장한 뒤, <b>배포 → 새 배포 → 웹앱(실행 나·액세스 모든 사용자)</b> 로 배포합니다.<br>' +
+        '<b>4.</b> 나온 <b>/exec</b> 주소를 앱의 주소 칸에 넣고 암호를 정해 연결합니다.' +
+        '</div></details>' +
         (code ? '<div class="code-box" id="gsCode">' + esc(code) + '</div>' : '<div class="tiny">코드를 불러오지 못했어요.</div>'),
       onOk: async function () {
         if (!code) { toast('코드가 없습니다', true); return false; }

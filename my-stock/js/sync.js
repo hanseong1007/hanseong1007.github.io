@@ -9,7 +9,14 @@
   'use strict';
   var M = global.MS, D = M.Data, LS = M.LS;
 
-  function info() { return M.readJSON(LS.sync, null) || { url: '', rev: 0, at: 0, key: '', auto: true }; }
+  /* 처음부터 채워 두는 동기화 주소 — 사용자는 암호만 정하면 된다 */
+  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzwsVJBxssG9KDNlgpZOV0mKHmaW24wUe1yubclL7uHmGl2HR8y7PhXanwQe4WCRBeT5w/exec';
+
+  function info() {
+    var o = M.readJSON(LS.sync, null) || { url: '', rev: 0, at: 0, key: '', auto: true };
+    if (!o.url) o.url = DEFAULT_URL;
+    return o;
+  }
   function saveInfo(o) { M.writeJSON(LS.sync, o); }
   function isOn() { var i = info(); return !!(i.url && i.key); }
 
