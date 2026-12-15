@@ -37,6 +37,7 @@
     cmp: { opt: 'mart', basis: 's', rows: [], cust: { rate: 1.35, fee: 10 } },
     cur: { base: null, item: null, ch: 'kd' },
     cost: { mats: {}, recipes: {} },
+    quote: { cur: null, saved: {} },
     stamp: { it: {}, row: {}, add: {}, del: {} }, wipe: 0,
     key: null, header: null, demo: false, dirty: false, allLimit: 160
   };
@@ -162,7 +163,7 @@
   }
   var saveState = C.debounce(function () {
     if (!S.key || S.demo) return;
-    var box = { v: 1, built: (S.header && S.header.built) || '', edits: S.edits, cmp: S.cmp, stamp: S.stamp, wipe: S.wipe, cost: S.cost };
+    var box = { v: 1, built: (S.header && S.header.built) || '', edits: S.edits, cmp: S.cmp, stamp: S.stamp, wipe: S.wipe, cost: S.cost, quote: S.quote };
     C.sealJSON(S.key, box, true).then(function (blob) {
       if (lsSet(K_STATE, blob)) { paintSave('저장됨'); } else { paintSave('저장 공간 부족'); }
     }).catch(function () { paintSave('저장 실패'); });
@@ -1043,6 +1044,7 @@
     paintWho();
     renderMat(); renderAll(); renderCompare(); renderSet();
     if (window.PMCost) PMCost.render();
+    if (window.PMQuote) PMQuote.render();
     paintSync();
     if (SYNC) SYNC.start();
     portalWrapNudge();
@@ -1099,6 +1101,9 @@
         if (st.cmp && Array.isArray(st.cmp.rows)) S.cmp = Object.assign(S.cmp, st.cmp);
         if (st.cost && typeof st.cost === 'object') {
           S.cost = { mats: st.cost.mats || {}, recipes: st.cost.recipes || {} };
+        }
+        if (st.quote && typeof st.quote === 'object') {
+          S.quote = { cur: st.quote.cur || null, saved: st.quote.saved || {} };
         }
         if (st.stamp) S.stamp = Object.assign({ it: {}, row: {}, add: {}, del: {} }, st.stamp);
         S.wipe = Number(st.wipe) || 0;
@@ -1195,6 +1200,7 @@
     saveState();
     renderMat(); renderAll(); renderCompare(); renderSet();
     if (window.PMCost) PMCost.render();
+    if (window.PMQuote) PMQuote.render();
     if (S.cur.base && !$('#sheet').hidden) openSheet(S.cur.base);
     if (n) toast('다른 기기의 변경 ' + n + '건을 불러왔습니다');
   }
@@ -1266,14 +1272,16 @@
   /* ═════════════ 이벤트 ═════════════ */
   function wire() {
     if (window.PMCost) PMCost.wire();
+    if (window.PMQuote) PMQuote.wire();
     $$('#tabs .tab').forEach(function (b) {
       b.onclick = function () {
         $$('#tabs .tab').forEach(function (x) { x.classList.toggle('on', x === b); });
         var t = b.dataset.tab;
-        ['mat', 'all', 'cmp', 'cost', 'set'].forEach(function (k) { $('#v-' + k).hidden = (k !== t); });
+        ['mat', 'all', 'cmp', 'cost', 'quote', 'set'].forEach(function (k) { $('#v-' + k).hidden = (k !== t); });
         if (t === 'all') renderAll();
         if (t === 'cmp') renderCompare();
         if (t === 'cost' && window.PMCost) PMCost.render();
+        if (t === 'quote' && window.PMQuote) PMQuote.render();
         if (t === 'set') renderSet();
       };
     });
@@ -1529,6 +1537,10 @@
   if (window.PMCost) PMCost.init(S, {
     toast: toast, ask: ask, persist: persistLocal, groups: groups, applyCost: applyCostToTable
   });
+  if (window.PMQuote) PMQuote.init(S, {
+    toast: toast, ask: ask, persist: persistLocal,
+    price: function (o) { return calc(o, 'kd'); }
+  });
 
   document.addEventListener('DOMContentLoaded', function () { wire(); boot(); });
 
@@ -1538,6 +1550,7 @@
     priceOf: priceOf, calc: calc, calcHana: calcHana, compareCalc: compareCalc,
     groups: groups, statusOf: statusOf,
     cost: function () { return S.cost; }, calcRecipe: function (id) { return window.PMCost.calcRecipe(S.cost.recipes[id]); },
+    quote: function () { return window.PMQuote && PMQuote.state(); },
     applyCostToTable: applyCostToTable
   };
 })();

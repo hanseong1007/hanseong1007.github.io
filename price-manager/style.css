@@ -438,3 +438,114 @@ main{max-width:920px;margin:0 auto;padding:12px 12px calc(24px + var(--safe-b))}
   body.printing #cost-print table{page-break-inside:auto}
   body.printing #cost-print tr{page-break-inside:avoid}
 }
+
+/* ───────── 🧾 견적서 (2026-12-15) ───────── */
+.qmeta{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px;box-shadow:var(--shadow)}
+.qmeta .qrow{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.qmeta label{display:block;font-size:11.5px;font-weight:800;color:var(--ink2)}
+.qmeta input{display:block;width:100%;height:42px;margin-top:4px;border:1px solid var(--line);border-radius:11px;
+  padding:0 11px;background:#fbfcfb;outline:none;font-weight:700;font-size:14px;color:var(--ink)}
+.qmeta input:focus{border-color:var(--brand-line);background:#fff;box-shadow:0 0 0 3px rgba(15,123,99,.1)}
+.qmeta .qno{display:flex;align-items:center;gap:7px;margin-top:10px;padding-top:9px;border-top:1px dashed var(--line2);
+  font-size:11.5px;font-weight:800;color:var(--muted)}
+.qmeta .qno b{font-size:13px;color:var(--brand-dark);letter-spacing:-.2px}
+.qmeta .qno .qstate{margin-left:auto;font-weight:700;color:#87948d}
+
+.qadd{position:relative;background:#fff;border:1px solid var(--line);border-radius:16px;padding:11px;
+  margin-bottom:10px;box-shadow:var(--shadow)}
+.qbcrow{display:flex;gap:7px;align-items:flex-end;margin-top:8px}
+.qbcrow label{flex:1;min-width:0;font-size:11.5px;font-weight:800;color:var(--ink2);display:block}
+.qbcrow input{display:block;width:100%;height:42px;margin-top:4px;border:1px solid var(--line);border-radius:11px;
+  padding:0 11px;background:#fbfcfb;outline:none;font-weight:800;letter-spacing:.4px;font-variant-numeric:tabular-nums}
+.qbcrow input:focus{border-color:var(--brand-line);background:#fff;box-shadow:0 0 0 3px rgba(15,123,99,.1)}
+.qbcrow .btn{white-space:nowrap;padding:10px 12px;font-size:13px}
+.qadd .sug{left:11px;right:11px;top:58px}
+
+.qsum{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.qsum div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:11px;
+  color:var(--muted);font-weight:700;box-shadow:var(--shadow)}
+.qsum div.wide{grid-column:1/-1;display:flex;align-items:baseline;gap:6px}
+.qsum b{font-size:16px;color:var(--ink);letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.qsum em{font-style:normal;font-size:11px;color:var(--muted);font-weight:700}
+.qsum .s1 b{font-size:13px;margin:0 1px}
+.qsum .c b{color:var(--ink2)}
+.qsum .m b{color:var(--brand-dark)}
+.qsum .n b{color:#1b5e8f}
+.qsum .mg b,.qsum .mg2 b{font-size:14px}
+.qsum .mg b{color:var(--ok)}
+.qsum .mg2 b{color:#1b5e8f}
+.qsum .bad{grid-column:1/-1;color:var(--danger);background:var(--danger-soft);border-color:#f2d4d1}
+
+.qlist{display:flex;flex-direction:column;gap:8px}
+.qline{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow)}
+.qline .qt{display:flex;align-items:flex-start;gap:8px}
+.qline .qn{flex:1;min-width:0}
+.qline .qn b{font-size:14px;letter-spacing:-.2px;word-break:break-all}
+.qline .qn span{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-top:1px;word-break:break-all}
+.qline .qrm{border:0;background:none;color:var(--muted);font-size:15px;line-height:1;padding:2px 3px}
+.qline .qctl{display:flex;align-items:center;gap:8px;margin-top:8px}
+.qline .qty{display:flex;align-items:center;gap:5px}
+.qline .qty button{width:34px;height:32px;border:1px solid var(--line);border-radius:9px;background:#fff;
+  font-size:16px;font-weight:800;color:var(--ink2);line-height:1}
+.qline .qty input{width:52px;height:32px;text-align:center;border:1px solid var(--brand-line);border-radius:9px;
+  background:#fbfdfc;font-weight:800;font-size:14px;outline:none;font-variant-numeric:tabular-nums}
+.qline .qmul{font-size:11.5px;font-weight:700;color:var(--muted)}
+.qline .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px;padding-top:7px;
+  border-top:1px dashed var(--line2)}
+.qline .nums span{min-width:0}
+.qline .nums i{display:block;font-style:normal;font-size:10px;color:var(--muted);font-weight:800}
+.qline .nums b{display:block;font-size:13.5px;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+.qline .nums em{display:block;font-style:normal;font-size:10px;color:var(--muted);font-weight:700;
+  font-variant-numeric:tabular-nums}
+.qline .nums .c b{color:var(--ink2)}
+.qline .nums .m b{color:var(--brand-dark)}
+.qline .nums .n b{color:#1b5e8f}
+.qacts{margin-top:0}
+.qmode{height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 10px;
+  font-size:12.5px;font-weight:800;color:var(--ink2);flex:1 1 160px;min-width:0}
+
+/* 저장한 견적서 */
+.qsv{background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 12px;box-shadow:var(--shadow)}
+.qsv .qs-t{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.qsv .qs-t b{font-size:14px;letter-spacing:-.2px}
+.qsv .qs-t span{font-size:12px;color:var(--ink2);font-weight:700}
+.qsv .qs-s{font-size:11px;color:var(--muted);font-weight:600;margin-top:3px;line-height:1.45}
+.qsv .qs-s .dim{color:#9aa8a1}
+.qsv .qs-a{display:flex;gap:6px;margin-top:8px}
+.qsv .qs-a .btn{flex:0 1 auto;min-width:0}
+
+/* 바코드 스캔 */
+.scanstage{position:relative;background:#0d1512;border-radius:16px;overflow:hidden;aspect-ratio:4/3;margin-bottom:10px}
+.scanstage video{width:100%;height:100%;object-fit:cover;display:block;background:#0d1512}
+.scanbox{position:absolute;inset:20% 8%;border:2px solid rgba(255,255,255,.9);border-radius:12px;
+  box-shadow:0 0 0 999px rgba(0,0,0,.32);pointer-events:none}
+#qs-hits .irow{text-align:left;width:100%}
+
+@media (max-width:380px){
+  .qmeta .qrow{grid-template-columns:1fr}
+  .qbcrow{flex-wrap:wrap}
+  .qbcrow label{flex:1 1 100%}
+  .qline .nums b{font-size:12.5px}
+}
+
+/* 바코드 품목 고르기 (한 바코드에 여러 품목) */
+.qpick{margin-top:9px;border-top:1px dashed var(--line2);padding-top:9px}
+.qpick[hidden]{display:none}
+.qpick .qp-head{font-size:11.5px;font-weight:800;color:var(--ink2);margin-bottom:6px}
+.qpick .qp-head b{color:var(--brand-dark)}
+.qpick .note{margin:2px 0 0}
+.qp-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto}
+.qp-list button{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;
+  border-radius:11px;padding:8px 10px;box-shadow:var(--shadow)}
+.qp-list button:active{border-color:var(--brand-line)}
+.qp-list b{display:block;font-size:13px}
+.qp-list span{display:block;font-size:11px;color:var(--muted);font-weight:600;margin-top:2px}
+
+/* 견적서 — PC 에서는 카드를 두 줄로, 합계는 네 칸으로 (파일 뒤쪽 기본 규칙보다 뒤에 와야 이긴다) */
+@media (min-width:760px){
+  .qlist{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+  .qsum{grid-template-columns:repeat(4,1fr)}
+  .qsum div.wide{grid-column:auto}
+  .qsum .bad{grid-column:1/-1}
+  .qline .nums b{font-size:14px}
+}

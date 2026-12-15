@@ -60,6 +60,7 @@
   <button class="tab" data-tab="all"><span class="em">📋</span><span>전체품목</span></button>
   <button class="tab" data-tab="cmp"><span class="em">⚖️</span><span>가격비교</span></button>
   <button class="tab" data-tab="cost"><span class="em">🧮</span><span>원가계산</span></button>
+  <button class="tab" data-tab="quote"><span class="em">🧾</span><span>견적서</span></button>
   <button class="tab" data-tab="set"><span class="em">⚙️</span><span>설정</span></button>
 </nav>
 
@@ -177,6 +178,52 @@
       </div>
       <div class="clist" id="cr-list"></div>
     </div>
+  </section>
+
+  <!-- ───────── 견적서 ───────── -->
+  <section class="view" id="v-quote" hidden>
+    <div class="qmeta">
+      <div class="qrow">
+        <label>거래처<input id="q-cust" type="text" autocomplete="off" placeholder="예: ○○마트"></label>
+        <label>견적일자<input id="q-date" type="date"></label>
+      </div>
+      <label>비고<input id="q-note" type="text" autocomplete="off" placeholder="예: 12월 정기 납품"></label>
+      <div class="qno"><span>견적번호</span><b id="q-no">-</b><span class="qstate" id="q-state">자동 저장</span></div>
+    </div>
+
+    <div class="qadd">
+      <div class="searchbox">
+        <span class="mag">🔍</span>
+        <input id="q-q" type="search" autocomplete="off" placeholder="품명 · 규격 · 바코드로 찾기">
+        <button class="clr" id="q-clr" type="button" hidden>✕</button>
+      </div>
+      <div class="sug" id="q-sug" hidden></div>
+      <div class="qbcrow">
+        <label>바코드<input id="q-bc" type="text" inputmode="numeric" autocomplete="off" placeholder="숫자 넣고 Enter"></label>
+        <button class="btn soft" id="q-bc-add" type="button">추가</button>
+        <button class="btn primary" id="q-scan" type="button">📷 스캔</button>
+      </div>
+      <div class="qpick" id="q-pick" hidden></div>
+    </div>
+
+    <div class="qsum" id="q-sum"></div>
+    <div class="qlist" id="q-list"></div>
+
+    <div class="rowbtn qacts">
+      <button class="btn primary" id="q-print" type="button">🖨 A4 인쇄</button>
+      <select class="qmode" id="q-printmode" aria-label="인쇄 기준">
+        <option value="cust-mart">납품처용 · 마트납품가</option>
+        <option value="cust-nh">납품처용 · 농협납품가</option>
+        <option value="all">원가 포함 전체</option>
+      </select>
+    </div>
+    <div class="rowbtn qacts">
+      <button class="btn soft" id="q-save" type="button">💾 견적서 저장</button>
+      <button class="btn soft" id="q-open" type="button">📂 저장한 견적서</button>
+      <button class="btn soft" id="q-new" type="button">＋ 새 견적서</button>
+    </div>
+    <p class="note">금액은 경덕 시트 계산식 그대로입니다 — 원가 = 매입원가×중량+포장비, 마트납품가 · 농협납품가.
+      수량을 바꾸면 합계가 함께 바뀌고, 작성 중인 견적서는 이 기기와 구글 시트에 암호로 저장됩니다.</p>
   </section>
 
   <!-- ───────── 설정 ───────── -->
@@ -389,6 +436,38 @@
   </div>
 </div>
 
+<!-- ═══════════ 바코드 스캔 (견적서) ═══════════ -->
+<div class="sheet" id="qscan" hidden aria-modal="true" role="dialog">
+  <header class="shead">
+    <button class="iconbtn" id="qs-back" type="button">←</button>
+    <div class="stitle"><b>바코드 스캔</b><span id="qs-msg">카메라를 켜는 중…</span></div>
+  </header>
+  <div class="sbody">
+    <div class="scanstage">
+      <video id="qs-video" playsinline muted autoplay></video>
+      <div class="scanbox" aria-hidden="true"></div>
+    </div>
+    <div class="rowbtn">
+      <button class="btn soft" id="qs-photo" type="button">🖼 사진으로 읽기</button>
+      <button class="btn soft" id="qs-type" type="button">⌨ 번호로 입력</button>
+    </div>
+    <input type="file" id="qs-file" accept="image/*" capture="environment" hidden>
+    <div class="slisthead" id="qs-hitshead" hidden><span>이 바코드의 품목</span><span>눌러서 담기</span></div>
+    <div class="ilist" id="qs-hits"></div>
+  </div>
+</div>
+
+<!-- ═══════════ 저장한 견적서 ═══════════ -->
+<div class="sheet" id="qsaved" hidden aria-modal="true" role="dialog">
+  <header class="shead">
+    <button class="iconbtn" id="qsv-back" type="button">←</button>
+    <div class="stitle"><b>저장한 견적서</b><span id="qsv-sub">-</span></div>
+  </header>
+  <div class="sbody">
+    <div class="ilist" id="qsv-list"></div>
+  </div>
+</div>
+
 <!-- ═══════════ A4 인쇄 전용 ═══════════ -->
 <div id="cost-print" aria-hidden="true"></div>
 
@@ -401,6 +480,7 @@
 <script src="pm-import.js"></script>
 <script src="sync.js"></script>
 <script src="cost.js"></script>
+<script src="quote.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
