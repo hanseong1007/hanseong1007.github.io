@@ -304,7 +304,7 @@
         { k: 'annual', label: '연 감가', cls: 'num', fmt: function (r) { return U.fmt(r.annual); } },
         { k: 'book', label: '장부가', cls: 'num', fmt: function (r) { return '<b>' + U.fmt(r.book) + '</b>'; }, raw: true }
       ],
-      rows: rows, onRow: D.isManager(u) ? assetForm : null,
+      rows: rows, onRow: D.isManager(u) ? assetForm : null, key: 'assets', search: true, searchPlace: '자산·분류·부서 검색',
       empty: '등록된 고정자산이 없습니다', emptyIcon: '🏷️', emptyHint: D.isManager(u) ? '+ 등록 또는 엑셀 붙여넣기로 시작하세요.' : ''
     });
     h += '<p class="tiny muted" style="margin:8px 0 0">정액법으로 계산합니다: (취득가 − 잔존가) ÷ 내용연수. 오늘 기준 장부가입니다.</p></div>';
@@ -331,7 +331,7 @@
             return '<span class="chip ' + cls + '">' + esc(r.status) + '</span>' + (r.receipt ? ' 📎' : '');
           }, raw: true }
         ],
-        rows: rows, onRow: expenseDetail,
+        rows: rows, onRow: expenseDetail, key: 'expenses', search: true, searchPlace: '내용·항목·신청자 검색',
         empty: '경비 기록이 없습니다', emptyIcon: '🧾', emptyHint: '+ 경비 올리기로 시작하세요.'
       }) + '</div>';
     return h;
@@ -367,7 +367,7 @@
           { k: 'km', label: 'km', cls: 'num' },
           { k: 'cost', label: '비용', cls: 'num', fmt: function (r) { return U.fmt(r.cost); } }
         ],
-        rows: trips, empty: '배차 기록이 없습니다', emptyIcon: '🚐'
+        rows: trips, key: 'trips', search: true, searchPlace: '용도·행선지·차량 검색', empty: '배차 기록이 없습니다', emptyIcon: '🚐'
       }) + '</div>';
     return h;
   }
@@ -393,7 +393,7 @@
           return '<button class="btn sm ghost" data-in="' + r.id + '">입고</button> <button class="btn sm ghost" data-out="' + r.id + '">출고</button>';
         }, raw: true }
       ],
-      rows: rows, empty: '품목이 없습니다', emptyIcon: '📦'
+      rows: rows, key: 'stock', search: true, searchPlace: '품목·분류·장소 검색', empty: '품목이 없습니다', emptyIcon: '📦'
     });
     h += '</div>';
     var moves = s.moves.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 20);

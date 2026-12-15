@@ -423,7 +423,7 @@
           { k: 'time', label: '시간', fmt: function (r) { return r.from + '~' + r.to; } },
           { k: 'act', label: '', fmt: function (r) { return '<button class="btn sm soft" data-min="' + r.id + '">회의록</button>'; }, raw: true }
         ],
-        rows: upcoming, empty: '예약이 없습니다', emptyIcon: '📅'
+        rows: upcoming, key: 'meet', search: true, searchPlace: '회의·회의실 검색', empty: '예약이 없습니다', emptyIcon: '📅'
       }) + '</div>';
     return h;
   }

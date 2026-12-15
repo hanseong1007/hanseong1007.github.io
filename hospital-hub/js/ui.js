@@ -102,7 +102,7 @@
     var s = st();
     $('#orgLogo').textContent = s.org.logo || '🏥';
     $('#orgName').textContent = s.org.name;
-    $('#meLine').textContent = meU.name + ' · ' + meU.dept + ' · ' + roleLabel(meU);
+    $('#meLine').textContent = meU.name + ' · ' + meU.dept + ' · ' + roleLabel(meU) + (s.settings.demo ? ' · 시연용' : '');
     buildNav();
     var v = UI.View[UI.current] || UI.View.home;
     var el = $('#view');

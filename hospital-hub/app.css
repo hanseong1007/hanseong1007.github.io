@@ -220,6 +220,13 @@ button.tile:active { transform: scale(.985); }
 .empty-h { font-size: 12px; margin-top: 3px; }
 
 /* ---------- 표 ---------- */
+.tbl-search { margin-bottom: 8px; }
+.tbl-search input {
+  width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 11px;
+  background: #fbfdfe; font-size: 14px; outline: none;
+}
+.tbl-search input:focus { border-color: var(--brand2); background: #fff; box-shadow: 0 0 0 3px rgba(27, 135, 168, .12); }
+.tbl th[data-sort]:active { background: #eef4f7; }
 .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl th, .tbl td { padding: 8px 9px; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: middle; }

@@ -214,6 +214,7 @@
           { k: 'd', label: '남은 날', fmt: function (r) { return '<span class="chip ' + (r.d < 0 ? 'bad' : r.d <= 7 ? 'bad' : r.d <= 30 ? 'warn' : 'ok') + '">' + dtext(r.d) + '</span>'; }, raw: true }
         ],
         rows: rows, onRow: D.isManager(u) ? function (r) { equipForm(s.equipment.filter(function (x) { return x.id === r.id; })[0]); } : null,
+        key: 'equip', search: true, searchPlace: '장비·부서 검색',
         empty: '등록된 장비가 없습니다', emptyIcon: '🔧'
       }) + '</div>';
     return h;

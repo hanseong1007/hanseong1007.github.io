@@ -378,31 +378,79 @@
   }
 
   /* ---------- 표 ---------- */
-  var TBL = {}, TBLSEQ = 0;
+  var TBL = {}, TBLSEQ = 0, TBLSTATE = {};
+  function tblState(key) {
+    if (!TBLSTATE[key]) TBLSTATE[key] = { q: '', sort: null, dir: 1 };
+    return TBLSTATE[key];
+  }
   function table(opt) {
     var cols = opt.cols;
-    var rows = opt.rows || [];
-    if (!rows.length) {
-      return '<div class="empty"><div class="empty-ic">' + (opt.emptyIcon || '📄') + '</div>' +
-        '<div class="empty-t">' + esc(opt.empty || '아직 자료가 없습니다') + '</div>' +
-        (opt.emptyHint ? '<div class="empty-h">' + esc(opt.emptyHint) + '</div>' : '') + '</div>';
+    var rows = (opt.rows || []).slice();
+    var key = opt.key || null;
+    var stt = key ? tblState(key) : null;
+    if (stt && opt.search && stt.q) {
+      var q = stt.q.toLowerCase();
+      rows = rows.filter(function (r) {
+        return cols.some(function (c) {
+          var v = c.fmt ? c.fmt(r) : r[c.k];
+          var tmp = document.createElement('div'); tmp.innerHTML = String(v == null ? '' : v);
+          return tmp.textContent.toLowerCase().indexOf(q) >= 0;
+        });
+      });
     }
-    var tid = 'tbl' + (++TBLSEQ);
-    if (opt.onRow) TBL[tid] = { rows: rows, onRow: opt.onRow };
-    var head = cols.map(function (c) {
-      return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + (c.w ? ' style="min-width:' + c.w + '"' : '') + '>' + esc(c.label) + '</th>';
-    }).join('');
-    var body = rows.map(function (r, i) {
-      var tds = cols.map(function (c) {
-        var v = c.fmt ? c.fmt(r, i) : (r[c.k] == null ? '' : r[c.k]);
-        return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + (c.raw ? v : esc(v)) + '</td>';
+    if (stt && stt.sort) {
+      var col = cols.filter(function (c) { return (c.k || c.label) === stt.sort; })[0];
+      if (col) {
+        rows.sort(function (a, b) {
+          var x = a[col.k], y = b[col.k];
+          if (col.sortVal) { x = col.sortVal(a); y = col.sortVal(b); }
+          if (typeof x === 'number' && typeof y === 'number') return (x - y) * stt.dir;
+          return String(x == null ? '' : x).localeCompare(String(y == null ? '' : y), 'ko') * stt.dir;
+        });
+      }
+    }
+    var body;
+    if (!rows.length) {
+      body = '<div class="empty"><div class="empty-ic">' + (opt.emptyIcon || '📄') + '</div>' +
+        '<div class="empty-t">' + (stt && stt.q ? '「' + esc(stt.q) + '」에 해당하는 자료가 없습니다' : esc(opt.empty || '아직 자료가 없습니다')) + '</div>' +
+        (opt.emptyHint ? '<div class="empty-h">' + esc(opt.emptyHint) + '</div>' : '') + '</div>';
+    } else {
+      var tid = 'tbl' + (++TBLSEQ);
+      TBL[tid] = { rows: rows, onRow: opt.onRow };
+      var head = cols.map(function (c) {
+        var k = c.k || c.label;
+        var arrow = stt && stt.sort === k ? (stt.dir > 0 ? ' ▲' : ' ▼') : '';
+        var sortable = stt && opt.sortable !== false && c.noSort !== true;
+        return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + (c.w ? ' style="min-width:' + c.w + '"' : '') +
+          (sortable ? ' data-sort="' + esc(k) + '" style="cursor:pointer"' : '') + '>' + esc(c.label) + arrow + '</th>';
       }).join('');
-      return '<tr' + (opt.onRow ? ' class="clickable" data-row="' + i + '"' : '') + '>' + tds + '</tr>';
-    }).join('');
-    return '<div class="tbl-wrap"><table class="tbl"' + (opt.onRow ? ' data-tbl="' + tid + '"' : '') + '><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+      var bodyRows = rows.map(function (r, i) {
+        var tds = cols.map(function (c) {
+          var v = c.fmt ? c.fmt(r, i) : (r[c.k] == null ? '' : r[c.k]);
+          return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + (c.raw ? v : esc(v)) + '</td>';
+        }).join('');
+        return '<tr' + (opt.onRow ? ' class="clickable" data-row="' + i + '"' : '') + '>' + tds + '</tr>';
+      }).join('');
+      body = '<div class="tbl-wrap"><table class="tbl"' + (opt.onRow ? ' data-tbl="' + tid + '"' : '') + '><thead><tr>' + head + '</tr></thead><tbody>' + bodyRows + '</tbody></table></div>';
+    }
+    if (!key) return body;
+    return '<div data-tblbox="' + esc(key) + '">' +
+      (opt.search ? '<div class="tbl-search"><input type="search" data-tblq="' + esc(key) + '" placeholder="' +
+        esc(opt.searchPlace || '검색') + '" value="' + esc(stt.q) + '" aria-label="' + esc(opt.searchPlace || '검색') + '"></div>' : '') +
+      body + '</div>';
   }
   /* 줄을 누르면 상세 열기 — 표를 다시 그려도 그대로 동작하게 문서에서 한 번만 받는다 */
   document.addEventListener('click', function (e) {
+    var th = e.target && e.target.closest ? e.target.closest('th[data-sort]') : null;
+    if (th) {
+      var box = th.closest('[data-tblbox]');
+      if (!box) return;
+      var key = box.getAttribute('data-tblbox');
+      var s = tblState(key), k = th.getAttribute('data-sort');
+      if (s.sort === k) s.dir = -s.dir; else { s.sort = k; s.dir = 1; }
+      redrawBox(key);
+      return;
+    }
     var tr = e.target && e.target.closest ? e.target.closest('tr[data-row]') : null;
     if (!tr) return;
     var tbl = tr.closest('[data-tbl]');
@@ -412,6 +460,35 @@
     var row = spec.rows[Number(tr.getAttribute('data-row'))];
     if (row) spec.onRow(row);
   });
+  document.addEventListener('input', function (e) {
+    var inp = e.target;
+    if (!inp || !inp.getAttribute || !inp.getAttribute('data-tblq')) return;
+    var key = inp.getAttribute('data-tblq');
+    var s = tblState(key);
+    s.q = inp.value;
+    redrawBox(key, inp.value);
+  });
+  function redrawBox(key, keepValue) {
+    var box = document.querySelector('[data-tblbox="' + key + '"]');
+    var fn = HH._tblRender[key];
+    if (!box || !fn) return;
+    var html = fn();
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    var nb = tmp.querySelector('[data-tblbox]');
+    if (!nb) return;
+    box.innerHTML = nb.innerHTML;
+    if (keepValue != null) {
+      var inp = box.querySelector('[data-tblq]');
+      if (inp) { inp.value = keepValue; try { inp.focus(); inp.setSelectionRange(keepValue.length, keepValue.length); } catch (err) { } }
+    }
+  }
+  HH._tblRender = {};
+  function bindTables() { /* 표는 _tblRender 로 스스로 다시 그립니다 */ }
+  function tableKeyed(opt) {
+    if (opt.key) HH._tblRender[opt.key] = function () { return table(opt); };
+    return table(opt);
+  }
   function bindRows(root, opt) {
     if (!opt.onRow) return;
     $$('tr[data-row]', root).forEach(function (tr) {
@@ -522,7 +599,7 @@
   HH.form = form;
   HH.formHTML = formHTML;
   HH.readForm = readForm;
-  HH.table = table;
+  HH.table = tableKeyed;
   HH.bindRows = bindRows;
   HH.csv = csvDownload;
   HH.parseTSV = parseTSV;

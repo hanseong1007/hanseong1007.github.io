@@ -197,7 +197,7 @@
         { k: 'createdAt', label: '올린 날', fmt: function (r) { return new Date(r.createdAt).toLocaleDateString('ko-KR', { month: '2-digit', day: '2-digit' }); } },
         { k: 'go', label: '', fmt: function () { return '<button class="btn sm soft" data-open="1">열기</button>'; }, raw: true }
       ],
-      rows: rows, onRow: detail,
+      rows: rows, onRow: detail, key: 'appr-' + sub(), search: true, searchPlace: '제목·기안자·문서번호 검색',
       empty: sub() === 'todo' ? '내가 결재할 문서가 없습니다' : '문서가 없습니다', emptyIcon: '✅',
       emptyHint: sub() === 'todo' ? '결재 차례가 되면 여기에 나타납니다.' : '오른쪽 위 [기안 작성]으로 시작하세요.'
     }) + '</div>';

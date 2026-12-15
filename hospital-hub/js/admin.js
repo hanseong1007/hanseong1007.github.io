@@ -316,7 +316,7 @@
           return '<button class="btn sm ghost" data-pin="' + r.id + '">PIN</button>';
         }, raw: true }
       ],
-      rows: rows, onRow: editStaff, empty: '직원이 없습니다', emptyIcon: '👥', emptyHint: '+ 직원 추가로 시작하세요.'
+      rows: rows, onRow: editStaff, key: 'staff', search: true, searchPlace: '이름·부서·직책 검색', empty: '직원이 없습니다', emptyIcon: '👥', emptyHint: '+ 직원 추가로 시작하세요.'
     });
     h += '<p class="tiny muted" style="margin:8px 0 0">줄을 누르면 이름·부서·권한을 고칠 수 있습니다.</p></div>';
     var log = s.logs.slice(0, 5);
@@ -400,7 +400,7 @@
           { k: 'act', label: '한 일' },
           { k: 'detail', label: '내용', fmt: function (r) { return '<span class="tiny muted">' + esc(r.detail || '') + '</span>'; }, raw: true }
         ],
-        rows: rows, empty: '기록이 없습니다', emptyIcon: '🛡️'
+        rows: rows, key: 'logs', search: true, searchPlace: '사람·한 일·내용 검색', empty: '기록이 없습니다', emptyIcon: '🛡️'
       }) + '<p class="tiny muted" style="margin:8px 0 0">로그인·로그인 실패·기안·승인·직원 변경·PIN 재발급이 남습니다.</p></div>';
     return h;
   }
