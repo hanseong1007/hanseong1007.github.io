@@ -216,6 +216,25 @@
     return Object.keys(map).map(function (k) { return map[k]; });
   }
 
+  /* 매매 원칙은 기기마다 기본 6개를 스스로 만들어 id 가 서로 다르다.
+     id 로만 합치면 기기를 하나 더 붙일 때마다 같은 원칙이 6개씩 늘어나므로,
+     글자까지 같은 원칙은 가장 최근 것 하나만 남긴다. */
+  function mergePrinciples(a, b, tomb) {
+    var list = mergeList(a, b, tomb);
+    var byText = {}, out = [];
+    list.forEach(function (p) {
+      var k = String(p.text || '').trim();
+      if (!k) { out.push(p); return; }
+      var old = byText[k];
+      if (!old) { byText[k] = p; out.push(p); return; }
+      if (n(p.upd) >= n(old.upd)) {
+        out[out.indexOf(old)] = p;
+        byText[k] = p;
+      }
+    });
+    return out;
+  }
+
   function mergeStates(local, remote) {
     if (!remote) return local;
     var tomb = Object.assign({}, local.tomb || {}, remote.tomb || {});
@@ -224,7 +243,7 @@
       stocks: mergeList(local.stocks, remote.stocks, tomb),
       watch: mergeList(local.watch, remote.watch, tomb),
       trades: mergeList(local.trades, remote.trades, tomb),
-      principles: mergeList(local.principles, remote.principles, tomb),
+      principles: mergePrinciples(local.principles, remote.principles, tomb),
       reviews: mergeList(local.reviews, remote.reviews, tomb),
       settings: local.settings,
       tomb: tomb,
