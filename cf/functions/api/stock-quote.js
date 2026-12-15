@@ -69,7 +69,8 @@ function quoteFrom(x) {
 }
 
 async function quotes(codes) {
-  const list = codes.split(',').map(s => s.trim()).filter(s => /^\d{6}$/.test(s)).slice(0, 20);
+  /* 종목코드는 숫자 6자리뿐 아니라 알파벳이 섞인 신종목 코드도 있다(채비 0011T0, ACE K반도체TOP2+ 0210A0) */
+  const list = codes.split(',').map(s => s.trim()).filter(s => /^[0-9A-Za-z]{6}$/.test(s)).slice(0, 20);
   if (!list.length) return { ok: true, quotes: [], missing: [] };
   const url = 'https://polling.finance.naver.com/api/realtime/domestic/stock/' + list.join(',');
   const j = await getJSON(url);
