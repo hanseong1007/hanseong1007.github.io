@@ -73,62 +73,44 @@ function tab_(ss) {
 }
 function norm_(v) { return String(v == null ? '' : v).trim().toLowerCase().slice(0, 64) || 'stock'; }
 
-/* A열 key → B열 값 */
-function readAll_(sh) {
-  var map = {}, lr = sh.getLastRow();
-  if (lr < 2) return map;
-  var rows = sh.getRange(2, 1, lr - 1, 2).getValues();
+/* ─────────── 읽기: 2행부터 key/value 를 훑어 meta + chunk 로 되살린다 ─────────── */
+function readDoc_(sh, doc) {
+  var lr = sh.getLastRow();
+  if (lr < 2) return null;
+  var rows = sh.getRange(2, 1, lr - 1, 3).getValues();
+  var meta = null, chunks = {};
   for (var i = 0; i < rows.length; i++) {
     var k = String(rows[i][0] == null ? '' : rows[i][0]).trim();
     if (!k) continue;
-    map[k] = { row: i + 2, v: String(rows[i][1] == null ? '' : rows[i][1]) };
+    if (k === 'meta:' + doc) {
+      try { meta = JSON.parse(String(rows[i][1] == null ? '' : rows[i][1])); } catch (e) { meta = null; }
+    } else if (k.indexOf('chunk:' + doc + ':') === 0) {
+      chunks[k.slice(('chunk:' + doc + ':').length)] = String(rows[i][1] == null ? '' : rows[i][1]);
+    }
   }
-  return map;
-}
-function writeKV_(sh, key, value, map) {
-  if (map && map[key]) {
-    sh.getRange(map[key].row, 2, 1, 2).setValues([[value, String(Date.now())]]);
-    return;
+  if (!meta) return null;
+  var n = Number(meta.chunks) || 0, text = '';
+  for (var j = 0; j < n; j++) {
+    if (!(j in chunks)) return null;      /* 일부가 없으면 깨진 자료로 본다 */
+    text += chunks[j];
   }
-  sh.appendRow([key, value, String(Date.now())]);
-}
-function clearPrefix_(sh, prefix, map) {
-  Object.keys(map).forEach(function (k) {
-    if (k.indexOf(prefix) === 0) sh.getRange(map[k].row, 1, 1, 3).setValues([['', '', '']]);
-  });
-}
-function writeChunks_(sh, prefix, meta, text, map) {
-  clearPrefix_(sh, prefix, map);
-  var n = Math.ceil(text.length / CHUNK) || 1;
-  meta.chunks = n;
-  var rows = [];
-  for (var i = 0; i < n; i++) rows.push([prefix + '#' + i, text.slice(i * CHUNK, (i + 1) * CHUNK), String(Date.now())]);
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 3).setValues(rows);
-  writeKV_(sh, prefix + '#meta', JSON.stringify(meta), map);
-}
-function readChunks_(prefix, map) {
-  var metaRaw = map[prefix + '#meta'];
-  if (!metaRaw || !metaRaw.v) return null;
-  var meta;
-  try { meta = JSON.parse(metaRaw.v); } catch (e) { return null; }
-  var n = Number(meta.chunks) || 0, out = '';
-  for (var i = 0; i < n; i++) {
-    var c = map[prefix + '#' + i];
-    if (!c) return null;
-    out += c.v;
-  }
-  meta.text = out;
-  return meta;
+  return { rev: Number(meta.rev) || 0, at: Number(meta.at) || 0, n: Number(meta.n) || 0,
+           iv: String(meta.iv || ''), ct: text };
 }
 
-/* ─────────── 문서 하나 ─────────── */
-function readDoc_(sh, doc) {
-  var map = readAll_(sh);
-  var m = readChunks_('doc:' + doc, map);
-  if (!m) return null;
-  return { rev: Number(m.rev) || 0, at: Number(m.at) || 0, n: Number(m.n) || 0,
-           iv: String(m.iv || ''), ct: m.text || '' };
+/* ─────────── 쓰기: 동기화 탭을 통째로 다시 쓴다(찌꺼기 행이 남지 않게) ─────────── */
+function writeDoc_(sh, doc, meta, text) {
+  var lr = sh.getLastRow();
+  if (lr >= 2) sh.getRange(2, 1, lr - 1, 3).clearContent();
+  var n = Math.ceil(text.length / CHUNK) || 1;
+  meta.chunks = n;
+  var now = String(Date.now());
+  var rows = [['meta:' + doc, JSON.stringify(meta), now]];
+  for (var i = 0; i < n; i++) rows.push(['chunk:' + doc + ':' + i, text.slice(i * CHUNK, (i + 1) * CHUNK), now]);
+  sh.getRange(2, 1, rows.length, 3).setValues(rows);
+  return n;
 }
+
 function getDoc_(ss, body) {
   var doc = norm_(body.doc);
   var sh = tab_(ss);
@@ -136,20 +118,20 @@ function getDoc_(ss, body) {
   if (!m) return { ok: true, doc: doc, rev: 0, at: 0, n: 0, iv: '', ct: '' };
   return { ok: true, doc: doc, rev: m.rev, at: m.at, n: m.n, iv: m.iv, ct: m.ct };
 }
+
 function putDoc_(ss, body) {
   var doc = norm_(body.doc);
   var sh = tab_(ss);
-  var map = readAll_(sh);
-  var m = readChunks_('doc:' + doc, map);
+  var m = readDoc_(sh, doc);
   var curRev = m ? (Number(m.rev) || 0) : 0;
   var baseRev = body.baseRev == null ? null : Number(body.baseRev);
   if (baseRev != null && baseRev !== curRev) return { ok: false, error: 'conflict', rev: curRev };
   var ct = String(body.ct || ''), iv = String(body.iv || '');
   if (!ct || !iv) return { ok: false, error: 'empty' };
   var next = { rev: curRev + 1, at: Date.now(), n: Number(body.n) || 0, iv: iv };
-  writeChunks_(sh, 'doc:' + doc, next, ct, map);
+  var chunks = writeDoc_(sh, doc, next, ct);
   addLog_(ss, { at: next.at, action: 'put', rev: next.rev, n: next.n, bytes: ct.length });
-  return { ok: true, rev: next.rev, at: next.at };
+  return { ok: true, rev: next.rev, at: next.at, chunks: chunks };
 }
 
 function addLog_(ss, rec) {
@@ -176,9 +158,9 @@ function setupSheet() {
     ['1', '이 시트는 내 주식 관리 앱의 암호문만 보관합니다.'],
     ['2', '종목·수량·평단·매매기록은 암호(AES-256-GCM)로 잠긴 채로만 올라옵니다.'],
     ['3', '동기화 암호는 사용자 기기 안에만 있고 이 시트에는 없습니다.'],
-    ['4', '앱 설정 → 구글 시트 동기화 에 /exec 주소와 같은 암호를 넣으면 폰·PC 가 이어집니다.'],
+    ['4', '앱 설정 → 구글 시트 동기화 에서 암호만 정해 연결하면 폰·PC 가 이어집니다.'],
     ['', ''],
-    ['동기화 탭', 'key/value 형태로 암호문 조각이 저장됩니다(직접 고치지 마세요)'],
+    ['동기화 탭', 'meta / chunk 형태로 암호문 조각이 저장됩니다(직접 고치지 마세요)'],
     ['기록 탭', '저장할 때마다 rev·건수·크기가 한 줄씩 남습니다']
   ];
   sh.clear();

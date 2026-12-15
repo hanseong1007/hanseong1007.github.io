@@ -188,9 +188,11 @@
       var r = await S.syncNow();
       S.setDot('ok', r.at);
       UI.renderAll();
-      UI.toast('연결됐어요 — 이제 폰·PC 가 같은 자료를 봅니다');
+      UI.toast(r.skipped ? '연결됐어요 — 아직 올릴 자료가 없어서 시트는 비어 있습니다' : '연결됐어요 — 이제 폰·PC 가 같은 자료를 봅니다');
     } catch (e) {
-      S.setDot('off');
+      S.disconnect();
+      S.setDot('');
+      UI.renderSet(); UI.bindSet();
       UI.toast(e.message || '연결하지 못했습니다', true);
     }
   }

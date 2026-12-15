@@ -107,6 +107,13 @@
     var key = await M.aesKey(M.fromB64(inf.key));
     busy = (async function () {
       var remote = await pullRaw(inf.url, key);
+      var st = M.Store.state;
+      var hasLocal = st.stocks.length + st.watch.length + st.trades.length + st.reviews.length > 0;
+      if (remote.empty && !hasLocal) {
+        /* 시트도 비어 있고 이 기기도 비었으면 굳이 빈 자료를 올리지 않는다 */
+        var cur0 = info(); cur0.rev = remote.rev; cur0.at = Date.now(); saveInfo(cur0);
+        return { rev: remote.rev, stocks: 0, at: cur0.at, skipped: true };
+      }
       var merged = remote.empty ? M.Store.state : D.mergeStates(M.Store.state, remote.state);
       var ivct = await M.aesEnc(key, payload(merged));
       var res = await post(inf.url, {
