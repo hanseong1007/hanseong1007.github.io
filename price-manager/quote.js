@@ -132,6 +132,7 @@
   function addItem(o, n) {
     if (!o) return false;
     ensure();
+    hidePick();
     var qty = Math.max(1, Math.round(n || 1));
     var line = Q.cur.lines.filter(function (l) { return l.id === o.id; })[0];
     if (line) {
@@ -327,6 +328,7 @@
     if (!box) return;
     var list = searchList(q);
     if (!q.trim() || !list.length) { box.hidden = true; return; }
+    hidePick();
     box.innerHTML = list.map(sugHTML).join('');
     box.hidden = false;
   }
