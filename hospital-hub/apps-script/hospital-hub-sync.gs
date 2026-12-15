@@ -86,14 +86,18 @@ function readAll_(sh) {
 }
 function writeKV_(sh, key, value, map) {
   if (map && map[key]) {
-    sh.getRange(map[key].row, 2, 1, 2).setValues([[value, String(Date.now())]]);
+    /* key 칸까지 함께 쓴다 — 값만 쓰면 key 가 빈 줄이 되어 다음에 못 읽는다 */
+    sh.getRange(map[key].row, 1, 1, 3).setValues([[key, value, String(Date.now())]]);
     return;
   }
   sh.appendRow([key, value, String(Date.now())]);
 }
 function clearPrefix_(sh, prefix, map) {
   Object.keys(map).forEach(function (k) {
-    if (k.indexOf(prefix) === 0) sh.getRange(map[k].row, 1, 1, 3).setValues([['', '', '']]);
+    /* 메타 줄(#meta)은 지우지 않는다 — 여기에 rev·iv 가 들어 있다 */
+    if (k.indexOf(prefix + '#') === 0 && k !== prefix + '#meta') {
+      sh.getRange(map[k].row, 1, 1, 3).setValues([['', '', '']]);
+    }
   });
 }
 function writeChunks_(sh, prefix, meta, text, map) {

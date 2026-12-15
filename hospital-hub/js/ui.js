@@ -278,11 +278,12 @@
       title: '이미 쓰는 병원에 연결',
       intro: '병원 관리자에게 <b>/exec 주소</b>와 <b>동기화 암호</b>를 받아 넣어 주세요. 이 기기로 그 병원 자료를 내려받고, 내 PIN으로 로그인합니다.',
       fields: [
-        { k: 'url', label: 'Apps Script 웹앱 주소 (/exec)', required: true, ph: 'https://script.google.com/macros/s/…/exec' },
+        { k: 'url', label: 'Apps Script 웹앱 주소 (/exec)', required: true, value: HH.SYNC_DEFAULT_URL || '', ph: 'https://script.google.com/macros/s/…/exec' },
         { k: 'pw', label: '동기화 암호', type: 'password', required: true }
       ],
       submitLabel: '연결',
       onSubmit: async function (v) {
+        HH.toast('병원 자료를 받는 중…');
         try {
           await HH.Sync.join(v.url, v.pw);
         } catch (e) { return e.message; }

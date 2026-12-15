@@ -168,8 +168,25 @@
     return st;
   }
 
+  /* 시트를 지금 기기 자료로 다시 맞춘다 — 옛 암호로 잠긴 자료는 사라진다 */
+  async function resetRemote() {
+    var inf = info();
+    if (!inf.url || !inf.key) throw new Error('먼저 동기화를 연결해 주세요.');
+    var key = await HH.Crypto.aesKey(HH.Crypto.fromB64(inf.key));
+    var ivct = await HH.Crypto.aesEnc(key, payload(HH.Data.normalize(HH.Store.state)));
+    var res = await post(inf.url, {
+      action: 'put', doc: DOC, baseRev: null, iv: ivct.iv, ct: ivct.ct,
+      n: HH.Store.state.users.length, at: Date.now(), by: 'hospital-hub'
+    });
+    if (!res.ok) throw new Error('시트를 다시 맞추지 못했습니다: ' + (res.error || '알 수 없음'));
+    inf.rev = Number(res.rev) || 0; inf.at = Date.now();
+    saveInfo(inf);
+    return inf.rev;
+  }
+
   HH.Sync = {
     info: info, isOn: isOn, connect: connect, disconnect: disconnect, syncNow: syncNow, join: join,
+    resetRemote: resetRemote,
     schedule: schedule, pullOnBoot: pullOnBoot, pullRaw: pullRaw, derive: derive,
     loadScript: loadScript, payload: payload, saveInfo: saveInfo
   };

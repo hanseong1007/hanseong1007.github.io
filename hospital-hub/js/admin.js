@@ -152,7 +152,7 @@
       intro: '구글 시트에 <b>암호문만</b> 올라갑니다. 직원 이름·급여·민원은 시트에 평문으로 남지 않습니다.<br>' +
         '<span class="tiny muted">같은 병원 직원은 같은 주소와 <b>같은 동기화 암호</b>를 넣어야 자료가 합쳐집니다.</span>',
       fields: [
-        { k: 'url', label: 'Apps Script 웹앱 주소 (/exec)', required: true, value: inf.url || '', ph: 'https://script.google.com/macros/s/…/exec' },
+        { k: 'url', label: 'Apps Script 웹앱 주소 (/exec)', required: true, value: inf.url || HH.SYNC_DEFAULT_URL || '', ph: 'https://script.google.com/macros/s/…/exec' },
         { k: 'pw', label: '동기화 암호 (6자 이상)', type: 'password', required: !inf.url, ph: inf.url ? '바꿀 때만 넣으세요' : '병원에서 정한 암호' }
       ],
       submitLabel: inf.url ? '연결 유지/변경' : '연결',
@@ -160,13 +160,18 @@
         var pw = String(v.pw || '').trim();
         if (!pw && inf.url && inf.url === v.url) return '';
         if (!pw) return '동기화 암호를 넣어 주세요.';
+        HH.toast('구글 시트에 연결하는 중…');
         try {
           await HH.Sync.connect(v.url, pw);
-          HH.toast('연결했습니다', 'ok');
+          HH.toast('연결했습니다. 처음 자료를 올리는 중…');
           var r = await HH.Sync.syncNow();
           HH.toast('처음 동기화 완료 (rev ' + r.rev + ')', 'ok');
           UI.rerender();
-        } catch (e) { return e.message; }
+        } catch (e) {
+          var msg = e.message || '연결하지 못했습니다.';
+          if (/열지 못했습니다/.test(msg)) msg += ' (이 시트에 다른 암호로 잠긴 옛 자료가 있습니다. [시트 다시 맞추기]로 새로 시작할 수 있습니다.)';
+          return msg;
+        }
       }
     });
   }
@@ -370,6 +375,8 @@
       '<button class="btn soft" id="syncNow"' + (on ? '' : ' disabled') + '>지금 동기화</button>' +
       '<button class="btn ghost" id="syncHelp">준비 방법(4단계)</button>' +
       (on ? '<button class="btn ghost" id="syncOff">연결 해제</button>' : '') + '</div>';
+    if (on) h += '<div class="btnrow" style="margin-top:8px">' +
+      '<button class="btn ghost" id="syncReset">시트 다시 맞추기(모든 기기 초기화)</button></div>';
     h += '<p class="tiny muted" style="margin:10px 0 0">시트에는 <b>암호문</b>만 올라갑니다. 동기화 암호를 잊으면 시트 자료를 다시 열 수 없으니 병원에서 안전하게 보관하세요.</p>';
     h += '</div>';
     h += '<div class="card"><div class="card-h"><h3>여러 사람이 함께 쓰는 방법</h3></div>' +
@@ -469,6 +476,12 @@
     var so = $('#syncOff', el); if (so) so.onclick = async function () {
       if (!(await HH.confirm('동기화 연결을 끊습니다. 시트의 자료는 그대로 남습니다.', '끊기'))) return;
       HH.Sync.disconnect(); UI.rerender(); HH.toast('연결을 끊었습니다');
+    };
+    var sr = $('#syncReset', el); if (sr) sr.onclick = async function () {
+      if (!(await HH.confirm('지금 이 기기의 자료로 시트를 새로 맞춥니다. 다른 기기의 옛 자료는 시트에서 사라집니다(각 기기 자료는 그대로 남습니다). 동기화 암호를 바꿧을 때 쓸 수 있습니다.', '다시 맞추기', 'bad'))) return;
+      sr.disabled = true;
+      try { var rv = await HH.Sync.resetRemote(); HH.toast('시트를 다시 맞쳤습니다 (rev ' + rv + ')', 'ok'); UI.rerender(); }
+      catch (e) { HH.toast(e.message, 'bad'); sr.disabled = false; }
     };
     var lc = $('#logCsv', el); if (lc) lc.onclick = function () {
       HH.csv('보안기록', [{ k: 'at', label: '시간', csv: function (r) { return new Date(r.at).toLocaleString('ko-KR'); } }, { k: 'name', label: '사람' }, { k: 'act', label: '한일' }, { k: 'detail', label: '내용' }], st().logs);

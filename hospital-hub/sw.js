@@ -5,7 +5,7 @@ var VERSION = 'hh-v1';
 var CACHE = 'hospital-hub-' + VERSION;
 var BASE = new URL('./', self.location.href);
 var SHELL = ['./', 'index.html', 'app.css',
-  'js/core.js', 'js/data.js', 'js/auth.js', 'js/sync.js', 'js/ui.js', 'js/hr.js', 'js/appr.js',
+  'js/core.js', 'js/data.js', 'js/auth.js', 'js/sync-default.js', 'js/sync.js', 'js/ui.js', 'js/hr.js', 'js/appr.js',
   'js/notice.js', 'js/office.js', 'js/comp.js', 'js/comm.js', 'js/biz.js', 'js/admin.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
