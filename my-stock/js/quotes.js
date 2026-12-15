@@ -104,10 +104,14 @@
     return { tone: 'neutral', why: '' };
   }
 
-  async function newsFor(names, n) {
-    names = (names || []).filter(Boolean).slice(0, 6);
-    if (!names.length) return {};
-    var j = await getJSON(api('/api/stock-news', { q: names.join('|'), n: n || 3 }), 20000);
+  async function newsFor(list, n) {
+    var entries = (list || []).map(function (x) {
+      if (typeof x === 'string') return { name: x, code: '' };
+      return { name: (x && x.name) || '', code: (x && x.code) || '' };
+    }).filter(function (e) { return e.name || e.code; }).slice(0, 6);
+    if (!entries.length) return {};
+    var q = entries.map(function (e) { return e.code ? (e.name + ':' + e.code) : e.name; }).join('|');
+    var j = await getJSON(api('/api/stock-news', { q: q, n: n || 3 }), 25000);
     var out = {};
     Object.keys(j.items || {}).forEach(function (name) {
       out[name] = (j.items[name] || []).map(function (it) {

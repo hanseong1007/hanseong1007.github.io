@@ -1,9 +1,11 @@
 /**
  * 종목 뉴스 — Cloudflare Pages Function
  * =====================================
- *   GET /api/stock-news?q=삼성전자|SK하이닉스&n=3
+ *   GET /api/stock-news?q=삼성전자:005930|SK하이닉스:000660&n=3
+ *   (코드는 없어도 됩니다: q=삼성전자|SK하이닉스)
+ *   GET /api/stock-news?...&dbg=1   → 어느 곳에서 가져왔는지까지 표시
  *
- * 구글 뉴스 검색 RSS(공개)에서 종목 이름으로 오늘 기사를 모아 돌려줍니다. 키가 필요 없습니다.
+ * 구글 뉴스 → 빙 뉴스 → 네이버 증권 뉴스 순으로 시도해 종목 이름으로 기사를 모읍니다. 키가 필요 없습니다.
  * 응답: { ok, at, items: { "삼성전자": [{title, link, source, at, timeLabel}] } }
  */
 
@@ -12,7 +14,7 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
-  'Cache-Control': 'public, max-age=600'
+  'Cache-Control': 'public, max-age=300'
 };
 
 function json(body, status = 200) {
@@ -29,6 +31,7 @@ function decode(s) {
     .replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -46,26 +49,32 @@ function timeLabel(ts) {
   if (min < 60) return min + '분 전';
   const hr = Math.floor(min / 60);
   if (hr < 24) return hr + '시간 전';
-  const d = new Date(ts);
-  return (d.getMonth() + 1) + '/' + d.getDate();
+  const d = new Date(ts + 9 * 3600 * 1000);   /* 한국 시간 */
+  return (d.getUTCMonth() + 1) + '/' + d.getUTCDate();
 }
 
-async function feed(name, n) {
-  const q = encodeURIComponent(name + ' 주가');
-  const url = 'https://news.google.com/rss/search?q=' + q + '&hl=ko&gl=KR&ceid=KR:ko';
+async function fetchText(url, ms = 8000) {
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 8000);
-  let xml = '';
+  const t = setTimeout(() => ctl.abort(), ms);
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/rss+xml,application/xml,text/xml,*/*' }, signal: ctl.signal });
+    const r = await fetch(url, {
+      headers: {
+        'User-Agent': UA,
+        'Accept': 'application/rss+xml,application/xml,application/json,text/xml,*/*',
+        'Accept-Language': 'ko-KR,ko;q=0.9'
+      },
+      signal: ctl.signal
+    });
     if (!r.ok) throw new Error('upstream ' + r.status);
-    xml = await r.text();
+    return await r.text();
   } finally { clearTimeout(t); }
+}
 
-  const items = [];
+function rssItems(xml, n) {
+  const out = [];
   const re = /<item>([\s\S]*?)<\/item>/g;
   let m;
-  while ((m = re.exec(xml)) && items.length < n) {
+  while ((m = re.exec(xml)) && out.length < n) {
     const b = m[1];
     let title = grab(b, 'title');
     const source = grab(b, 'source');
@@ -73,9 +82,39 @@ async function feed(name, n) {
     const link = grab(b, 'link');
     const at = Date.parse(grab(b, 'pubDate')) || 0;
     if (!title) continue;
-    items.push({ title, link, source, at, timeLabel: timeLabel(at) });
+    out.push({ title, link, source: source || '', at, timeLabel: timeLabel(at) });
   }
-  return items;
+  return out;
+}
+
+async function google(name, n) {
+  const url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(name + ' 주가') + '&hl=ko&gl=KR&ceid=KR:ko';
+  return rssItems(await fetchText(url), n);
+}
+
+async function bing(name, n) {
+  const url = 'https://www.bing.com/news/search?q=' + encodeURIComponent(name + ' 주가') + '&format=RSS&setmkt=ko-KR';
+  return rssItems(await fetchText(url), n);
+}
+
+/* 네이버 증권이 종목에 붙여 주는 기사(코드가 있을 때만) */
+async function naver(code, n) {
+  const url = 'https://m.stock.naver.com/api/news/stock/' + encodeURIComponent(code) + '?pageSize=' + Math.max(n * 3, 9);
+  const txt = await fetchText(url);
+  const j = JSON.parse(txt);
+  const list = [];
+  (Array.isArray(j) ? j : []).forEach(blk => {
+    (blk.items || []).forEach(it => {
+      const t = String(it.titleFull || it.title || '');
+      if (!t) return;
+      let at = 0;
+      const d = String(it.datetime || '');
+      if (d.length >= 12) at = Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8), +d.slice(8, 10) - 9, +d.slice(10, 12));
+      list.push({ title: decode(t), link: String(it.mobileNewsUrl || ''), source: String(it.officeName || ''), at, timeLabel: timeLabel(at) });
+    });
+  });
+  list.sort((a, b) => b.at - a.at);
+  return list.slice(0, n);
 }
 
 export async function onRequest(context) {
@@ -84,11 +123,36 @@ export async function onRequest(context) {
   const u = new URL(req.url);
   const raw = String(u.searchParams.get('q') || '').trim();
   const n = Math.min(6, Math.max(1, Number(u.searchParams.get('n')) || 3));
-  const names = raw.split('|').map(s => s.trim()).filter(Boolean).slice(0, 6);
-  if (!names.length) return json({ ok: false, error: 'q(종목명)를 넣어 주세요' }, 400);
-  const items = {};
-  await Promise.allSettled(names.map(async (name) => {
-    try { items[name] = await feed(name, n); } catch (e) { items[name] = []; }
+  const dbg = u.searchParams.get('dbg') === '1';
+  const entries = raw.split('|').map(s => s.trim()).filter(Boolean).slice(0, 6).map(s => {
+    const p = s.split(':');
+    return { name: (p[0] || '').trim(), code: (p[1] || '').trim() };
+  });
+  if (!entries.length) return json({ ok: false, error: 'q(종목명)를 넣어 주세요' }, 400);
+
+  const items = {}, meta = [];
+  await Promise.allSettled(entries.map(async (e) => {
+    const tries = [
+      ['google', async () => google(e.name, n)],
+      ['bing', async () => bing(e.name, n)]
+    ];
+    if (e.code) tries.push(['naver', async () => naver(e.code, n)]);
+    for (const [via, fn] of tries) {
+      try {
+        const got = await fn();
+        if (got && got.length) {
+          items[e.name] = got;
+          meta.push({ name: e.name, via, count: got.length });
+          return;
+        }
+        meta.push({ name: e.name, via, count: 0 });
+      } catch (err) {
+        meta.push({ name: e.name, via, error: String((err && err.message) || err) });
+      }
+    }
+    items[e.name] = [];
   }));
-  return json({ ok: true, at: Date.now(), items });
+  const out = { ok: true, at: Date.now(), items };
+  if (dbg) out.meta = meta;
+  return json(out);
 }

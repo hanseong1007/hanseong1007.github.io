@@ -302,6 +302,10 @@
       .concat(s.watch).map(function (x) { return x.name; })
       .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
     if (!names.length) { if (!silent) toast('종목을 먼저 넣어 주세요'); return; }
+    var entries = names.map(function (nm) {
+      var f = s.stocks.concat(s.watch).filter(function (x) { return x.name === nm; })[0];
+      return { name: nm, code: f ? f.code : '' };
+    });
     briefBusy = true;
     var btn = $('#btnBrief');
     if (btn) { btn.disabled = true; btn.textContent = '불러오는 중…'; }
@@ -314,7 +318,7 @@
         Object.keys(r.quotes).forEach(function (c) { quotes[c] = r.quotes[c]; quoteAt = Date.now(); });
         if (!Q.indices().list.length) await Q.fetchIndices();
       } catch (e) { /* 시세 실패는 뉴스만 */ }
-      newsMap = await Q.newsFor(names, 3);
+      newsMap = await Q.newsFor(entries, 3);
       briefAt = Date.now();
       renderBrief(); renderHome();
       if (!silent) toast('오늘 이슈를 불러왔어요');
