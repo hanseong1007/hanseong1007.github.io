@@ -40,6 +40,12 @@ function grab(block, tag) {
   return m ? decode(m[1]) : '';
 }
 
+/* 빙 RSS 는 <News:Source>파이낸셜뉴스</News:Source> 로 언론사를 준다 */
+function newsSource(block) {
+  const m = /<News:Source[^>]*>([\s\S]*?)<\/News:Source>/i.exec(block);
+  return m ? decode(m[1]) : '';
+}
+
 function timeLabel(ts) {
   if (!ts) return '';
   const diff = Date.now() - ts;
@@ -77,7 +83,7 @@ function rssItems(xml, n) {
   while ((m = re.exec(xml)) && out.length < n) {
     const b = m[1];
     let title = grab(b, 'title');
-    const source = grab(b, 'source');
+    const source = grab(b, 'source') || newsSource(b);
     if (source && title.endsWith(' - ' + source)) title = title.slice(0, -((' - ' + source).length));
     const link = grab(b, 'link');
     const at = Date.parse(grab(b, 'pubDate')) || 0;
