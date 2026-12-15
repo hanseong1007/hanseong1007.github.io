@@ -151,8 +151,8 @@ export async function onRequest(context) {
   const items = {}, meta = [];
   await Promise.allSettled(entries.map(async (e) => {
     const main = await firstNonEmpty([
-      ['bing', async () => bing(e.name, n)],
-      ['google', async () => google(e.name, n)]
+      { via: 'bing', fn: async () => bing(e.name, n) },
+      { via: 'google', fn: async () => google(e.name, n) }
     ]);
     if (main) {
       items[e.name] = main.items;
