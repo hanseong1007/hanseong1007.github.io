@@ -310,15 +310,15 @@
     var btn = $('#btnBrief');
     if (btn) { btn.disabled = true; btn.textContent = '불러오는 중…'; }
     try {
-      try {
-        var r = await Q.fetchQuotes(names.map(function (nm) {
-          var f = s.stocks.concat(s.watch).filter(function (x) { return x.name === nm; })[0];
-          return f ? f.code : '';
-        }).filter(Boolean));
-        Object.keys(r.quotes).forEach(function (c) { quotes[c] = r.quotes[c]; quoteAt = Date.now(); });
-        if (!Q.indices().list.length) await Q.fetchIndices();
-      } catch (e) { /* 시세 실패는 뉴스만 */ }
-      newsMap = await Q.newsFor(entries, 3);
+      var codes = entries.map(function (e) { return e.code; }).filter(Boolean);
+      var qJob = Q.fetchQuotes(codes).then(function (r) {
+        Object.keys(r.quotes).forEach(function (c) { quotes[c] = r.quotes[c]; });
+        quoteAt = Date.now();
+      }).catch(function () {});
+      var iJob = Q.indices().list.length ? Promise.resolve() : Q.fetchIndices().catch(function () {});
+      var nJob = Q.newsFor(entries, 3);
+      await Promise.all([qJob, iJob]);
+      newsMap = await nJob;
       briefAt = Date.now();
       renderBrief(); renderHome();
       if (!silent) toast('오늘 이슈를 불러왔어요');

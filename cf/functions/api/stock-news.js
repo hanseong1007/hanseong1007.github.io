@@ -117,6 +117,24 @@ async function naver(code, n) {
   return list.slice(0, n);
 }
 
+/* 여러 곳에 동시에 물어보고 가장 먼저 결과가 온 곳을 쓴다 */
+function firstNonEmpty(tasks) {
+  return new Promise((resolve) => {
+    let pending = tasks.length, settled = false;
+    if (!pending) return resolve(null);
+    tasks.forEach((t) => {
+      t.fn().then((items) => {
+        if (settled) return;
+        if (items && items.length) { settled = true; resolve({ via: t.via, items }); return; }
+        if (--pending === 0) { settled = true; resolve(null); }
+      }).catch(() => {
+        if (settled) return;
+        if (--pending === 0) { settled = true; resolve(null); }
+      });
+    });
+  });
+}
+
 export async function onRequest(context) {
   const req = context.request;
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -132,22 +150,24 @@ export async function onRequest(context) {
 
   const items = {}, meta = [];
   await Promise.allSettled(entries.map(async (e) => {
-    const tries = [
-      ['google', async () => google(e.name, n)],
-      ['bing', async () => bing(e.name, n)]
-    ];
-    if (e.code) tries.push(['naver', async () => naver(e.code, n)]);
-    for (const [via, fn] of tries) {
+    const main = await firstNonEmpty([
+      ['bing', async () => bing(e.name, n)],
+      ['google', async () => google(e.name, n)]
+    ]);
+    if (main) {
+      items[e.name] = main.items;
+      meta.push({ name: e.name, via: main.via, count: main.items.length });
+      return;
+    }
+    meta.push({ name: e.name, via: 'bing+google', count: 0 });
+    if (e.code) {
       try {
-        const got = await fn();
-        if (got && got.length) {
-          items[e.name] = got;
-          meta.push({ name: e.name, via, count: got.length });
-          return;
-        }
-        meta.push({ name: e.name, via, count: 0 });
+        const got = await naver(e.code, n);
+        items[e.name] = got;
+        meta.push({ name: e.name, via: 'naver', count: got.length });
+        return;
       } catch (err) {
-        meta.push({ name: e.name, via, error: String((err && err.message) || err) });
+        meta.push({ name: e.name, via: 'naver', error: String((err && err.message) || err) });
       }
     }
     items[e.name] = [];
