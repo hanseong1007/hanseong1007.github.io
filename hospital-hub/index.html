@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#125e79">
+<meta name="format-detection" content="telephone=no">
+<title>병원 통합그룹웨어</title>
+<meta name="description" content="병원 백오피스 통합그룹웨어 — 근무·연차, 전자결재, 공지, 총무, 컴플라이언스, 소통, 경영. 여러 사람이 함께 쓰는 암호화 동기화 웹앱">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23125e79'/%3E%3Crect x='27' y='14' width='10' height='36' rx='3' fill='white'/%3E%3Crect x='14' y='27' width='36' height='10' rx='3' fill='white'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<!-- 처음 뜨는 화면 -->
+<div class="boot" id="boot">
+  <div class="boot-logo">🏥</div>
+  <div class="boot-spin"></div>
+  <p>병원 통합그룹웨어를 준비하고 있습니다…</p>
+</div>
+
+<!-- 첫 실행: 관리자 계정 만들기 -->
+<div class="auth" id="setupScreen" hidden>
+  <div class="auth-box">
+    <div class="auth-logo">🏥</div>
+    <h1>병원 통합그룹웨어</h1>
+    <p class="auth-sub">처음 실행입니다. <b>병원 관리자 계정</b>을 만들어 주세요.<br>기본 비밀번호는 없습니다 — 지금 정하는 PIN이 관리자 열쇠입니다.</p>
+    <form id="setupForm" class="form" autocomplete="off">
+      <div class="fld">
+        <label for="suHospital">병원 이름</label>
+        <input id="suHospital" type="text" placeholder="예) 한빛재활병원" maxlength="30" required>
+      </div>
+      <div class="fld">
+        <label for="suName">관리자 이름</label>
+        <input id="suName" type="text" placeholder="예) 김지원" maxlength="20" required>
+      </div>
+      <div class="fld">
+        <label for="suPin">PIN (숫자 4~6자리)</label>
+        <input id="suPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••" required>
+        <div class="f-hint">직원은 이 PIN을 알려 주지 않습니다. 관리자만 씁니다.</div>
+      </div>
+      <div class="fld">
+        <label for="suPin2">PIN 한 번 더</label>
+        <input id="suPin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••" required>
+      </div>
+      <div class="fld">
+        <label for="suDepts">부서 (쉼표로 구분)</label>
+        <input id="suDepts" type="text" value="간호부, 원무팀, 물리치료실, 영양실, 시설팀">
+      </div>
+      <label class="chk"><input type="checkbox" id="suDemo" checked><span>시연용 샘플 자료로 시작 (직원·근무표·결재 예시가 채워집니다 · 나중에 지울 수 있습니다)</span></label>
+      <div class="form-err" id="setupErr"></div>
+      <button class="btn primary big" type="submit" id="setupBtn">병원 관리자 계정 만들기</button>
+      <button class="btn ghost block" type="button" id="setupJoin" style="margin-top:10px">이미 쓰는 병원이 있나요? 동기화로 연결하기</button>
+    </form>
+  </div>
+</div>
+
+<!-- 로그인 -->
+<div class="auth" id="loginScreen" hidden>
+  <div class="auth-box">
+    <div class="auth-logo" id="loginLogo">🏥</div>
+    <h1 id="loginHospital">병원 통합그룹웨어</h1>
+    <p class="auth-sub">이름을 고르고 PIN을 넣어 주세요</p>
+    <div class="fld">
+      <label for="loginUser">내 이름</label>
+      <select id="loginUser"></select>
+    </div>
+    <div class="pin-dots" id="pinDots"></div>
+    <div class="pin-pad" id="pinPad">
+      <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+      <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+      <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+      <button type="button" data-k="del" class="wide">지우기</button><button type="button" data-k="0">0</button><button type="button" data-k="ok" class="wide">열기</button>
+    </div>
+    <div class="form-err" id="loginErr"></div>
+    <div class="auth-foot">
+      <button type="button" class="link" id="btnJoin">가입 신청 (초대 코드)</button>
+      <button type="button" class="link" id="btnHelpPin">PIN을 잊었어요</button>
+    </div>
+  </div>
+</div>
+
+<!-- 앱 -->
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="logo" id="orgLogo">🏥</div>
+    <div class="brand">
+      <h1 id="orgName">병원</h1>
+      <p id="meLine">—</p>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btnSync" title="구글 시트 동기화" aria-label="동기화">☁️</button>
+      <button class="icon-btn" id="btnLockNow" title="잠그기" aria-label="잠그기">🔒</button>
+    </div>
+  </header>
+  <nav class="side" id="sideNav" aria-label="주요 화면"></nav>
+  <main id="main"><div id="view"></div></main>
+  <nav class="tabbar" id="tabbar" aria-label="화면 이동"></nav>
+</div>
+
+<div id="modalRoot"></div>
+<div id="printRoot"></div>
+<div id="toast" class="toast"></div>
+
+<script src="js/core.js?v=1"></script>
+<script src="js/data.js?v=1"></script>
+<script src="js/auth.js?v=1"></script>
+<script src="js/sync.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+<script src="js/hr.js?v=1"></script>
+<script src="js/appr.js?v=1"></script>
+<script src="js/notice.js?v=1"></script>
+<script src="js/office.js?v=1"></script>
+<script src="js/comp.js?v=1"></script>
+<script src="js/comm.js?v=1"></script>
+<script src="js/biz.js?v=1"></script>
+<script src="js/admin.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
