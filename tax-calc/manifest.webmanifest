@@ -1,0 +1,17 @@
+{
+  "name": "사장님 세무·절세 계산기",
+  "short_name": "세무계산기",
+  "description": "사장님이 자주 쓰는 세금·인건비 계산 12가지 — 법인 대표 실수령, 노란우산, 인건비·4대보험, 부가세, 법인세, 퇴직금, 일용직, 주휴·연차, 손익분기점",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f3ea",
+  "theme_color": "#0e5a46",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
