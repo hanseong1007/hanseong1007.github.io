@@ -473,18 +473,11 @@
     toast('예시를 불러왔습니다 · 매입가를 실제 값으로 고쳐 쓰세요');
   }
 
-  /* ═════════ A4 인쇄 ═════════ */
+  /* ═════════ A4 인쇄 ═════════
+     인쇄 모드(body.printing)는 core.printBox 가 관리한다 — 안드로이드 인쇄 스풀러가 끝날 때까지
+     유지되고, 사용자가 앱으로 돌아와 손댈 때 풀린다. (2026-12-16 앱 화면이 2쪽으로 찍히던 문제) */
   function printBox(html) {
-    var box = $('#cost-print');
-    if (!box) return;
-    box.innerHTML = html;
-    document.body.classList.add('printing');
-    var done = function () {
-      document.body.classList.remove('printing');
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    setTimeout(function () { window.print(); setTimeout(done, 5000); }, 80);
+    if (C.printBox) C.printBox(html, '#cost-print');
   }
   function printHead(sub) {
     var d = new Date();

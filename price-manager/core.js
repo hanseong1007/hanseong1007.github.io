@@ -227,8 +227,55 @@
     });
   }
 
+  /* ══════════ A4 인쇄 세션 ══════════
+     안드로이드 크롬·삼성 인터넷은 window.print() 가 인쇄 스풀러(미리보기)를 띄운 채로 곧바로 돌아오고,
+     afterprint 도 스풀러가 끝나기 전에 먼저 와 버린다. 실제로 '인쇄'를 누를 때 스풀러가 페이지를 다시 그리므로,
+     시간이 지났다고 body.printing 을 지우면(#app 이 다시 보이면) 그때 견적서 대신 앱 화면 전체가 인쇄된다.
+     → 인쇄 모드는 사용자가 인쇄 화면에서 돌아와 앱을 직접 터치·클릭·키 입력할 때까지 그대로 둔다. */
+  var PRINT = { seq: 0, offs: [] };
+
+  function printUnarm() {   /* 걸어 둔 '풀기' 대기를 모두 걷어낸다 */
+    var offs = PRINT.offs; PRINT.offs = [];
+    for (var i = 0; i < offs.length; i++) { try { offs[i](); } catch (e) {} }
+  }
+  function printEnd(seq) {  /* seq 를 주면 그 인쇄일 때만 푼다 (새 인쇄가 걸렸으면 옛 요청은 무시) */
+    if (seq != null && seq !== PRINT.seq) return false;
+    printUnarm();
+    document.body.classList.remove('printing');
+    return true;
+  }
+  function printArm(seq) {
+    printUnarm();
+    /* 인쇄 스풀러 화면은 페이지 밖(시스템 화면)이라 여기로 터치가 오지 않는다.
+       앱으로 돌아와 손대는 첫 동작에서만 인쇄 모드를 끝낸다. */
+    var names = ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'wheel'];
+    var opt = { once: true, capture: true };
+    names.forEach(function (name) {
+      var h = function () { printEnd(seq); };
+      window.addEventListener(name, h, opt);
+      PRINT.offs.push(function () { window.removeEventListener(name, h, opt); });
+    });
+  }
+  function printBox(html, sel) {
+    var box = document.querySelector(sel || '#cost-print');
+    if (!box) return 0;
+    box.innerHTML = html;
+    var seq = ++PRINT.seq;
+    printUnarm();
+    document.body.classList.add('printing');
+    setTimeout(function () {
+      if (seq !== PRINT.seq) return;
+      try { window.print(); }
+      catch (e) { printEnd(seq); return; }
+      setTimeout(function () { if (seq === PRINT.seq) printArm(seq); }, 500);
+    }, 80);
+    return seq;
+  }
+  function isPrinting() { return document.body.classList.contains('printing'); }
+
   global.PMCore = {
     $: $, $$: $$, esc: esc, nfmt: nfmt, wfmt: wfmt, pct: pct, clamp: clamp, debounce: debounce,
+    printBox: printBox, printEnd: printEnd, isPrinting: isPrinting,
     b64d: b64d, b64e: b64e, enc: enc, dec: dec,
     rUp: rUp, rNd: rNd, rDn: rDn, tierRate: tierRate, PACK_FEE: PACK_FEE,
     calc: calc, calcHana: calcHana,

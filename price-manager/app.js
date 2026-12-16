@@ -1275,6 +1275,8 @@
     if (window.PMQuote) PMQuote.wire();
     $$('#tabs .tab').forEach(function (b) {
       b.onclick = function () {
+        /* 다른 탭으로 옮기면 인쇄 모드를 끝낸다 — 브라우저 기본 인쇄를 눌러도 앱 화면이 나오도록 */
+        if (window.PMCore && PMCore.printEnd) PMCore.printEnd();
         $$('#tabs .tab').forEach(function (x) { x.classList.toggle('on', x === b); });
         var t = b.dataset.tab;
         ['mat', 'all', 'cmp', 'cost', 'quote', 'set'].forEach(function (k) { $('#v-' + k).hidden = (k !== t); });
