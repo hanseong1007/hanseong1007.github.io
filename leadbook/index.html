@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#12253f">
+<meta name="format-detection" content="telephone=no">
+<title>리드북 — 사보·리드시트</title>
+<meta name="description" content="리드북 2.0 스타일 사보·리드시트 — 음표·코드 입력, 손글씨 스케치, 조옮김, 가이드 오디오, PDF 악보, A4 인쇄, 암호화 구글 시트 동기화">
+<meta name="application-name" content="리드북">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="리드북">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2312253f'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle'%3E%F0%9F%8E%BC%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <header class="hdr">
+    <div class="hdr-l">
+      <div class="logo" aria-hidden="true">🎼</div>
+      <div class="brand">
+        <h1>리드북</h1>
+        <p id="hdrSub">사보 · 리드시트</p>
+      </div>
+    </div>
+    <div class="hdr-r">
+      <span id="syncDot" class="sync-dot" title="동기화 안 함"></span>
+      <button class="hbtn" id="btnLib" aria-label="보관함">📚</button>
+      <button class="hbtn" id="btnSettings" aria-label="설정">⚙</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="화면">
+    <button data-view="editor" class="on">✏️ 편집</button>
+    <button data-view="library">📚 보관함</button>
+    <button data-view="pdf">📄 PDF 가져오기</button>
+  </nav>
+
+  <main id="main">
+
+    <!-- ═══════════ 편집 ═══════════ -->
+    <section class="view" id="view-editor">
+      <div class="songbar">
+        <div class="title-row">
+          <input id="songTitle" class="song-title" placeholder="곡 제목" autocomplete="off" maxlength="80" aria-label="곡 제목">
+          <span class="savehint" id="saveHint">저장됨</span>
+        </div>
+        <div class="chips scroll-x" id="songChips">
+          <button class="chip key" id="chipKey" title="조옮김·키 변경">🎹 조 <b id="chipKeyTxt">C</b></button>
+          <button class="chip" id="chipTime" title="박자표">🥁 4/4</button>
+          <button class="chip" id="chipClef" title="음자리표 바꾸기">높은음자리표</button>
+          <button class="chip" id="chipPerLine" title="마디 맞추기">마디 맞추기 · 자동</button>
+          <button class="chip" id="chipSpace" title="마디 간격">마디 간격 · 박자 비례</button>
+        </div>
+        <div class="ribbon scroll-x" id="ribbon">
+          <button class="tbtn" id="btnPrevM" aria-label="이전 마디">◀</button>
+          <span class="mcount" id="mCount">1 / 8마디</span>
+          <button class="tbtn" id="btnNextM" aria-label="다음 마디">▶</button>
+          <button class="tbtn" id="btnAddMeasure">＋ 마디</button>
+          <button class="tbtn" id="btnUndo">↶ 되돌리기</button>
+          <button class="tbtn" id="btnPrint">🖨 A4 인쇄</button>
+          <button class="tbtn" id="btnExport">⤓ 내보내기</button>
+        </div>
+      </div>
+
+      <div class="score-wrap" id="scoreWrap">
+        <div class="score-host" id="scoreHost"></div>
+        <canvas id="sketchCanvas" class="sketch-canvas" hidden></canvas>
+      </div>
+
+      <!-- PDF 배경 악보 모드 -->
+      <div class="bgmode" id="bgMode" hidden>
+        <div class="bg-note" id="bgNote"></div>
+        <div class="bg-tools scroll-x">
+          <button class="tbtn on" id="bgToolChord">🎹 코드 얹기</button>
+          <button class="tbtn" id="bgToolMemo">📝 메모 얹기</button>
+          <button class="tbtn" id="bgToolSelect">👆 고르기</button>
+          <button class="tbtn danger" id="bgDelete">🗑 선택 삭제</button>
+        </div>
+        <div class="bg-memo-box" id="bgMemoBox" hidden>
+          <input id="bgMemoText" placeholder="메모 (예: 여기서부터 후렴)" maxlength="200">
+        </div>
+        <div class="bg-pages" id="bgPages"></div>
+      </div>
+
+      <!-- 아래 입력 패드 -->
+      <div class="dock" id="dock">
+        <div class="dock-head">
+          <div class="dock-tabs" id="dockTabs">
+            <button data-mode="note" class="on">♪ 음표</button>
+            <button data-mode="chord">C 코드</button>
+            <button data-mode="pencil">✏️ 펜</button>
+            <button data-mode="play">▶ 재생</button>
+          </div>
+          <div class="dock-info" id="dockInfo">4분음표 · 다음 음 E4</div>
+        </div>
+
+        <!-- 음표 키패드 -->
+        <div class="pad" id="padNote">
+          <div class="row dur-row" id="durRow">
+            <button class="kbtn" data-dur="4">온</button>
+            <button class="kbtn" data-dur="2">2분</button>
+            <button class="kbtn on" data-dur="1">4분</button>
+            <button class="kbtn" data-dur="0.5">8분</button>
+            <button class="kbtn" data-dur="0.25">16분</button>
+            <button class="kbtn" id="btnDot">점·</button>
+            <button class="kbtn rest" id="btnRest">쉼표 넣기</button>
+          </div>
+          <div class="row acc-row">
+            <button class="kbtn acc" data-acc="1" aria-label="샵">♯</button>
+            <button class="kbtn acc" data-acc="-1" aria-label="플랫">♭</button>
+            <button class="kbtn acc" data-acc="0" aria-label="제자리표">♮</button>
+            <span class="pitch-step">
+              <button class="kbtn sm" id="btnPitchDown" aria-label="음 낮추기">▼</button>
+              <span class="pitch-now" id="pitchNow">E4</span>
+              <button class="kbtn sm" id="btnPitchUp" aria-label="음 높이기">▲</button>
+            </span>
+            <button class="kbtn danger" id="btnDelNote">⌫ 지우기</button>
+          </div>
+          <div class="pitch-strip" id="pitchStrip" aria-label="음높이 C4~C6"></div>
+        </div>
+
+        <!-- 코드 키패드 -->
+        <div class="pad" id="padChord" hidden>
+          <div class="row wrap" id="quickChords"></div>
+          <div class="row root-row" id="rootRow"></div>
+          <div class="row qual-row" id="qualRow"></div>
+          <div class="row chord-build">
+            <span class="chord-prev" id="chordPreview">C</span>
+            <input id="chordInput" placeholder="직접 입력 (예: F/A)" autocomplete="off">
+            <button class="kbtn primary" id="btnPlaceChord">코드 놓기</button>
+            <button class="kbtn danger" id="btnDelChord" aria-label="코드 지우기">⌫</button>
+          </div>
+        </div>
+
+        <!-- 펜슬 스케치 -->
+        <div class="pad" id="padPencil" hidden>
+          <div class="row pencil-tools">
+            <button class="kbtn on" id="btnPen">✏️ 펜</button>
+            <button class="kbtn" id="btnEraser">🧽 지우개</button>
+            <button class="kbtn" id="btnSketchUndo">↶ 획 되돌리기</button>
+            <button class="kbtn" id="btnSketchClear">전체 지우기</button>
+          </div>
+          <div class="pencil-legend">○ 동그라미 = 4분음표 · ○+기둥 = 2분음표 · 기둥+깃발 = 8분음표 · 지그재그 = 쉼표 · 오선 위 A~G 글씨 = 코드</div>
+          <div class="pencil-status" id="pencilStatus">펜을 골라 악보 위에 그려 보세요</div>
+          <div class="row cand-row" id="chordCands" hidden></div>
+        </div>
+
+        <!-- 재생 -->
+        <div class="pad" id="padPlay" hidden>
+          <div class="row play-row">
+            <button class="kbtn primary big" id="btnPlay">▶ 재생</button>
+            <button class="kbtn big" id="btnStop">■ 정지</button>
+            <button class="kbtn" id="btnMetro">🥁 메트로놈 ON</button>
+          </div>
+          <div class="row bpm-row">
+            <span class="lbl">템포</span>
+            <button class="kbtn sm" id="btnBpmDown" aria-label="템포 내리기">−</button>
+            <span class="bpm-val" id="bpmVal">84</span>
+            <button class="kbtn sm" id="btnBpmUp" aria-label="템포 올리기">＋</button>
+            <input type="range" id="bpmRange" min="40" max="200" value="84" aria-label="템포 BPM">
+          </div>
+          <div class="row vol-row">
+            <span class="lbl">음량</span>
+            <input type="range" id="volRange" min="0" max="100" value="80" aria-label="음량">
+            <span class="lbl playfrom" id="playFrom">1마디부터</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════ 보관함 ═══════════ -->
+    <section class="view" id="view-library" hidden>
+      <div class="lib-head">
+        <div class="searchbar"><span>🔍</span><input id="libSearch" type="search" placeholder="곡 제목으로 찾기" autocomplete="off"></div>
+        <button class="kbtn primary" id="btnNewSong">＋ 새 악보</button>
+      </div>
+      <div class="lib-list" id="libList"></div>
+      <div class="lib-empty" id="libEmpty" hidden>아직 악보가 없어요. "＋ 새 악보"로 시작해 보세요.</div>
+      <p class="lib-foot">샘플 3곡은 연습용으로 만든 스타일 코드 진행·가락입니다(원곡 악보가 아니에요).</p>
+    </section>
+
+    <!-- ═══════════ PDF 가져오기 ═══════════ -->
+    <section class="view" id="view-pdf" hidden>
+      <div class="pdf-card">
+        <h2>📄 PDF 악보 가져오기</h2>
+        <p class="pdf-lead">PDF를 고르면 <b>디지털 악보</b>는 글자(코드 기호)를 읽어 리드시트로 바꾸고, <b>스캔·사진 PDF</b>는 그 페이지를 배경 악보로 열어 코드·메모·조옮김 표시를 얹습니다.</p>
+        <label class="file-drop" id="pdfDrop" for="pdfFile">
+          <input type="file" id="pdfFile" accept="application/pdf" hidden>
+          <span class="fd-i">📄</span>
+          <span class="fd-t">PDF 파일 고르기<small>눌러서 파일 선택 · .pdf</small></span>
+        </label>
+        <div class="pdf-honest">⚠ <b>솔직히 알려요</b> — PDF 오선 위에 그려진 음표 <b>모양</b>은 그림이라 자동으로 악보로 옮기지 못해요. 글자로 적힌 <b>코드 기호</b>만 읽어 리드시트로 만들고, 스캔·사진 PDF는 배경 위에 코드·메모·조옮김 메모를 얹는 방식이에요.</div>
+      </div>
+      <div class="pdf-result" id="pdfResult" hidden></div>
+    </section>
+
+  </main>
+
+  <footer class="foot">🎼 리드북 · 악보는 이 기기에 암호로만 저장되고, 동기화 때도 암호문만 오갑니다.</footer>
+</div>
+
+<!-- 모달 -->
+<div class="modal" id="modal" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+
+<!-- 인쇄 전용 (화면에는 안 보임) -->
+<div id="printArea" aria-hidden="true"></div>
+
+<script src="js/core.js"></script>
+<script src="js/theory.js"></script>
+<script src="js/model.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/sketch.js"></script>
+<script src="js/pdfimport.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

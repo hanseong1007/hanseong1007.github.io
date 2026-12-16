@@ -1,0 +1,17 @@
+{
+  "name": "리드북 — 사보·리드시트",
+  "short_name": "리드북",
+  "description": "사보·리드시트 편집, 손글씨 스케치, 조옮김, 가이드 오디오, PDF 악보, A4 인쇄, 암호화 시트 동기화",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3eee1",
+  "theme_color": "#12253f",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
