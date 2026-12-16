@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#141848">
+<meta name="format-detection" content="telephone=no">
+<title>AI PPT 스튜디오 — 주제만 넣으면 발표자료 완성</title>
+<meta name="description" content="주제와 자료를 넣으면 발표 개요 → 슬라이드 디자인 → 실시간 편집 → 실제 .pptx 내보내기까지 되는 AI PPT 스튜디오">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%231f2570'/%3E%3Cstop offset='1' stop-color='%235b4bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23g)'/%3E%3Crect x='11' y='12' width='42' height='27' rx='5' fill='%23fff'/%3E%3Crect x='15' y='16' width='21' height='3.5' rx='1.7' fill='%231c1e56'/%3E%3Crect x='16' y='28' width='6' height='7' rx='1.5' fill='%235b4bff'/%3E%3Crect x='24' y='23' width='6' height='12' rx='1.5' fill='%23ff8a5c'/%3E%3Crect x='32' y='26' width='6' height='9' rx='1.5' fill='%2338c9a0'/%3E%3Ccircle cx='45' cy='26' r='5.5' fill='none' stroke='%231c1e56' stroke-width='3'/%3E%3Crect x='11' y='44' width='24' height='3' rx='1.5' fill='%23ffffff' opacity='.9'/%3E%3Crect x='11' y='50' width='15' height='3' rx='1.5' fill='%23ffffff' opacity='.6'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@500;700;900&family=Black+Han+Sans&family=Gowun+Dodum&display=swap">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app" hidden>
+  <header class="top no-print">
+    <div class="top-row">
+      <div class="logo">📊</div>
+      <div class="brand">
+        <h1>AI PPT 스튜디오</h1>
+        <p>주제만 넣으면 PPT 완성 · .pptx 내보내기</p>
+      </div>
+      <div class="top-actions">
+        <span class="sync-dot" id="syncDot" title="구글 시트 동기화"></span>
+        <button class="icon-btn" id="btnLib" title="보관함" aria-label="보관함">📚</button>
+        <button class="icon-btn" id="btnSettings" title="설정" aria-label="설정">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 3단계 진행 막대 -->
+  <nav class="steps no-print" id="stepBar" aria-label="만드는 순서">
+    <button class="step" data-step="1"><i>1</i><b>주제·자료</b></button>
+    <span class="step-line"></span>
+    <button class="step" data-step="2"><i>2</i><b>개요 확인</b></button>
+    <span class="step-line"></span>
+    <button class="step" data-step="3"><i>3</i><b>디자인·편집</b></button>
+  </nav>
+
+  <main>
+    <!-- ═════════════ 1단계: 주제·자료 입력 ═════════════ -->
+    <section class="view" id="v1">
+      <div class="v1-grid">
+        <div class="v1-form">
+          <div class="hero">
+            <span class="hero-tag">STEP 1 · 주제와 자료</span>
+            <h2>어떤 발표를 만들까요?</h2>
+            <p>주제 한 줄이면 충분해요. 메모가 있으면 붙여넣어 주세요 — 그 내용을 살려 발표 개요를 짜 드립니다.</p>
+          </div>
+
+          <div class="card form-card">
+            <label class="fld">
+              <span class="fld-l">발표 주제 <em>*</em></span>
+              <input id="fTopic" type="text" placeholder="예) 경덕농수산 신규 거래처 납품 제안" maxlength="80" autocomplete="off">
+            </label>
+
+            <label class="fld">
+              <span class="fld-l">대상 / 목적 <small>누구에게, 왜</small></span>
+              <input id="fAudience" type="text" placeholder="예) 식자재 유통 거래처 담당자 · 신규 납품 제안" maxlength="80" autocomplete="off">
+            </label>
+
+            <div class="fld-row">
+              <div class="fld">
+                <span class="fld-l">슬라이드 수 <output class="count-out" id="fCountOut">8장</output></span>
+                <input id="fCount" type="range" min="5" max="15" step="1" value="8">
+                <div class="range-ends"><span>5장</span><span>15장</span></div>
+              </div>
+              <div class="fld">
+                <span class="fld-l">화면 비율</span>
+                <div class="seg" id="fRatio" role="radiogroup" aria-label="화면 비율">
+                  <button type="button" class="on" data-ratio="16:9" role="radio" aria-checked="true"><b>16:9</b><small>와이드</small></button>
+                  <button type="button" data-ratio="4:3" role="radio" aria-checked="false"><b>4:3</b><small>클래식</small></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fld">
+              <span class="fld-l">용도 스타일</span>
+              <div class="style-grid" id="fStyle">
+                <button type="button" class="style-chip on" data-style="proposal"><span class="si">🤝</span><b>제안서</b><small>문제→제안→효과</small></button>
+                <button type="button" class="style-chip" data-style="report"><span class="si">📋</span><b>보고서</b><small>현황·성과·계획</small></button>
+                <button type="button" class="style-chip" data-style="keynote"><span class="si">✨</span><b>키노트</b><small>큰 메시지 중심</small></button>
+                <button type="button" class="style-chip" data-style="church"><span class="si">⛪</span><b>교회·교육</b><small>감사·사역·나눔</small></button>
+                <button type="button" class="style-chip" data-style="sns"><span class="si">📱</span><b>SNS 카드뉴스</b><small>한 장에 한 메시지</small></button>
+              </div>
+            </div>
+
+            <label class="fld">
+              <span class="fld-l">원문 메모 / 자료 <small>선택 — 보고서·회의록·기획 메모를 붙여넣으세요</small></span>
+              <textarea id="fNotes" rows="5" placeholder="예)&#10;- 순천 해룡면 산지에서 당일 수확·당일 출고&#10;- 거래처 발주를 모바일로 간편하게&#10;- 정산 내역을 투명하게 공유"></textarea>
+            </label>
+
+            <div class="fld">
+              <span class="fld-l">빠른 체험 예시</span>
+              <div class="ex-row" id="exRow">
+                <button type="button" class="ex-chip" data-ex="kdw">🤝 경덕농수산 신규 거래처 제안서</button>
+                <button type="button" class="ex-chip" data-ex="church">⛪ 덕신교회 성탄절·연말 감사 보고</button>
+                <button type="button" class="ex-chip" data-ex="ai">🤖 AI 업무 자동화 소개</button>
+              </div>
+            </div>
+
+            <div class="form-foot">
+              <button type="button" class="btn ghost" id="btnImport1">📥 기존 .pptx 불러오기</button>
+              <input type="file" id="filePptx1" accept=".pptx" hidden>
+              <button type="button" class="btn primary big" id="btnMake">✨ 개요 만들기 →</button>
+            </div>
+          </div>
+          <p class="ai-note" id="aiNote1">무료 내장 엔진으로 바로 만들어요. ⚙ 설정에서 Gemini·OpenAI 키를 넣으면 AI가 문구를 더 다듬어 줍니다.</p>
+        </div>
+
+        <aside class="v1-side">
+          <div class="card side-card">
+            <h3>이렇게 만들어져요</h3>
+            <ol class="how-list">
+              <li><span>1</span><div><b>주제·자료 입력</b><small>주제, 대상, 장 수, 스타일, 메모</small></div></li>
+              <li><span>2</span><div><b>개요(목차) 확인·수정</b><small>장별 제목·핵심 포인트·레이아웃을 고치고 순서 바꾸기</small></div></li>
+              <li><span>3</span><div><b>디자인 생성 &amp; 편집</b><small>테마 적용, 글자 직접 클릭 수정, 한 장만 다시 만들기</small></div></li>
+              <li><span>4</span><div><b>내보내기</b><small>실제 <code>.pptx</code> · PDF/인쇄 · PNG · 보관함 동기화</small></div></li>
+            </ol>
+          </div>
+          <div class="card side-card mini-lib" id="recentCard" hidden>
+            <h3>최근 작업</h3>
+            <div id="recentList"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ═════════════ 2단계: 개요 확인·수정 ═════════════ -->
+    <section class="view" id="v2" hidden>
+      <div class="v2-head">
+        <div>
+          <span class="hero-tag dark">STEP 2 · 발표 개요</span>
+          <h2>개요를 확인하고 고쳐 주세요</h2>
+          <p class="muted">제목·핵심 포인트·레이아웃을 바로 고치고, 화살표로 순서를 바꿀 수 있어요.</p>
+        </div>
+        <div class="v2-head-btns">
+          <button type="button" class="btn ghost" id="btnBack1">← 입력으로</button>
+          <button type="button" class="btn primary" id="btnToDesign">🎨 디자인 만들기 →</button>
+        </div>
+      </div>
+      <div class="chips-row" id="v2Meta"></div>
+      <div class="outline-list" id="outlineList"></div>
+      <button type="button" class="add-outline" id="btnAddOutline">＋ 장 추가하기</button>
+      <div class="v2-foot">
+        <button type="button" class="btn primary big" id="btnToDesign2">🎨 이 개요로 슬라이드 디자인 만들기 →</button>
+      </div>
+    </section>
+
+    <!-- ═════════════ 3단계: 슬라이드 디자인 & 편집기 ═════════════ -->
+    <section class="view" id="v3" hidden>
+      <div class="ed-top">
+        <button type="button" class="btn ghost sm" id="btnBack2">← 개요</button>
+        <div class="ed-title">
+          <input id="deckTitle" type="text" maxlength="60" aria-label="발표 제목" placeholder="발표 제목">
+          <span class="ed-count" id="edCount">1 / 8</span>
+        </div>
+        <div class="ed-actions">
+          <button type="button" class="btn chip" id="btnTheme">🎨 테마</button>
+          <button type="button" class="btn chip" id="btnMagic">✨ Magic</button>
+          <button type="button" class="btn chip" id="btnRegen">🔄 이 장 다시</button>
+          <button type="button" class="btn chip" id="btnPng">🖼 PNG</button>
+          <button type="button" class="btn chip" id="btnPrint">🖨 PDF·인쇄</button>
+          <button type="button" class="btn chip primary" id="btnPptx">⬇️ .pptx</button>
+        </div>
+      </div>
+
+      <div class="ed-body">
+        <aside class="ed-thumbs no-print" id="edThumbs" aria-label="슬라이드 목록"></aside>
+
+        <div class="ed-center">
+          <div class="stage-box" id="stageBox">
+            <div class="slide-host" id="stageHost"></div>
+          </div>
+          <div class="ed-hint no-print">💡 슬라이드 글자를 직접 눌러 고치거나, 오른쪽(아래) <b>이 장 편집</b> 패널에서 편집하세요.</div>
+          <div class="ed-nav no-print">
+            <button type="button" class="btn sm" id="btnPrev">← 이전</button>
+            <span class="nav-pos" id="navPos">1 / 8</span>
+            <button type="button" class="btn sm" id="btnNext">다음 →</button>
+            <span class="nav-gap"></span>
+            <button type="button" class="btn sm" id="btnAddSlide2">＋ 장</button>
+            <button type="button" class="btn sm" id="btnDupSlide">복제</button>
+            <button type="button" class="btn sm danger" id="btnDelSlide">삭제</button>
+          </div>
+        </div>
+
+        <aside class="ed-panel no-print" id="edPanel">
+          <div class="tabs" id="panelTabs">
+            <button type="button" class="on" data-tab="edit">✏️ 이 장 편집</button>
+            <button type="button" data-tab="theme">🎨 테마·컬러</button>
+          </div>
+          <div class="panel-body" id="panelEdit"></div>
+          <div class="panel-body" id="panelTheme" hidden></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 부팅 중 -->
+<div class="boot" id="boot">📊 준비 중…</div>
+
+<!-- ═════════ 모달: 보관함 ═════════ -->
+<div class="modal" id="mLib" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>📚 보관함</h3>
+      <button type="button" class="x" data-close="mLib" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="lib-bar">
+        <input id="libSearch" type="search" placeholder="🔍 발표 제목·주제로 찾기">
+        <button type="button" class="btn primary sm" id="btnNewDeck">＋ 새 발표</button>
+      </div>
+      <div id="libList" class="lib-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ 모달: 이 장 다시 만들기 ═════════ -->
+<div class="modal" id="mRegen" hidden>
+  <div class="modal-card sm">
+    <div class="modal-head">
+      <h3>🔄 이 장 다시 만들기</h3>
+      <button type="button" class="x" data-close="mRegen" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="muted sm-txt">레이아웃을 다른 형식으로 바꾸거나, 같은 장의 내용을 새로 써 봅니다. 다른 장은 그대로예요.</p>
+      <div class="regen-grid" id="regenLayouts"></div>
+      <div class="regen-row">
+        <button type="button" class="btn" id="btnRewriteText">🎲 내용 새로 쓰기</button>
+        <button type="button" class="btn primary" id="btnRegenClose">완료</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ 모달: 설정 ═════════ -->
+<div class="modal" id="mSettings" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>⚙️ 설정</h3>
+      <button type="button" class="x" data-close="mSettings" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <section class="set-sec">
+        <h4>🤖 AI 문구 다듬기 <small>선택 사항</small></h4>
+        <p class="muted sm-txt">키가 없어도 무료 내장 엔진으로 모든 기능이 동작합니다. 키를 넣으면 개요 생성과 '이 장 다시'가 AI로 더 자연스러워집니다. 키는 이 기기에만 저장되고 시트로 동기화되지 않습니다.</p>
+        <div class="set-row">
+          <label class="radio"><input type="radio" name="aiProv" value="gemini" checked> Google Gemini</label>
+          <label class="radio"><input type="radio" name="aiProv" value="openai"> OpenAI</label>
+        </div>
+        <label class="fld"><span class="fld-l">API 키</span>
+          <input id="setAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza… 또는 sk-…">
+        </label>
+        <label class="fld"><span class="fld-l">모델 <small>비워 두면 기본값</small></span>
+          <input id="setAiModel" type="text" autocomplete="off" spellcheck="false" placeholder="gemini-2.5-flash / gpt-4o-mini">
+        </label>
+        <label class="check"><input type="checkbox" id="setAiOn"> AI 사용 (개요 만들기·이 장 다시에 적용)</label>
+        <div class="set-row">
+          <button type="button" class="btn sm" id="btnAiTest">연결 확인</button>
+          <button type="button" class="btn sm primary" id="btnAiSave">저장</button>
+          <span class="set-msg" id="aiMsg"></span>
+        </div>
+      </section>
+
+      <section class="set-sec">
+        <h4>☁️ 구글 시트 동기화 <small>무음 · 암호문만</small></h4>
+        <p class="muted sm-txt">보관함의 발표자료가 AES-256-GCM으로 잠긴 채 구글 시트에 올라가 폰·PC가 이어집니다. 시트에는 암호문만 남고, 동기화 암호는 기기 밖으로 나가지 않습니다.</p>
+        <label class="fld"><span class="fld-l">Apps Script 주소 (/exec) <small>미리 채워져 있어요</small></span>
+          <input id="setSyncUrl" type="url" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="fld"><span class="fld-l">동기화 암호 <small>6자 이상</small></span>
+          <div class="pw-row">
+            <input id="setSyncPw" type="text" autocomplete="off" spellcheck="false" placeholder="예) 발표2026">
+            <button type="button" class="btn sm" id="btnSuggestPw">추천</button>
+          </div>
+        </label>
+        <div class="set-row">
+          <button type="button" class="btn sm primary" id="btnSyncConnect">연결</button>
+          <button type="button" class="btn sm" id="btnSyncNow">지금 동기화</button>
+          <button type="button" class="btn sm danger" id="btnSyncOff">연결 해제</button>
+        </div>
+        <p class="set-msg" id="syncMsg"></p>
+        <p class="muted xs" id="syncInfo"></p>
+        <details class="set-detail">
+          <summary>내 구글 시트에 직접 배포하려면</summary>
+          <ol class="muted xs">
+            <li>구글 시트를 새로 만들고 <b>확장 프로그램 → Apps Script</b>를 엽니다.</li>
+            <li><code>apps-script/ai-ppt-sync.gs</code> 내용을 붙여넣습니다.</li>
+            <li><b>배포 → 새 배포 → 유형 '웹앱' · 실행 '나' · 액세스 '모든 사용자'</b>로 배포합니다.</li>
+            <li>나온 <code>/exec</code> 주소를 위 칸에 넣고 같은 암호로 연결합니다.</li>
+          </ol>
+          <button type="button" class="btn sm" id="btnCopyGs">동기화 코드 복사</button>
+        </details>
+      </section>
+
+      <section class="set-sec">
+        <h4>🗂️ 데이터</h4>
+        <div class="set-row">
+          <button type="button" class="btn sm" id="btnExportJson">JSON 백업 내려받기</button>
+          <button type="button" class="btn sm" id="btnImportJson">JSON 복원</button>
+          <input type="file" id="fileJson" accept=".json,application/json" hidden>
+        </div>
+        <p class="muted xs">발표자료는 이 기기에 AES-256-GCM 암호문으로 저장됩니다. 브라우저 저장공간을 비우면 사라지니 구글 시트 동기화나 JSON 백업을 써 주세요.</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- 인쇄용(화면에는 안 보임) -->
+<div id="printArea" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pptxgen.bundle.js"></script>
+<script src="js/core.js"></script>
+<script src="js/themes.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/render.js"></script>
+<script src="js/pptx-io.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

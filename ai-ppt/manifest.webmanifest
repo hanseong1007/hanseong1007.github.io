@@ -1,0 +1,17 @@
+{
+  "name": "AI PPT 스튜디오 — 주제만 넣으면 발표자료 완성",
+  "short_name": "AI PPT",
+  "description": "주제·메모를 넣으면 발표 개요 → 슬라이드 디자인 → 실시간 편집 → .pptx 내보내기",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef1f8",
+  "theme_color": "#141848",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
