@@ -197,8 +197,9 @@
 
   /* ─────────── 샘플 3곡 (참고용 코드 진행·가락) ─────────── */
   function mk(song) {
-    var now = Date.now();
-    return normalizeSong(Object.assign({ created: now, updatedAt: now, isSample: true }, song));
+    /* 샘플은 늘 같은 시각으로 — 새 기기에서 방금 만든 샘플이 다른 기기에서 고친 샘플을 덮어쓰지 않게 */
+    var stamp = 1764547200000; /* 2026-12-01 09:00 KST */
+    return normalizeSong(Object.assign({ created: stamp, updatedAt: stamp, isSample: true }, song));
   }
   function samples() {
     return [
