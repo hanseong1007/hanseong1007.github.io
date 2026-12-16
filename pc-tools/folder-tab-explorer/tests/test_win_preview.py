@@ -130,10 +130,10 @@ def test_hbitmap_to_qimage_converts_bgra(monkeypatch):
     assert (color.blue(), color.green(), color.red(), color.alpha()) == (10, 20, 30, 255)
 
 
-def test_get_shell_thumbnail_returns_none_outside_windows(tmp_path):
+def test_get_shell_thumbnail_skips_when_not_windows(monkeypatch, tmp_path):
     target = tmp_path / "라벨.btw"
     target.write_bytes(b"BTW\x00\x01")
-    assert win_preview.is_windows() is False
+    monkeypatch.setattr(win_preview, "is_windows", lambda: False)
     assert win_preview.get_shell_thumbnail(target) is None
 
 
