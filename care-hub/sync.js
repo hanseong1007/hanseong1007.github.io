@@ -18,7 +18,7 @@
   const SALT = 'care-hub-sync-v1';
 
   /* 배포한 케어허브 전용 동기화 웹앱 (구글 시트 '케어허브 요양관리 동기화') */
-  const DEFAULT_SYNC_URL = '';
+  const DEFAULT_SYNC_URL = 'https://script.google.com/macros/s/AKfycbxDS6E3CzIuKVujaxyGzNWzkMs3RJ6iYyVxaSGIyMtJNuLK4g0_aaOGLjdEBssAonTYeA/exec';
   const DEFAULT_SYNC_KEY = '케어허브2026';
 
   const COLS = ['residents', 'staff', 'schedules', 'logs', 'records', 'vitals', 'plans', 'risks', 'meetings'];
