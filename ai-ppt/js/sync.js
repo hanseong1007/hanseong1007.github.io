@@ -10,7 +10,7 @@
   var AP = global.AP, LS = AP.LS;
 
   /* 미리 배포해 둔 동기화 주소 — 사용자는 암호만 정하면 된다 */
-  var DEFAULT_URL = '';
+  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbxYGD4yCwDGosgtB81xMh1p-lFK-A7e-4R0JX7UGkoVkOhi1oF2RX78DM9RmbC_2pm5NQ/exec';
 
   function info() {
     var o = AP.readJSON(LS.sync, null) || { url: '', rev: 0, at: 0, key: '', auto: true };
