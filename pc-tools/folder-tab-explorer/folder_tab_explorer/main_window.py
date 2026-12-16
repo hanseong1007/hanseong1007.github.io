@@ -1,0 +1,899 @@
+"""폴더 탭 탐색기의 메인 창."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QFileInfo, QPoint, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QFileDialog,
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QSplitter,
+    QToolButton,
+    QTreeWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from . import fileops
+from .fileops import Entry
+from .icons import make_icon
+from .store import COLOR_PRESETS, TabStore, Tab, color_name
+from .widgets import FileItem, PathBar, PreviewPane, TabBar, color_dot, entry_icon, folder_icon
+
+
+class MainWindow(QMainWindow):
+    """상단 탭으로 여러 폴더를 오가는 탐색기."""
+
+    def __init__(self, store: TabStore | None = None, start_path: str | Path | None = None, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.store = store if store is not None else TabStore()
+        self.setWindowTitle("폴더 탭 탐색기")
+        self.setWindowIcon(QIcon(folder_icon(Path.home())))
+        self.resize(1280, 800)
+
+        self.current_dir: Path = Path.home()
+        self.active_tab_id: str | None = None
+        self.search_text: str = ""
+        self.clipboard_mode: str | None = None
+        self.clipboard_paths: list[Path] = []
+        self._history: list[str] = []
+        self._history_index: int = -1
+        self._windows: list["MainWindow"] = []
+        self._saved_sort = (0, int(Qt.SortOrder.AscendingOrder.value))
+
+        self._build_ui()
+        self._restore_state()
+
+        self.refresh_tabs()
+        self.refresh_sidebar()
+
+        start = self._initial_path(start_path)
+        self.navigate_to(start, record=True)
+
+    # ------------------------------------------------------------------
+    # 화면 구성
+    # ------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        central = QWidget(self)
+        central.setObjectName("centralArea")
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # 1) 상단 탭 바
+        self.tab_bar = TabBar(central)
+        self.tab_bar.tabClicked.connect(self.activate_tab)
+        self.tab_bar.tabDoubleClicked.connect(self.activate_tab)
+        self.tab_bar.tabCloseRequested.connect(self.delete_tab)
+        self.tab_bar.tabContextRequested.connect(self.show_tab_menu)
+        self.tab_bar.addRequested.connect(lambda: self.add_tab())
+        self.tab_bar.pinRequested.connect(lambda: self.add_tab(path=str(self.current_dir)))
+        layout.addWidget(self.tab_bar)
+
+        # 2) 내비게이션 바
+        nav = QWidget(central)
+        nav.setObjectName("navBar")
+        nav_layout = QHBoxLayout(nav)
+        nav_layout.setContentsMargins(8, 5, 8, 5)
+        nav_layout.setSpacing(4)
+
+        self.back_button = self._nav_button("left", "뒤로 (Alt+←)", self.go_back)
+        self.forward_button = self._nav_button("right", "앞으로 (Alt+→)", self.go_forward)
+        self.up_button = self._nav_button("up", "상위 폴더 (Backspace)", self.go_up)
+        self.refresh_button = self._nav_button("refresh", "새로고침 (F5)", self.refresh)
+        self.home_button = self._nav_button("home", "등록한 폴더로 (탭 더블클릭)", self.go_tab_root)
+        for button in (self.back_button, self.forward_button, self.up_button, self.refresh_button, self.home_button):
+            nav_layout.addWidget(button)
+        nav_layout.addSpacing(4)
+
+        self.path_bar = PathBar(nav)
+        self.path_bar.navigate.connect(self._on_path_typed)
+        nav_layout.addWidget(self.path_bar, 1)
+
+        self.search_box = QLineEdit(nav)
+        self.search_box.setPlaceholderText("현재 폴더 검색")
+        self.search_box.setClearButtonEnabled(True)
+        self.search_box.setFixedWidth(200)
+        self.search_box.textChanged.connect(self.set_search)
+        nav_layout.addWidget(self.search_box, 0)
+
+        self.preview_button = QToolButton(nav)
+        self.preview_button.setObjectName("navBtn")
+        self.preview_button.setText("미리 보기")
+        self.preview_button.setIcon(make_icon("preview", "#2B2B2B"))
+        self.preview_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.preview_button.setCheckable(True)
+        self.preview_button.setChecked(True)
+        self.preview_button.setToolTip("오른쪽 미리 보기 창 켜기/끄기")
+        self.preview_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.preview_button.toggled.connect(self.toggle_preview)
+        nav_layout.addWidget(self.preview_button, 0)
+        layout.addWidget(nav)
+
+        # 3) 본문 (사이드바 | 파일 목록 | 미리 보기)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal, central)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(1)
+
+        self.sidebar = QWidget(self.splitter)
+        self.sidebar.setObjectName("sidebar")
+        side_layout = QVBoxLayout(self.sidebar)
+        side_layout.setContentsMargins(4, 4, 4, 8)
+        side_layout.setSpacing(0)
+
+        side_layout.addWidget(self._side_header("📌 고정 탭"))
+        self.tab_list = QListWidget(self.sidebar)
+        self.tab_list.setObjectName("sideList")
+        self.tab_list.setIconSize(QSize(16, 16))
+        self.tab_list.itemClicked.connect(self._on_sidebar_tab_clicked)
+        side_layout.addWidget(self.tab_list, 1)
+
+        side_layout.addWidget(self._side_header("💻 내 PC"))
+        self.drive_list = QListWidget(self.sidebar)
+        self.drive_list.setObjectName("sideList")
+        self.drive_list.setIconSize(QSize(16, 16))
+        self.drive_list.itemClicked.connect(self._on_drive_clicked)
+        side_layout.addWidget(self.drive_list, 1)
+        self.sidebar.setMinimumWidth(160)
+        self.sidebar.setMaximumWidth(320)
+        self.splitter.addWidget(self.sidebar)
+
+        self.file_list = QTreeWidget(self.splitter)
+        self.file_list.setObjectName("fileList")
+        self.file_list.setColumnCount(4)
+        self.file_list.setHeaderLabels(["이름", "수정한 날짜", "유형", "크기"])
+        self.file_list.setRootIsDecorated(False)
+        self.file_list.setUniformRowHeights(True)
+        self.file_list.setAlternatingRowColors(False)
+        self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.file_list.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.file_list.setSortingEnabled(True)
+        self.file_list.setIconSize(QSize(18, 18))
+        self.file_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.file_list.customContextMenuRequested.connect(self.show_file_menu)
+        self.file_list.itemDoubleClicked.connect(self._on_item_double_clicked)
+        self.file_list.itemSelectionChanged.connect(self._on_selection_changed)
+        header = self.file_list.header()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for column, width in ((1, 170), (2, 130), (3, 90)):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+            self.file_list.setColumnWidth(column, width)
+        header.setStretchLastSection(False)
+        header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
+        header.setSortIndicatorShown(True)
+        header.sortIndicatorChanged.connect(self._on_sort_changed)
+        self.splitter.addWidget(self.file_list)
+
+        self.preview = PreviewPane(self.splitter)
+        self.splitter.addWidget(self.preview)
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setStretchFactor(2, 0)
+        self.splitter.setSizes([200, 720, 300])
+        layout.addWidget(self.splitter, 1)
+
+        self.setCentralWidget(central)
+
+        # 4) 상태 표시줄
+        self.count_label = QLabel("", self)
+        self.statusBar().addWidget(self.count_label)
+        self.statusBar().setSizeGripEnabled(True)
+
+        self._install_shortcuts()
+
+    def _nav_button(self, icon_name: str, tooltip: str, callback) -> QToolButton:
+        button = QToolButton(self)
+        button.setObjectName("navBtn")
+        button.setIcon(make_icon(icon_name))
+        button.setIconSize(QSize(17, 17))
+        button.setToolTip(tooltip)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFixedSize(30, 28)
+        button.clicked.connect(callback)
+        return button
+
+    def _side_header(self, text: str) -> QLabel:
+        label = QLabel(text, self)
+        label.setObjectName("sideHeader")
+        return label
+
+    def _install_shortcuts(self) -> None:
+        table = [
+            ("F2", self.rename_selected),
+            ("Delete", lambda: self.delete_selected()),
+            ("Ctrl+C", self.copy_selected),
+            ("Ctrl+X", self.cut_selected),
+            ("Ctrl+V", self.paste),
+            ("Ctrl+Shift+N", lambda: self.new_folder()),
+            ("Ctrl+Shift+C", self.copy_selected_path),
+            ("F5", self.refresh),
+            ("Ctrl+F", lambda: self.search_box.setFocus()),
+            ("Ctrl+L", lambda: self.path_bar.begin_edit()),
+            ("Alt+Left", self.go_back),
+            ("Alt+Right", self.go_forward),
+            ("Alt+Up", self.go_up),
+            ("Backspace", self.go_up),
+        ]
+        self._shortcuts = []
+        for keys, slot in table:
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+            shortcut.activated.connect(slot)
+            self._shortcuts.append(shortcut)
+
+    # ------------------------------------------------------------------
+    # 상태 복원/저장
+    # ------------------------------------------------------------------
+    def _initial_path(self, start_path: str | Path | None) -> Path:
+        if start_path:
+            candidate = Path(str(start_path)).expanduser()
+            if candidate.exists():
+                self.active_tab_id = self._tab_id_for(candidate)
+                return candidate
+        active_id = self.store.get_setting("active_tab_id")
+        active = self.store.get(active_id) if active_id else None
+        if active is None and self.store.tabs:
+            active = self.store.tabs[0]
+        if active is not None:
+            self.active_tab_id = active.id
+            for candidate in (active.last_path, active.path):
+                if candidate and Path(candidate).is_dir():
+                    return Path(candidate)
+        return Path.home()
+
+    def _restore_state(self) -> None:
+        settings = self.store.settings
+        width = int(settings.get("window_width") or 0)
+        height = int(settings.get("window_height") or 0)
+        if width > 600 and height > 400:
+            self.resize(width, height)
+        preview_visible = bool(settings.get("preview_visible", True))
+        self.preview_button.setChecked(preview_visible)
+        self.preview.setVisible(preview_visible)
+        sidebar_visible = bool(settings.get("sidebar_visible", True))
+        self.sidebar.setVisible(sidebar_visible)
+        sizes = settings.get("splitter_sizes")
+        if isinstance(sizes, list) and len(sizes) == 3:
+            try:
+                self.splitter.setSizes([int(value) for value in sizes])
+            except (TypeError, ValueError):
+                pass
+        column = int(settings.get("sort_column", 0))
+        order = int(settings.get("sort_order", Qt.SortOrder.AscendingOrder.value))
+        self._saved_sort = (column, order)
+        self.file_list.sortByColumn(column, Qt.SortOrder(order))
+
+    def _persist_state(self) -> None:
+        sizes = self.splitter.sizes()
+        self.store.settings.update(
+            {
+                "window_width": self.width(),
+                "window_height": self.height(),
+                "preview_visible": self.preview_button.isChecked(),
+                "sidebar_visible": self.sidebar.isVisible(),
+                "splitter_sizes": sizes,
+                "sort_column": self.file_list.header().sortIndicatorSection(),
+                "sort_order": int(self.file_list.header().sortIndicatorOrder().value),
+                "active_tab_id": self.active_tab_id,
+            }
+        )
+        self.store.save()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        try:
+            self._persist_state()
+        finally:
+            super().closeEvent(event)
+
+    # ------------------------------------------------------------------
+    # 탭
+    # ------------------------------------------------------------------
+    def refresh_tabs(self) -> None:
+        highlight = self._highlighted_tab()
+        self.tab_bar.set_tabs(self.store.tabs, highlight)
+        self.refresh_sidebar()
+
+    def _tab_id_for(self, path: Path) -> str | None:
+        try:
+            target = Path(path).resolve()
+        except OSError:
+            target = Path(path)
+        best: tuple[int, str] | None = None
+        for tab in self.store.tabs:
+            try:
+                root = Path(tab.path).resolve()
+            except OSError:
+                continue
+            try:
+                target.relative_to(root)
+            except ValueError:
+                continue
+            length = len(root.parts)
+            if best is None or length > best[0]:
+                best = (length, tab.id)
+        return best[1] if best else None
+
+    def _highlighted_tab(self) -> str | None:
+        found = self._tab_id_for(self.current_dir)
+        if found:
+            return found
+        if self.active_tab_id and self.store.get(self.active_tab_id):
+            return self.active_tab_id
+        return None
+
+    def refresh_sidebar(self) -> None:
+        self.tab_list.clear()
+        for tab in self.store.tabs:
+            item = QListWidgetItem(QIcon(color_dot(tab.color, 10).scaled(10, 10)), f"  {tab.name}")
+            item.setData(Qt.ItemDataRole.UserRole, tab.id)
+            item.setToolTip(tab.path)
+            item.setIcon(QIcon(folder_icon(tab.path)))
+            self.tab_list.addItem(item)
+
+        self.drive_list.clear()
+        from PySide6.QtCore import QDir, QStorageInfo
+
+        for drive in QDir.drives():
+            path = drive.absolutePath()
+            storage = QStorageInfo(path)
+            name = storage.displayName().strip()
+            if not name or name == path:
+                label = path
+            elif name.rstrip(":") in path.rstrip(":") or len(name) <= 2:
+                label = f"{path}  {name}"
+            else:
+                label = f"{name}  ({path})"
+            item = QListWidgetItem(folder_icon(path), f"  {label}")
+            item.setData(Qt.ItemDataRole.UserRole, path)
+            item.setToolTip(path)
+            self.drive_list.addItem(item)
+        home_item = QListWidgetItem(folder_icon(Path.home()), "  홈 폴더")
+        home_item.setData(Qt.ItemDataRole.UserRole, str(Path.home()))
+        self.drive_list.addItem(home_item)
+
+    def activate_tab(self, tab_id: str) -> None:
+        tab = self.store.get(tab_id)
+        if tab is None:
+            return
+        self.active_tab_id = tab_id
+        target = tab.path
+        if not Path(target).is_dir():
+            message = f"폴더를 찾을 수 없습니다: {target}"
+            self.statusBar().showMessage(message, 4000)
+            target = str(Path.home())
+        self.refresh_tabs()
+        self.navigate_to(target, record=True)
+
+    def add_tab(self, name: str | None = None, path: str | None = None, color: str | None = None) -> Tab | None:
+        if path is None:
+            chosen = QFileDialog.getExistingDirectory(self, "탭으로 등록할 폴더 선택", str(self.current_dir))
+            if not chosen:
+                return None
+            path = chosen
+        target = Path(str(path)).expanduser()
+        if not target.is_dir():
+            self._warn(f"폴더가 아닙니다: {target}")
+            return None
+        if name is None:
+            default_name = target.name or str(target)
+            name, ok = QInputDialog.getText(self, "탭 이름", "탭에 표시할 이름:", text=default_name)
+            if not ok or not name.strip():
+                return None
+        color = color or COLOR_PRESETS[len(self.store.tabs) % len(COLOR_PRESETS)][1]
+        tab = self.store.add(name.strip(), str(target), color=color)
+        self.active_tab_id = tab.id
+        self.refresh_tabs()
+        self.navigate_to(target, record=True)
+        self.statusBar().showMessage(f"'{tab.name}' 탭을 등록했습니다.", 3000)
+        return tab
+
+    def rename_tab(self, tab_id: str, new_name: str | None = None) -> bool:
+        tab = self.store.get(tab_id)
+        if tab is None:
+            return False
+        if new_name is None:
+            new_name, ok = QInputDialog.getText(self, "탭 이름 바꾸기", "새 이름:", text=tab.name)
+            if not ok:
+                return False
+        if not str(new_name).strip():
+            return False
+        changed = self.store.rename(tab_id, str(new_name).strip())
+        self.refresh_tabs()
+        return changed
+
+    def change_tab_path(self, tab_id: str, new_path: str | None = None) -> bool:
+        tab = self.store.get(tab_id)
+        if tab is None:
+            return False
+        if new_path is None:
+            chosen = QFileDialog.getExistingDirectory(self, "탭 폴더 변경", tab.path or str(self.current_dir))
+            if not chosen:
+                return False
+            new_path = chosen
+        target = Path(str(new_path)).expanduser()
+        if not target.is_dir():
+            self._warn(f"폴더가 아닙니다: {target}")
+            return False
+        changed = self.store.set_path(tab_id, str(target))
+        self.refresh_tabs()
+        if tab_id == self.active_tab_id:
+            self.navigate_to(target, record=True)
+        return changed
+
+    def change_tab_color(self, tab_id: str, color: str | None = None) -> bool:
+        if color is None:
+            names = [f"{name} ({value})" for name, value in COLOR_PRESETS]
+            tab = self.store.get(tab_id)
+            current = color_name(tab.color) if tab else ""
+            choice, ok = QInputDialog.getItem(self, "탭 색상", "색상을 고르세요:", names, 0, False)
+            if not ok:
+                return False
+            color = COLOR_PRESETS[names.index(choice)][1]
+            _ = current
+        changed = self.store.set_color(tab_id, color)
+        self.refresh_tabs()
+        return changed
+
+    def move_tab(self, tab_id: str, delta: int) -> bool:
+        moved = self.store.move(tab_id, delta)
+        self.refresh_tabs()
+        return moved
+
+    def delete_tab(self, tab_id: str, confirm: bool | None = None) -> bool:
+        tab = self.store.get(tab_id)
+        if tab is None:
+            return False
+        if confirm is None:
+            answer = QMessageBox.question(
+                self,
+                "탭 삭제",
+                f"'{tab.name}' 탭을 삭제할까요?\n폴더와 파일은 그대로 남습니다.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            confirm = answer == QMessageBox.StandardButton.Yes
+        if not confirm:
+            return False
+        removed = self.store.remove(tab_id)
+        if tab_id == self.active_tab_id:
+            self.active_tab_id = self.store.tabs[0].id if self.store.tabs else None
+        self.refresh_tabs()
+        return removed
+
+    def show_tab_menu(self, tab_id: str, global_pos: QPoint) -> None:
+        tab = self.store.get(tab_id)
+        if tab is None:
+            return
+        menu = QMenu(self)
+        open_action = menu.addAction(f"🏠  '{tab.name}' 폴더로 이동")
+        open_action.triggered.connect(lambda: self.activate_tab(tab_id))
+        menu.addSeparator()
+        rename_action = menu.addAction("✏️  이름 바꾸기")
+        rename_action.triggered.connect(lambda: self.rename_tab(tab_id))
+        path_action = menu.addAction("📁  폴더 경로 변경…")
+        path_action.triggered.connect(lambda: self.change_tab_path(tab_id))
+
+        color_menu = menu.addMenu("🎨  색상 변경")
+        for name, value in COLOR_PRESETS:
+            action = color_menu.addAction(QIcon(color_dot(value, 12)), name)
+            action.triggered.connect(lambda _=False, c=value: self.change_tab_color(tab_id, c))
+
+        menu.addSeparator()
+        left_action = menu.addAction("◀  왼쪽으로 이동")
+        left_action.triggered.connect(lambda: self.move_tab(tab_id, -1))
+        right_action = menu.addAction("▶  오른쪽으로 이동")
+        right_action.triggered.connect(lambda: self.move_tab(tab_id, 1))
+        menu.addSeparator()
+        new_window_action = menu.addAction("🖥️  새 창에서 열기")
+        new_window_action.triggered.connect(lambda: self.open_new_window(tab.path))
+        explorer_action = menu.addAction("📂  윈도우 탐색기에서 열기")
+        explorer_action.triggered.connect(lambda: self.open_in_explorer(tab.path))
+        menu.addSeparator()
+        delete_action = menu.addAction("🗑️  탭 삭제")
+        delete_action.triggered.connect(lambda: self.delete_tab(tab_id))
+        menu.exec(global_pos)
+
+    # ------------------------------------------------------------------
+    # 이동
+    # ------------------------------------------------------------------
+    def navigate_to(self, path: str | Path, record: bool = True, remember: bool = True) -> bool:
+        target = Path(str(path)).expanduser()
+        if target.is_file():
+            target = target.parent
+        if not target.is_dir():
+            self.statusBar().showMessage(f"폴더를 열 수 없습니다: {path}", 5000)
+            return False
+        self.current_dir = target
+        self.path_bar.set_path(target)
+        self.setWindowTitle(f"{target}  —  폴더 탭 탐색기")
+        if record:
+            self._push_history(str(target))
+        self.load_dir()
+        if remember:
+            tab_id = self._highlighted_tab()
+            if tab_id:
+                self.active_tab_id = tab_id
+                tab = self.store.get(tab_id)
+                if tab is not None and tab.last_path != str(target):
+                    self.store.set_last_path(tab_id, str(target))
+        self.refresh_tabs()
+        return True
+
+    def _push_history(self, path: str) -> None:
+        if self._history_index >= 0 and self._history[self._history_index] == path:
+            self._update_nav_buttons()
+            return
+        del self._history[self._history_index + 1:]
+        self._history.append(path)
+        self._history_index = len(self._history) - 1
+        self._update_nav_buttons()
+
+    def _update_nav_buttons(self) -> None:
+        self.back_button.setEnabled(self._history_index > 0)
+        self.forward_button.setEnabled(self._history_index + 1 < len(self._history))
+        self.up_button.setEnabled(self.current_dir.parent != self.current_dir)
+
+    def go_back(self) -> None:
+        if self._history_index > 0:
+            self._history_index -= 1
+            self.navigate_to(self._history[self._history_index], record=False)
+
+    def go_forward(self) -> None:
+        if self._history_index + 1 < len(self._history):
+            self._history_index += 1
+            self.navigate_to(self._history[self._history_index], record=False)
+
+    def go_up(self) -> None:
+        parent = self.current_dir.parent
+        if parent != self.current_dir:
+            self.navigate_to(parent)
+
+    def go_tab_root(self) -> None:
+        tab_id = self._highlighted_tab()
+        tab = self.store.get(tab_id) if tab_id else None
+        if tab is not None:
+            self.navigate_to(tab.path)
+        else:
+            self.navigate_to(Path.home())
+
+    def refresh(self) -> None:
+        self.load_dir()
+        self.refresh_sidebar()
+
+    def _on_path_typed(self, text: str) -> None:
+        self.navigate_to(text)
+        self.path_bar.finish_edit()
+
+    def _on_sidebar_tab_clicked(self, item: QListWidgetItem) -> None:
+        tab_id = item.data(Qt.ItemDataRole.UserRole)
+        if tab_id:
+            self.activate_tab(str(tab_id))
+
+    def _on_drive_clicked(self, item: QListWidgetItem) -> None:
+        path = item.data(Qt.ItemDataRole.UserRole)
+        if path:
+            self.navigate_to(str(path))
+
+    # ------------------------------------------------------------------
+    # 목록
+    # ------------------------------------------------------------------
+    def load_dir(self) -> None:
+        entries = fileops.list_entries(self.current_dir)
+        query = self.search_text.strip().lower()
+        visible = [entry for entry in entries if not query or query in entry.name.lower()]
+
+        self.file_list.setSortingEnabled(False)
+        self.file_list.clear()
+        items: list[FileItem] = []
+        for entry in visible:
+            item = FileItem(entry)
+            self.file_list.addTopLevelItem(item)
+            items.append(item)
+        self.file_list.setSortingEnabled(True)
+        column, order = self._saved_sort
+        self.file_list.sortByColumn(column, Qt.SortOrder(order))
+        self._all_items = items
+        self._total_count = len(entries)
+        self._update_status()
+        self.preview.clear()
+        self._update_nav_buttons()
+        if not self.current_dir.is_dir():
+            self.statusBar().showMessage("폴더를 찾을 수 없습니다.", 4000)
+
+    def set_search(self, text: str) -> None:
+        self.search_text = text or ""
+        self.load_dir()
+
+    def items(self) -> list[FileItem]:
+        return list(getattr(self, "_all_items", []))
+
+    def visible_names(self) -> list[str]:
+        return [self.file_list.topLevelItem(index).entry.name for index in range(self.file_list.topLevelItemCount())]
+
+    def select_name(self, name: str) -> bool:
+        for index in range(self.file_list.topLevelItemCount()):
+            item = self.file_list.topLevelItem(index)
+            if item.entry.name == name:
+                self.file_list.setCurrentItem(item)
+                item.setSelected(True)
+                return True
+        return False
+
+    def _on_sort_changed(self, column: int, order: Qt.SortOrder) -> None:
+        self._saved_sort = (column, int(order.value))
+        self.store.set_setting("sort_column", column)
+        self.store.set_setting("sort_order", int(order.value))
+
+    def _on_item_double_clicked(self, item: FileItem, column: int = 0) -> None:
+        entry = getattr(item, "entry", None)
+        if entry is None:
+            return
+        if entry.is_dir:
+            self.navigate_to(entry.path)
+        else:
+            self.open_path(entry.path)
+
+    def _on_selection_changed(self) -> None:
+        self._update_status()
+        selected = self.selected_entries()
+        if self.preview.isVisible():
+            self.preview.show_entry(selected[0] if selected else None)
+
+    def _update_status(self) -> None:
+        total = getattr(self, "_total_count", 0)
+        selected = len(self.file_list.selectedItems())
+        parts = [f"{total}개 항목"]
+        if self.search_text.strip():
+            parts.append(f"검색 '{self.search_text.strip()}'")
+        if selected:
+            parts.append(f"{selected}개 항목 선택됨")
+        self.count_label.setText("    ".join(parts))
+
+    def selected_entries(self) -> list[Entry]:
+        entries: list[Entry] = []
+        for item in self.file_list.selectedItems():
+            entry = getattr(item, "entry", None)
+            if entry is not None:
+                entries.append(entry)
+        return entries
+
+    def toggle_preview(self, checked: bool) -> None:
+        self.preview.setVisible(bool(checked))
+        self.store.set_setting("preview_visible", bool(checked))
+        if checked:
+            selected = self.selected_entries()
+            self.preview.show_entry(selected[0] if selected else None)
+
+    def toggle_sidebar(self, checked: bool) -> None:
+        self.sidebar.setVisible(bool(checked))
+        self.store.set_setting("sidebar_visible", bool(checked))
+
+    # ------------------------------------------------------------------
+    # 파일 작업
+    # ------------------------------------------------------------------
+    def open_path(self, path: str | Path) -> None:
+        target = Path(path)
+        if target.is_dir():
+            self.navigate_to(target)
+            return
+        try:
+            if sys.platform.startswith("win"):
+                os.startfile(str(target))  # type: ignore[attr-defined]
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(target)])
+            else:
+                subprocess.Popen(["xdg-open", str(target)])
+        except OSError as exc:
+            self._warn(f"파일을 열 수 없습니다.\n{exc}")
+
+    def open_in_explorer(self, path: str | Path) -> None:
+        target = Path(path)
+        try:
+            if sys.platform.startswith("win"):
+                if target.is_file():
+                    subprocess.Popen(f'explorer /select,"{target}"')
+                else:
+                    subprocess.Popen(["explorer", str(target)])
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(target)])
+            else:
+                subprocess.Popen(["xdg-open", str(target if target.is_dir() else target.parent)])
+        except OSError as exc:
+            self._warn(f"탐색기로 열 수 없습니다.\n{exc}")
+
+    def open_new_window(self, path: str | Path | None = None) -> "MainWindow":
+        window = MainWindow(store=self.store, start_path=path or self.current_dir)
+        window.show()
+        self._windows.append(window)
+        return window
+
+    def new_folder(self, name: str | None = None, select: bool = True) -> Path | None:
+        if name is None:
+            default = fileops.new_folder_name(self.current_dir)
+            text, ok = QInputDialog.getText(self, "새 폴더", "폴더 이름:", text=default)
+            if not ok:
+                return None
+            name = text
+        try:
+            created = fileops.create_folder(self.current_dir, name)
+        except OSError as exc:
+            self._warn(f"폴더를 만들 수 없습니다.\n{exc}")
+            return None
+        self.load_dir()
+        if select:
+            self.select_name(created.name)
+        self.statusBar().showMessage(f"'{created.name}' 폴더를 만들었습니다.", 3000)
+        return created
+
+    def rename_selected(self, new_name: str | None = None) -> Path | None:
+        selected = self.selected_entries()
+        if not selected:
+            return None
+        entry = selected[0]
+        if new_name is None:
+            text, ok = QInputDialog.getText(self, "이름 바꾸기", "새 이름:", text=entry.name)
+            if not ok or not text.strip():
+                return None
+            new_name = text
+        try:
+            renamed = fileops.rename_path(entry.path, new_name)
+        except (OSError, FileExistsError) as exc:
+            self._warn(f"이름을 바꿀 수 없습니다.\n{exc}")
+            return None
+        self.load_dir()
+        self.select_name(renamed.name)
+        return renamed
+
+    def copy_selected(self) -> int:
+        selected = self.selected_entries()
+        if not selected:
+            return 0
+        self.clipboard_mode = "copy"
+        self.clipboard_paths = [entry.path for entry in selected]
+        QApplication.clipboard().setText("\n".join(str(path) for path in self.clipboard_paths))
+        self.statusBar().showMessage(f"{len(self.clipboard_paths)}개 항목을 복사했습니다.", 3000)
+        return len(self.clipboard_paths)
+
+    def cut_selected(self) -> int:
+        selected = self.selected_entries()
+        if not selected:
+            return 0
+        self.clipboard_mode = "cut"
+        self.clipboard_paths = [entry.path for entry in selected]
+        QApplication.clipboard().setText("\n".join(str(path) for path in self.clipboard_paths))
+        self.statusBar().showMessage(f"{len(self.clipboard_paths)}개 항목을 잘라냈습니다.", 3000)
+        return len(self.clipboard_paths)
+
+    def paste(self) -> list[Path]:
+        if not self.clipboard_paths:
+            text = QApplication.clipboard().text().strip()
+            candidates = [Path(line.strip().strip('"')) for line in text.splitlines() if line.strip()]
+            existing = [path for path in candidates if path.exists()]
+            if not existing:
+                return []
+            self.clipboard_paths = existing
+            self.clipboard_mode = self.clipboard_mode or "copy"
+        made: list[Path] = []
+        errors: list[str] = []
+        for source in list(self.clipboard_paths):
+            try:
+                if not source.exists():
+                    continue
+                if self.clipboard_mode == "cut":
+                    made.append(fileops.move_path(source, self.current_dir))
+                else:
+                    made.append(fileops.copy_path(source, self.current_dir))
+            except OSError as exc:
+                errors.append(f"{source.name}: {exc}")
+        if self.clipboard_mode == "cut":
+            self.clipboard_paths = []
+            self.clipboard_mode = None
+        self.load_dir()
+        if made:
+            self.statusBar().showMessage(f"{len(made)}개 항목을 붙여넣었습니다.", 3000)
+        if errors:
+            self._warn("일부 항목을 붙여넣지 못했습니다.\n" + "\n".join(errors[:5]))
+        return made
+
+    def delete_selected(self, confirm: bool | None = None, to_trash: bool = True) -> int:
+        selected = self.selected_entries()
+        if not selected:
+            return 0
+        if confirm is None:
+            names = ", ".join(entry.name for entry in selected[:3])
+            if len(selected) > 3:
+                names += f" 외 {len(selected) - 3}개"
+            answer = QMessageBox.question(
+                self,
+                "삭제",
+                f"{names}을(를) 휴지통으로 보낼까요?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            confirm = answer == QMessageBox.StandardButton.Yes
+        if not confirm:
+            return 0
+        removed = 0
+        failed: list[str] = []
+        for entry in selected:
+            ok, reason = fileops.delete_path(entry.path, to_trash=to_trash)
+            if ok:
+                removed += 1
+            else:
+                failed.append(f"{entry.name}: {reason}")
+        self.load_dir()
+        self.statusBar().showMessage(f"{removed}개 항목을 삭제했습니다.", 3000)
+        if failed:
+            self._warn("일부 항목을 삭제하지 못했습니다.\n" + "\n".join(failed[:5]))
+        return removed
+
+    def copy_selected_path(self) -> str:
+        selected = self.selected_entries()
+        if not selected:
+            QApplication.clipboard().setText(str(self.current_dir))
+            return str(self.current_dir)
+        text = "\n".join(str(entry.path) for entry in selected)
+        QApplication.clipboard().setText(text)
+        self.statusBar().showMessage("경로를 복사했습니다.", 2500)
+        return text
+
+    def show_file_menu(self, pos: QPoint) -> None:
+        menu = QMenu(self)
+        selected = self.selected_entries()
+        if selected:
+            entry = selected[0]
+            open_action = menu.addAction("열기")
+            open_action.triggered.connect(lambda: self.open_path(entry.path))
+            new_window = menu.addAction("새 창에서 열기")
+            new_window.triggered.connect(lambda: self.open_new_window(entry.path if entry.is_dir else entry.path.parent))
+            explorer = menu.addAction("윈도우 탐색기에서 열기")
+            explorer.triggered.connect(lambda: self.open_in_explorer(entry.path))
+            copy_path = menu.addAction("경로 복사")
+            copy_path.triggered.connect(self.copy_selected_path)
+            menu.addSeparator()
+            rename = menu.addAction("이름 바꾸기 (F2)")
+            rename.triggered.connect(lambda: self.rename_selected())
+        menu.addSeparator()
+        copy_action = menu.addAction("복사 (Ctrl+C)")
+        copy_action.triggered.connect(self.copy_selected)
+        cut_action = menu.addAction("잘라내기 (Ctrl+X)")
+        cut_action.triggered.connect(self.cut_selected)
+        paste_action = menu.addAction("붙여넣기 (Ctrl+V)")
+        paste_action.triggered.connect(self.paste)
+        if selected:
+            menu.addSeparator()
+            delete_action = menu.addAction("삭제 (Del)")
+            delete_action.triggered.connect(lambda: self.delete_selected())
+        menu.addSeparator()
+        new_folder = menu.addAction("새 폴더 (Ctrl+Shift+N)")
+        new_folder.triggered.connect(lambda: self.new_folder())
+        reload_action = menu.addAction("새로고침 (F5)")
+        reload_action.triggered.connect(self.refresh)
+        menu.exec(self.file_list.viewport().mapToGlobal(pos))
+
+    # ------------------------------------------------------------------
+    def _warn(self, message: str) -> None:
+        """경고를 띄운다. 모달 exec 대신 open() 을 써서 자동화/테스트가 막히지 않게 한다."""
+        self.statusBar().showMessage(message.replace("\n", " "), 6000)
+        box = QMessageBox(QMessageBox.Icon.Warning, "폴더 탭 탐색기", message, QMessageBox.StandardButton.Ok, self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        box.open()
+        self._last_message_box = box
+
+    def tab_names(self) -> list[str]:
+        return [tab.name for tab in self.store.tabs]
