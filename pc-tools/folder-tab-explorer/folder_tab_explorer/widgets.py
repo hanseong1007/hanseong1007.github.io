@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QFileInfo, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QFileIconProvider,
     QFrame,
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import fileops
+from . import fileops, win_preview
 from .fileops import Entry
 from .icons import make_icon
 from .store import Tab
@@ -350,18 +350,21 @@ class PathBar(QWidget):
 
 
 class PreviewPane(QWidget):
-    """오른쪽 미리 보기 창(이미지/텍스트/정보)."""
+    """오른쪽 미리 보기 창(이미지/텍스트/정보/윈도우 셸 미리 보기)."""
 
     MODE_EMPTY = "empty"
     MODE_IMAGE = "image"
     MODE_TEXT = "text"
     MODE_INFO = "info"
+    MODE_SHELL = "shell"
+    MODE_THUMBNAIL = "thumbnail"
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("previewPane")
         self.setMinimumWidth(240)
         self._entry: Entry | None = None
+        self._thumb_pixmap: QPixmap | None = None
         self.mode = self.MODE_EMPTY
 
         layout = QVBoxLayout(self)
@@ -370,6 +373,7 @@ class PreviewPane(QWidget):
 
         self.title = QLabel("미리 보기", self)
         self.title.setObjectName("previewTitle")
+        self.title.setWordWrap(True)
         layout.addWidget(self.title)
 
         self.stack = QStackedWidget(self)
@@ -413,13 +417,61 @@ class PreviewPane(QWidget):
         info_scroll.setWidget(self.info_label)
         self.stack.addWidget(info_scroll)
 
+        # 4: 윈도우 셸 미리 보기(살아 있는 미리 보기 처리기 또는 썸네일) + 파일 정보
+        self.shell_page = QWidget(self)
+        self.shell_page.setObjectName("previewShellPage")
+        shell_layout = QVBoxLayout(self.shell_page)
+        shell_layout.setContentsMargins(0, 0, 0, 0)
+        shell_layout.setSpacing(6)
+
+        self.shell_stack = QStackedWidget(self.shell_page)
+
+        self.handler_host = win_preview.PreviewHandlerHost(self.shell_page)
+        self.shell_stack.addWidget(self.handler_host)
+
+        self.thumb_scroll = QScrollArea(self.shell_page)
+        self.thumb_scroll.setWidgetResizable(True)
+        self.thumb_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.thumb_scroll.setStyleSheet("background:#FBFBFB;")
+        self.thumb_label = QLabel("", self.thumb_scroll)
+        self.thumb_label.setObjectName("previewThumbnail")
+        self.thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.thumb_label.setMinimumSize(120, 120)
+        self.thumb_scroll.setWidget(self.thumb_label)
+        self.shell_stack.addWidget(self.thumb_scroll)
+
+        shell_layout.addWidget(self.shell_stack, 1)
+
+        self.shell_info_label = QLabel("", self.shell_page)
+        self.shell_info_label.setObjectName("previewInfo")
+        self.shell_info_label.setWordWrap(True)
+        self.shell_info_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        shell_layout.addWidget(self.shell_info_label, 0)
+
+        self.stack.addWidget(self.shell_page)
+
         self.stack.setCurrentIndex(0)
 
     # --- 표시 ---------------------------------------------------------
+    def _stop_shell_preview(self) -> None:
+        """미리 보기 처리기를 내리고 썸네일·정보를 비운다."""
+        self.handler_host.unload()
+        self.thumb_label.clear()
+        self.shell_info_label.clear()
+        self._thumb_pixmap = None
+        if self.shell_stack.currentWidget() is not self.handler_host:
+            self.shell_stack.setCurrentWidget(self.handler_host)
+
+    def shutdown(self) -> None:
+        """창을 닫을 때 미리 보기 처리기를 정리한다."""
+        self.handler_host.unload()
+
     def clear(self) -> None:
+        self._stop_shell_preview()
         self._entry = None
         self.mode = self.MODE_EMPTY
         self.title.setText("미리 보기")
+        self.title.setToolTip("")
         self.image_label.clear()
         self.text_view.clear()
         self.info_label.clear()
@@ -429,16 +481,66 @@ class PreviewPane(QWidget):
         if entry is None:
             self.clear()
             return
+        self._stop_shell_preview()
         self._entry = entry
         self.title.setText(entry.name)
+        self.title.setToolTip(f"{entry.name}\n{entry.path}")
         if entry.is_image and entry.size <= fileops.MAX_IMAGE_BYTES:
             self.show_image(entry)
         elif entry.is_text or (not entry.is_dir and fileops.looks_textual(entry.path)):
             self.show_text(entry)
-        else:
+        elif not self._try_shell_preview(entry):
             self.show_info(entry)
 
+    def _try_shell_preview(self, entry: Entry) -> bool:
+        """윈도우 탐색기처럼 셸 미리 보기 처리기 → 썸네일 순으로 시도한다."""
+        if entry.is_dir or not win_preview.is_windows():
+            return False
+        path = str(entry.path)
+        self.shell_info_label.setText(self._metadata_html(entry))
+        self.shell_stack.setCurrentWidget(self.handler_host)
+        self.stack.setCurrentIndex(4)
+
+        # 1) 살아 있는 미리 보기 처리기 (IPreviewHandler)
+        if self.handler_host.load(path):
+            self.mode = self.MODE_SHELL
+            return True
+
+        # 2) 셸 썸네일 (IShellItemImageFactory) — BarTender .btw 라벨 등
+        image = win_preview.get_shell_thumbnail(path, 512)
+        if image is not None and not image.isNull():
+            return self._show_thumbnail(image, entry)
+        return False
+
+    def _show_thumbnail(self, image: QImage, entry: Entry) -> bool:
+        pixmap = QPixmap.fromImage(image)
+        if pixmap.isNull():
+            return False
+        self.mode = self.MODE_THUMBNAIL
+        self._thumb_pixmap = pixmap
+        self.shell_stack.setCurrentWidget(self.thumb_scroll)
+        self.shell_info_label.setText(self._metadata_html(entry))
+        self._scale_thumbnail()
+        self.stack.setCurrentIndex(4)
+        return True
+
+    def _scale_thumbnail(self) -> None:
+        if self._thumb_pixmap is None:
+            return
+        target = QSize(max(180, self.width() - 48), max(200, self.height() - 160))
+        self.thumb_label.setPixmap(
+            self._thumb_pixmap.scaled(
+                target, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            )
+        )
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        if self.mode == self.MODE_THUMBNAIL:
+            self._scale_thumbnail()
+
     def show_image(self, entry: Entry) -> None:
+        self._stop_shell_preview()
         pixmap = QPixmap(str(entry.path))
         self.mode = self.MODE_IMAGE
         if pixmap.isNull():
@@ -452,6 +554,7 @@ class PreviewPane(QWidget):
         self.stack.setCurrentIndex(1)
 
     def show_text(self, entry: Entry) -> None:
+        self._stop_shell_preview()
         self.mode = self.MODE_TEXT
         text = fileops.read_text_preview(entry.path)
         lines = text.splitlines()
@@ -461,6 +564,7 @@ class PreviewPane(QWidget):
         self.stack.setCurrentIndex(2)
 
     def show_info(self, entry: Entry) -> None:
+        self._stop_shell_preview()
         self.mode = self.MODE_INFO
         kind = fileops.type_label(entry)
         size = "폴더" if entry.is_dir else fileops.format_size(entry.size)
@@ -477,6 +581,18 @@ class PreviewPane(QWidget):
             f"{_escape(str(entry.path))}"
         )
         self.stack.setCurrentIndex(3)
+
+    @staticmethod
+    def _metadata_html(entry: Entry) -> str:
+        """셸 미리 보기 아래에 늘 함께 보여 주는 파일 정보."""
+        kind = fileops.type_label(entry)
+        size = "폴더" if entry.is_dir else fileops.format_size(entry.size)
+        return (
+            f"<b>{_escape(entry.name)}</b><br>"
+            f"{_escape(kind)} · {_escape(size)}<br>"
+            f"수정한 날짜 {_escape(fileops.format_datetime(entry.mtime))}<br>"
+            f"<span style='color:#777;'>{_escape(str(entry.path))}</span>"
+        )
 
     def entry(self) -> Entry | None:
         return self._entry

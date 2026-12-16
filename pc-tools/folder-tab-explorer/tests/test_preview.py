@@ -83,3 +83,126 @@ def test_image_file_types_recognised():
     for suffix in (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"):
         entry = fileops.Entry(name=f"a{suffix}", path=fileops.Path(f"/tmp/a{suffix}"), is_dir=False)
         assert entry.is_image is True
+
+
+# ---------------------------------------------------------------------------
+# 윈도우 셸 미리 보기 연동 (BarTender .btw 같은 비표준 파일)
+# ---------------------------------------------------------------------------
+def _make_btw(tree):
+    target = tree / "라벨.btw"
+    target.write_bytes(b"BarTender\x00\x01\x02binary")
+    return target
+
+
+def test_btw_without_windows_shell_shows_info(window, tree):
+    _make_btw(tree)
+    window.refresh()
+    window.select_name("라벨.btw")
+    assert window.preview.mode == PreviewPane.MODE_INFO
+    assert window.preview.stack.currentIndex() == 3
+
+
+def test_shell_thumbnail_preview_on_windows(window, tree, monkeypatch):
+    from PySide6.QtGui import QColor, QImage
+
+    from folder_tab_explorer import win_preview
+
+    target = _make_btw(tree)
+    window.refresh()
+    image = QImage(64, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor(200, 120, 40))
+    calls = []
+    monkeypatch.setattr(win_preview, "is_windows", lambda: True)
+    monkeypatch.setattr(window.preview.handler_host, "load", lambda path: False)
+    monkeypatch.setattr(
+        win_preview,
+        "get_shell_thumbnail",
+        lambda path, size=512: calls.append((str(path), size)) or image,
+    )
+    window.select_name("라벨.btw")
+    assert window.preview.mode == PreviewPane.MODE_THUMBNAIL
+    assert window.preview.stack.currentIndex() == 4
+    assert window.preview.shell_stack.currentWidget() is window.preview.thumb_scroll
+    pixmap = window.preview.thumb_label.pixmap()
+    assert pixmap is not None and not pixmap.isNull()
+    assert calls == [(str(target), 512)]
+    info = window.preview.shell_info_label.text()
+    assert "라벨.btw" in info
+    assert "BTW 파일" in info
+    assert str(target) in info
+
+
+def test_live_preview_handler_preferred_on_windows(window, tree, monkeypatch):
+    from folder_tab_explorer import win_preview
+
+    _make_btw(tree)
+    window.refresh()
+    loaded = []
+    monkeypatch.setattr(win_preview, "is_windows", lambda: True)
+    monkeypatch.setattr(
+        window.preview.handler_host, "load", lambda path: loaded.append(str(path)) or True
+    )
+    thumb_calls = []
+    monkeypatch.setattr(
+        win_preview,
+        "get_shell_thumbnail",
+        lambda path, size=512: thumb_calls.append(path) or None,
+    )
+    window.select_name("라벨.btw")
+    assert window.preview.mode == PreviewPane.MODE_SHELL
+    assert window.preview.stack.currentIndex() == 4
+    assert window.preview.shell_stack.currentWidget() is window.preview.handler_host
+    assert loaded and loaded[0].endswith("라벨.btw")
+    assert thumb_calls == []
+    assert "BTW 파일" in window.preview.shell_info_label.text()
+
+
+def test_shell_failure_falls_back_to_info(window, tree, monkeypatch):
+    from folder_tab_explorer import win_preview
+
+    _make_btw(tree)
+    window.refresh()
+    monkeypatch.setattr(win_preview, "is_windows", lambda: True)
+    monkeypatch.setattr(window.preview.handler_host, "load", lambda path: False)
+    monkeypatch.setattr(win_preview, "get_shell_thumbnail", lambda path, size=512: None)
+    window.select_name("라벨.btw")
+    assert window.preview.mode == PreviewPane.MODE_INFO
+    assert window.preview.stack.currentIndex() == 3
+    assert window.preview.shell_info_label.text() == ""
+
+
+def test_switching_away_from_shell_preview_unloads_handler(window, tree, monkeypatch):
+    from folder_tab_explorer import win_preview
+
+    _make_btw(tree)
+    window.refresh()
+    monkeypatch.setattr(win_preview, "is_windows", lambda: True)
+    monkeypatch.setattr(window.preview.handler_host, "load", lambda path: True)
+    unloads = []
+    monkeypatch.setattr(
+        window.preview.handler_host, "unload", lambda: unloads.append(True)
+    )
+    window.select_name("라벨.btw")
+    assert window.preview.mode == PreviewPane.MODE_SHELL
+    window.select_name("메모.txt")
+    assert window.preview.mode == PreviewPane.MODE_TEXT
+    assert unloads
+    assert window.preview.shell_info_label.text() == ""
+
+
+def test_preview_toggle_off_releases_shell_preview(window, tree, monkeypatch):
+    from folder_tab_explorer import win_preview
+
+    _make_btw(tree)
+    window.refresh()
+    monkeypatch.setattr(win_preview, "is_windows", lambda: True)
+    monkeypatch.setattr(window.preview.handler_host, "load", lambda path: True)
+    unloads = []
+    monkeypatch.setattr(
+        window.preview.handler_host, "unload", lambda: unloads.append(True)
+    )
+    window.select_name("라벨.btw")
+    assert window.preview.mode == PreviewPane.MODE_SHELL
+    window.preview_button.setChecked(False)
+    assert window.preview.mode == PreviewPane.MODE_EMPTY
+    assert unloads

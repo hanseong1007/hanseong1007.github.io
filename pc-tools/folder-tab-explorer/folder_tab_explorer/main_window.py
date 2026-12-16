@@ -49,12 +49,16 @@ class MainWindow(QMainWindow):
         self.current_dir: Path = Path.home()
         self.active_tab_id: str | None = None
         self.search_text: str = ""
+        self._untabbed_search: str = ""
         self.clipboard_mode: str | None = None
         self.clipboard_paths: list[Path] = []
-        self._history: list[str] = []
-        self._history_index: int = -1
+        self._histories: dict[str, list[str]] = {}
+        self._history_indices: dict[str, int] = {}
         self._windows: list["MainWindow"] = []
-        self._saved_sort = (0, int(Qt.SortOrder.AscendingOrder.value))
+        self._sort_by_tab: dict[str, tuple[int, int]] = {}
+        self._default_sort = (0, int(Qt.SortOrder.AscendingOrder.value))
+        self._saved_sort = self._default_sort
+        self._visible_count: int = 0
 
         self._build_ui()
         self._restore_state()
@@ -106,7 +110,8 @@ class MainWindow(QMainWindow):
         nav_layout.addWidget(self.path_bar, 1)
 
         self.search_box = QLineEdit(nav)
-        self.search_box.setPlaceholderText("현재 폴더 검색")
+        self.search_box.setPlaceholderText("현재 탭 폴더 검색")
+        self.search_box.setToolTip("이 탭의 폴더에서 파일 이름으로 검색 (Ctrl+F)")
         self.search_box.setClearButtonEnabled(True)
         self.search_box.setFixedWidth(200)
         self.search_box.textChanged.connect(self.set_search)
@@ -222,8 +227,10 @@ class MainWindow(QMainWindow):
             ("Ctrl+Shift+N", lambda: self.new_folder()),
             ("Ctrl+Shift+C", self.copy_selected_path),
             ("F5", self.refresh),
-            ("Ctrl+F", lambda: self.search_box.setFocus()),
+            ("Ctrl+F", lambda: self._focus_search()),
             ("Ctrl+L", lambda: self.path_bar.begin_edit()),
+            ("Ctrl+T", lambda: self.add_tab()),
+            ("Ctrl+W", lambda: self.close_current_tab()),
             ("Alt+Left", self.go_back),
             ("Alt+Right", self.go_forward),
             ("Alt+Up", self.go_up),
@@ -275,6 +282,7 @@ class MainWindow(QMainWindow):
                 pass
         column = int(settings.get("sort_column", 0))
         order = int(settings.get("sort_order", Qt.SortOrder.AscendingOrder.value))
+        self._default_sort = (column, order)
         self._saved_sort = (column, order)
         self.file_list.sortByColumn(column, Qt.SortOrder(order))
 
@@ -296,6 +304,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         try:
+            self.preview.shutdown()
             self._persist_state()
         finally:
             super().closeEvent(event)
@@ -376,6 +385,7 @@ class MainWindow(QMainWindow):
             message = f"폴더를 찾을 수 없습니다: {target}"
             self.statusBar().showMessage(message, 4000)
             target = str(Path.home())
+        self._apply_tab_search(tab_id)
         self.refresh_tabs()
         self.navigate_to(target, record=True)
 
@@ -475,6 +485,14 @@ class MainWindow(QMainWindow):
         self.refresh_tabs()
         return removed
 
+    def close_current_tab(self, confirm: bool | None = None) -> bool:
+        """Ctrl+W — 지금 보고 있는 탭을 닫는다(폴더와 파일은 그대로)."""
+        tab_id = self._highlighted_tab()
+        if not tab_id:
+            self.statusBar().showMessage("닫을 탭이 없습니다.", 2500)
+            return False
+        return self.delete_tab(tab_id, confirm=confirm)
+
     def show_tab_menu(self, tab_id: str, global_pos: QPoint) -> None:
         tab = self.store.get(tab_id)
         if tab is None:
@@ -521,42 +539,93 @@ class MainWindow(QMainWindow):
         self.current_dir = target
         self.path_bar.set_path(target)
         self.setWindowTitle(f"{target}  —  폴더 탭 탐색기")
+        tab_id = self._highlighted_tab()
+        if remember and tab_id:
+            self.active_tab_id = tab_id
+        # 탭마다 따로 기억하는 검색어·정렬 순서·방문 기록을 쓴다.
+        self._apply_tab_search(tab_id)
+        self._apply_tab_sort(tab_id)
         if record:
             self._push_history(str(target))
         self.load_dir()
-        if remember:
-            tab_id = self._highlighted_tab()
-            if tab_id:
-                self.active_tab_id = tab_id
-                tab = self.store.get(tab_id)
-                if tab is not None and tab.last_path != str(target):
-                    self.store.set_last_path(tab_id, str(target))
+        if remember and tab_id:
+            tab = self.store.get(tab_id)
+            if tab is not None and tab.last_path != str(target):
+                self.store.set_last_path(tab_id, str(target))
         self.refresh_tabs()
         return True
 
+    # --- 탭별 검색어 · 정렬 -------------------------------------------
+    def _state_key(self, tab_id: str | None = None) -> str:
+        if tab_id is None:
+            tab_id = self.active_tab_id
+        return tab_id or ""
+
+    def _search_query_for(self, tab_id: str | None) -> str:
+        if tab_id:
+            tab = self.store.get(tab_id)
+            if tab is not None:
+                return tab.search_query
+        return self._untabbed_search
+
+    def _apply_tab_search(self, tab_id: str | None) -> None:
+        query = self._search_query_for(tab_id)
+        self.search_text = query
+        if self.search_box.text() != query:
+            self.search_box.blockSignals(True)
+            try:
+                self.search_box.setText(query)
+            finally:
+                self.search_box.blockSignals(False)
+
+    def _focus_search(self) -> None:
+        self.search_box.setFocus()
+        self.search_box.selectAll()
+
+    def _apply_tab_sort(self, tab_id: str | None) -> None:
+        pair = self._sort_by_tab.get(self._state_key(tab_id), self._default_sort)
+        self._saved_sort = pair
+        column, order = pair
+        header = self.file_list.header()
+        if header.sortIndicatorSection() != column or int(header.sortIndicatorOrder().value) != order:
+            header.blockSignals(True)
+            try:
+                header.setSortIndicator(column, Qt.SortOrder(order))
+            finally:
+                header.blockSignals(False)
+
+    # --- 탭별 방문 기록 ------------------------------------------------
+    def _history_for_current(self) -> tuple[list[str], int]:
+        key = self._state_key()
+        return self._histories.setdefault(key, []), self._history_indices.get(key, -1)
+
     def _push_history(self, path: str) -> None:
-        if self._history_index >= 0 and self._history[self._history_index] == path:
+        history, index = self._history_for_current()
+        if 0 <= index < len(history) and history[index] == path:
             self._update_nav_buttons()
             return
-        del self._history[self._history_index + 1:]
-        self._history.append(path)
-        self._history_index = len(self._history) - 1
+        del history[index + 1:]
+        history.append(path)
+        self._history_indices[self._state_key()] = len(history) - 1
         self._update_nav_buttons()
 
     def _update_nav_buttons(self) -> None:
-        self.back_button.setEnabled(self._history_index > 0)
-        self.forward_button.setEnabled(self._history_index + 1 < len(self._history))
+        history, index = self._history_for_current()
+        self.back_button.setEnabled(index > 0)
+        self.forward_button.setEnabled(0 <= index and index + 1 < len(history))
         self.up_button.setEnabled(self.current_dir.parent != self.current_dir)
 
     def go_back(self) -> None:
-        if self._history_index > 0:
-            self._history_index -= 1
-            self.navigate_to(self._history[self._history_index], record=False)
+        history, index = self._history_for_current()
+        if index > 0:
+            self._history_indices[self._state_key()] = index - 1
+            self.navigate_to(history[index - 1], record=False)
 
     def go_forward(self) -> None:
-        if self._history_index + 1 < len(self._history):
-            self._history_index += 1
-            self.navigate_to(self._history[self._history_index], record=False)
+        history, index = self._history_for_current()
+        if 0 <= index and index + 1 < len(history):
+            self._history_indices[self._state_key()] = index + 1
+            self.navigate_to(history[index + 1], record=False)
 
     def go_up(self) -> None:
         parent = self.current_dir.parent
@@ -609,6 +678,7 @@ class MainWindow(QMainWindow):
         self.file_list.sortByColumn(column, Qt.SortOrder(order))
         self._all_items = items
         self._total_count = len(entries)
+        self._visible_count = len(visible)
         self._update_status()
         self.preview.clear()
         self._update_nav_buttons()
@@ -617,6 +687,11 @@ class MainWindow(QMainWindow):
 
     def set_search(self, text: str) -> None:
         self.search_text = text or ""
+        tab_id = self._highlighted_tab()
+        if tab_id:
+            self.store.set_search_query(tab_id, self.search_text)
+        else:
+            self._untabbed_search = self.search_text
         self.load_dir()
 
     def items(self) -> list[FileItem]:
@@ -635,7 +710,9 @@ class MainWindow(QMainWindow):
         return False
 
     def _on_sort_changed(self, column: int, order: Qt.SortOrder) -> None:
-        self._saved_sort = (column, int(order.value))
+        pair = (column, int(order.value))
+        self._saved_sort = pair
+        self._sort_by_tab[self._state_key()] = pair
         self.store.set_setting("sort_column", column)
         self.store.set_setting("sort_order", int(order.value))
 
@@ -659,9 +736,15 @@ class MainWindow(QMainWindow):
         selected = len(self.file_list.selectedItems())
         parts = [f"{total}개 항목"]
         if self.search_text.strip():
-            parts.append(f"검색 '{self.search_text.strip()}'")
+            visible = getattr(self, "_visible_count", total)
+            parts.append(f"검색 '{self.search_text.strip()}' 결과 {visible}개")
         if selected:
             parts.append(f"{selected}개 항목 선택됨")
+            chosen = self.selected_entries()
+            if len(chosen) == 1:
+                only = chosen[0]
+                detail = "폴더" if only.is_dir else fileops.format_size(only.size)
+                parts.append(f"{only.name} ({detail})")
         self.count_label.setText("    ".join(parts))
 
     def selected_entries(self) -> list[Entry]:
@@ -678,6 +761,8 @@ class MainWindow(QMainWindow):
         if checked:
             selected = self.selected_entries()
             self.preview.show_entry(selected[0] if selected else None)
+        else:
+            self.preview.clear()
 
     def toggle_sidebar(self, checked: bool) -> None:
         self.sidebar.setVisible(bool(checked))

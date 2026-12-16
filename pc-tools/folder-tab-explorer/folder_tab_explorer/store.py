@@ -87,7 +87,7 @@ def default_tabs() -> list["Tab"]:
 class Tab:
     """상단에 고정된 폴더 하나."""
 
-    __slots__ = ("id", "name", "path", "color", "icon", "last_path")
+    __slots__ = ("id", "name", "path", "color", "icon", "last_path", "search_query")
 
     def __init__(
         self,
@@ -97,6 +97,7 @@ class Tab:
         color: str = DEFAULT_COLOR,
         icon: str = "",
         last_path: str = "",
+        search_query: str = "",
     ) -> None:
         self.id = id or uuid.uuid4().hex[:12]
         self.name = name
@@ -104,6 +105,7 @@ class Tab:
         self.color = color or DEFAULT_COLOR
         self.icon = icon
         self.last_path = last_path
+        self.search_query = search_query or ""
 
     # --- 직렬화 -------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -114,6 +116,7 @@ class Tab:
             "color": self.color,
             "icon": self.icon,
             "last_path": self.last_path,
+            "search_query": self.search_query,
         }
 
     @classmethod
@@ -125,6 +128,7 @@ class Tab:
             color=str(data.get("color") or DEFAULT_COLOR),
             icon=str(data.get("icon") or ""),
             last_path=str(data.get("last_path") or ""),
+            search_query=str(data.get("search_query") or ""),
         )
 
     def __repr__(self) -> str:  # pragma: no cover - 디버깅용
@@ -245,6 +249,15 @@ class TabStore:
         if tab is None:
             return False
         tab.last_path = str(path)
+        self._touch()
+        return True
+
+    def set_search_query(self, tab_id: str, query: str) -> bool:
+        """탭마다 따로 기억하는 검색어를 저장한다."""
+        tab = self.get(tab_id)
+        if tab is None:
+            return False
+        tab.search_query = str(query or "")
         self._touch()
         return True
 
