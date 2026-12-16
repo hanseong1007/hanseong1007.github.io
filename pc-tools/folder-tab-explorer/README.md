@@ -76,10 +76,24 @@ python tools/make_preview.py out.png   # 오프스크린 화면 캡처
 
 ## 윈도우 실행 파일 만들기
 
+### 1) 내 PC 에서 바로 만들기 (가장 간단)
+
+`build\build_exe.bat` 를 두 번 누르면 파이썬 패키지 설치부터 빌드까지 한 번에 끝나고,
+`dist\폴더탭탐색기.exe` 가 만들어집니다. (파이썬이 먼저 설치되어 있어야 합니다 — 설치 때 "Add python.exe to PATH" 체크)
+
+### 2) 직접 명령으로
+
 ```bash
 pip install pyinstaller
 pyinstaller --noconfirm --clean --onefile --windowed --name 폴더탭탐색기 main.py
 ```
 
-`dist\폴더탭탐색기.exe` 가 만들어집니다. GitHub Actions(`.github/workflows/build-folder-explorer.yml`)로
-윈도우에서 자동 빌드할 수도 있습니다(저장소의 Actions 탭 → Build Folder Tab Explorer → Run workflow).
+### 3) GitHub Actions 로 자동 빌드
+
+워크플로 파일은 `build\build-folder-explorer.workflow.yml` 에 있습니다.
+GitHub 저장소의 **Add file → Create new file** 에서 파일 이름을
+`.github/workflows/build-folder-explorer.yml` 로 하고 내용을 그대로 붙여 넣은 뒤 커밋하면,
+**Actions → Build Folder Tab Explorer → Run workflow** 로 윈도우에서 빌드해 `.exe` 를 내려받을 수 있습니다.
+
+> 연결된 GitHub 앱에 워크플로 작성 권한이 없어 이 파일만은 자동으로 올리지 못했습니다.
+> 권한을 켜거나 위 방법으로 파일을 한 번 올려 두면 이후에는 자동으로 빌드됩니다.
