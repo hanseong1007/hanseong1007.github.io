@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="format-detection" content="telephone=no">
+<title>케어허브 — 방문요양·주야간보호·요양원 AI 관리</title>
+<meta name="description" content="케어허브 — 방문요양·주야간보호·요양원을 한 화면에서. 특이사항 3개로 AI 업무수행일지·급여제공기록지·계획서·위험도평가 자동완성, 말로 기록하는 바이탈, 수급자·직원·일정, 기관평가·회의록, 암호화 구글 시트 동기화, A4 인쇄">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app">
+  <header class="top" id="appTop">
+    <div class="top-row">
+      <div class="logo" aria-hidden="true">💚</div>
+      <div class="brand">
+        <h1 id="brandTitle">케어허브</h1>
+        <p id="brandSub">방문요양·주야간보호·요양원 AI 관리</p>
+      </div>
+      <div class="top-actions">
+        <button class="sync-chip" id="btnSyncChip" type="button" title="구글 시트 동기화">
+          <i class="dot" aria-hidden="true"></i><span id="syncChipText">동기화</span>
+        </button>
+        <button class="icon-btn" id="btnLock" type="button" title="화면 잠금" aria-label="화면 잠금">🔒</button>
+        <button class="icon-btn" id="btnSettings" type="button" title="설정" aria-label="설정">⚙️</button>
+      </div>
+    </div>
+    <div class="mode-switch" id="modeSwitch" role="tablist" aria-label="서비스 모드">
+      <button type="button" role="tab" data-act="mode.set" data-mode="visit" id="modeBtnVisit">🏠 방문요양</button>
+      <button type="button" role="tab" data-act="mode.set" data-mode="daycare" id="modeBtnDaycare">☀️ 주야간보호</button>
+      <button type="button" role="tab" data-act="mode.set" data-mode="nursing" id="modeBtnNursing">🏥 요양원</button>
+    </div>
+  </header>
+
+  <main id="main" class="main" tabindex="-1"></main>
+
+  <nav class="tabbar" id="tabbar" aria-label="주 메뉴">
+    <a href="#/home" data-nav="home"><span class="ico">🏠</span><span>홈</span></a>
+    <a href="#/journal" data-nav="journal"><span class="ico">📝</span><span>일지·서류</span></a>
+    <a href="#/vitals" data-nav="vitals"><span class="ico">🩺</span><span>바이탈</span></a>
+    <a href="#/people" data-nav="people"><span class="ico">👥</span><span>관리</span></a>
+    <a href="#/eval" data-nav="eval"><span class="ico">📋</span><span>평가·회의</span></a>
+  </nav>
+</div>
+
+<!-- 처음 설정 · 직원 PIN 로그인 화면 -->
+<div id="authScreen" class="auth-screen" hidden></div>
+
+<!-- A4 인쇄용 문서가 채워지는 자리 (화면에서는 보이지 않음) -->
+<div id="printRoot" class="print-root" aria-hidden="true"></div>
+
+<div id="modalHost" class="modal-host" hidden></div>
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<script src="js/core.js?v=1"></script>
+<script src="js/ai.js?v=1"></script>
+<script src="js/home.js?v=1"></script>
+<script src="js/journal.js?v=1"></script>
+<script src="js/vitals.js?v=1"></script>
+<script src="js/people.js?v=1"></script>
+<script src="js/eval.js?v=1"></script>
+<script src="js/settings.js?v=1"></script>
+<script src="js/seed.js?v=1"></script>
+<script src="sync.js?v=1"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
