@@ -482,7 +482,7 @@
       '<div class="card-head"><h2>🔄 구글 시트 동기화</h2><span class="sync-state' + (on ? ' on' : '') + '">' + (on ? '연결됨' : '연결 안 됨') + '</span></div>' +
       '<p class="tiny" style="margin-bottom:10px">보관함과 절세 점검표를 <b>암호문(AES-256-GCM)으로만</b> 구글 시트에 저장해 폰·PC가 이어져요. 자동 동기화는 조용히(알림 없이) 돌아가요.</p>' +
       '<label class="field"><span class="flabel">동기화 주소 (Apps Script 웹앱 /exec)</span><input id="syncUrl" type="text" autocomplete="off" value="' + esc(urlVal) + '" placeholder="https://script.google.com/macros/s/…/exec"></label>' +
-      '<label class="field"><span class="flabel">동기화 암호 ' + (on ? '(바꿀 때만 새로 입력)' : '(6자 이상)') + '</span><input id="syncPw" type="password" autocomplete="off" placeholder="' + (on ? '바꿀 때만 새로 입력' : '예) 세무계산기2026') + '"></label>' +
+      '<label class="field"><span class="flabel">동기화 암호 ' + (on ? '(바꿀 때만 새로 입력)' : '(6자 이상)') + '</span><input id="syncPw" type="password" autocomplete="off" placeholder="' + (on ? '바꿀 때만 새로 입력' : '예) 절세1234') + '"></label>' +
       '<div class="row"><button class="btn sm" type="button" data-act="genPw">암호 만들어 주기</button>' +
       '<button class="btn sm" type="button" data-act="syncHelp">시트·코드 준비 방법</button></div>' +
       '<div class="row"><button class="btn primary wide" type="button" data-act="syncConnect">' + (on ? '암호·주소 다시 연결' : '연결하기') + '</button>' +

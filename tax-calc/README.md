@@ -11,7 +11,7 @@
 | 전용 앱(APK) | `downloads/사장님세무계산기.apk` (`com.suho.taxcalc`, 시작 주소는 Cloudflare) |
 | 동기화 시트 | 구글 시트 `사장님 세무계산기 동기화` (`1JHdZBrHAD17Kj52RcHzWWfRWIMFBItNTZ4md50UsE94`) |
 | 동기화 서버 | Apps Script 웹앱 `/exec` — `js/sync.js` 의 `DEFAULT_URL` |
-| 동기화 암호(안내용) | `세무계산기2026` (사용자가 정한 값, 시트에는 암호문만) |
+| 동기화 암호 | 사용자가 정한 6자 이상 값 (시트에는 암호문만 저장, 저장소에 암호를 적지 않음) |
 
 ## 12가지 계산기
 
