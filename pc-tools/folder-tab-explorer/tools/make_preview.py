@@ -16,9 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from PySide6.QtCore import Qt  # noqa: E402
-
-
 def build_demo_tree(base: Path) -> Path:
     """사용자 사진과 비슷한 경덕농수산 발주 폴더를 만든다."""
     work = base / "LABEL" / "구례축협"

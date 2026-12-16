@@ -6,8 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QFileInfo, QPoint, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -33,7 +33,7 @@ from . import fileops
 from .fileops import Entry
 from .icons import make_icon
 from .store import COLOR_PRESETS, TabStore, Tab, color_name
-from .widgets import FileItem, PathBar, PreviewPane, TabBar, color_dot, entry_icon, folder_icon
+from .widgets import FileItem, PathBar, PreviewPane, TabBar, color_dot, folder_icon
 
 
 class MainWindow(QMainWindow):

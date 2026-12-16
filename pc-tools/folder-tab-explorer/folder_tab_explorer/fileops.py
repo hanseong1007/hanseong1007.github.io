@@ -237,8 +237,9 @@ def delete_path(path: Path, to_trash: bool = True) -> tuple[bool, str]:
             ok, reason = QFile.moveToTrash(str(path))
             if ok:
                 return True, "휴지통"
+            last_reason = reason
         except Exception as exc:  # pragma: no cover - 플랫폼 의존
-            reason = str(exc)
+            last_reason = str(exc)
         try:  # 보조 수단
             import send2trash  # type: ignore
 
@@ -246,6 +247,7 @@ def delete_path(path: Path, to_trash: bool = True) -> tuple[bool, str]:
             return True, "휴지통"
         except Exception:
             pass
+        _ = last_reason
     try:
         if path.is_dir() and not path.is_symlink():
             shutil.rmtree(path)
