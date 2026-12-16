@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QSize, Qt
+from PySide6.QtCore import QPoint, QSize, Qt, QThread, Signal
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -36,8 +36,53 @@ from .store import COLOR_PRESETS, TabStore, Tab, color_name
 from .widgets import FileItem, PathBar, PreviewPane, TabBar, color_dot, folder_icon
 
 
+class SearchWorker(QThread):
+    """하위 폴더까지 이름으로 찾는 배경 작업(UI 가 멈추지 않게 QThread)."""
+
+    completed = Signal(int, str, str, str, object)  # token, key, folder, query, entries
+    failed = Signal(int, str, str, str, str)
+
+    def __init__(
+        self,
+        token: int,
+        state_key: str,
+        folder: str | Path,
+        query: str,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.token = token
+        self.state_key = state_key
+        self.folder = str(folder)
+        self.query = query
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    def is_cancelled(self) -> bool:
+        return self._cancelled
+
+    def run(self) -> None:  # noqa: D401
+        try:
+            entries = fileops.search_entries(self.folder, self.query, cancel=self.is_cancelled)
+        except Exception as exc:  # pragma: no cover - 방어
+            if not self.is_cancelled():
+                self.failed.emit(self.token, self.state_key, self.folder, self.query, str(exc))
+            return
+        if not self.is_cancelled():
+            self.completed.emit(self.token, self.state_key, self.folder, self.query, entries)
+
+
+# 창을 닫을 때 3초 안에 끝나지 않은 검색 스레드(끊긴 네트워크 드라이브 등)를
+# 부모 위젯보다 오래 살려 두기 위한 보관함.
+_ORPHAN_SEARCH_WORKERS: set[SearchWorker] = set()
+
+
 class MainWindow(QMainWindow):
     """상단 탭으로 여러 폴더를 오가는 탐색기."""
+
+    searchFinished = Signal(str)
 
     def __init__(self, store: TabStore | None = None, start_path: str | Path | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -59,6 +104,12 @@ class MainWindow(QMainWindow):
         self._default_sort = (0, int(Qt.SortOrder.AscendingOrder.value))
         self._saved_sort = self._default_sort
         self._visible_count: int = 0
+        self._search_token = 0
+        self._active_search: SearchWorker | None = None
+        self._retired_searches: set[SearchWorker] = set()
+        self._search_cache: dict[str, tuple[str, str, list[Entry]]] = {}
+        self._search_in_progress = False
+        self._search_error = ""
 
         self._build_ui()
         self._restore_state()
@@ -160,8 +211,8 @@ class MainWindow(QMainWindow):
 
         self.file_list = QTreeWidget(self.splitter)
         self.file_list.setObjectName("fileList")
-        self.file_list.setColumnCount(4)
-        self.file_list.setHeaderLabels(["이름", "수정한 날짜", "유형", "크기"])
+        self.file_list.setColumnCount(5)
+        self.file_list.setHeaderLabels(["이름", "수정한 날짜", "유형", "크기", "위치"])
         self.file_list.setRootIsDecorated(False)
         self.file_list.setUniformRowHeights(True)
         self.file_list.setAlternatingRowColors(False)
@@ -175,9 +226,10 @@ class MainWindow(QMainWindow):
         self.file_list.itemSelectionChanged.connect(self._on_selection_changed)
         header = self.file_list.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((1, 170), (2, 130), (3, 90)):
+        for column, width in ((1, 170), (2, 130), (3, 90), (4, 200)):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
             self.file_list.setColumnWidth(column, width)
+        self.file_list.setColumnHidden(4, True)
         header.setStretchLastSection(False)
         header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
         header.setSortIndicatorShown(True)
@@ -304,6 +356,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         try:
+            self._cancel_search()
+            self._wait_for_search_workers()
             self.preview.shutdown()
             self._persist_state()
         finally:
@@ -480,6 +534,12 @@ class MainWindow(QMainWindow):
         if not confirm:
             return False
         removed = self.store.remove(tab_id)
+        self._search_cache.pop(tab_id, None)
+        self._histories.pop(tab_id, None)
+        self._history_indices.pop(tab_id, None)
+        self._sort_by_tab.pop(tab_id, None)
+        if self._active_search is not None and self._active_search.state_key == tab_id:
+            self._cancel_search()
         if tab_id == self.active_tab_id:
             self.active_tab_id = self.store.tabs[0].id if self.store.tabs else None
         self.refresh_tabs()
@@ -641,6 +701,7 @@ class MainWindow(QMainWindow):
             self.navigate_to(Path.home())
 
     def refresh(self) -> None:
+        self._search_cache.clear()
         self.load_dir()
         self.refresh_sidebar()
 
@@ -662,14 +723,37 @@ class MainWindow(QMainWindow):
     # 목록
     # ------------------------------------------------------------------
     def load_dir(self) -> None:
+        self._cancel_search()
+        self._search_error = ""
+        query = self.search_text.strip()
         entries = fileops.list_entries(self.current_dir)
-        query = self.search_text.strip().lower()
-        visible = [entry for entry in entries if not query or query in entry.name.lower()]
+        total = len(entries)
+        if query:
+            self._set_location_column_visible(True)
+            key = self._state_key()
+            cached = self._search_cache.get(key)
+            if (
+                cached is not None
+                and cached[0] == str(self.current_dir)
+                and cached[1].strip().lower() == query.lower()
+            ):
+                self._populate_list(cached[2], total=total, visible_count=len(cached[2]))
+            else:
+                self._populate_list([], total=total, visible_count=0)
+                self._start_recursive_search(self.current_dir, self.search_text)
+                self._update_status()
+            return
+        self._set_location_column_visible(False)
+        self._populate_list(entries, total=total, visible_count=total)
 
+    def _set_location_column_visible(self, visible: bool) -> None:
+        self.file_list.setColumnHidden(4, not visible)
+
+    def _populate_list(self, entries: list[Entry], total: int, visible_count: int) -> None:
         self.file_list.setSortingEnabled(False)
         self.file_list.clear()
         items: list[FileItem] = []
-        for entry in visible:
+        for entry in entries:
             item = FileItem(entry)
             self.file_list.addTopLevelItem(item)
             items.append(item)
@@ -677,13 +761,91 @@ class MainWindow(QMainWindow):
         column, order = self._saved_sort
         self.file_list.sortByColumn(column, Qt.SortOrder(order))
         self._all_items = items
-        self._total_count = len(entries)
-        self._visible_count = len(visible)
+        self._total_count = total
+        self._visible_count = visible_count
         self._update_status()
         self.preview.clear()
         self._update_nav_buttons()
         if not self.current_dir.is_dir():
             self.statusBar().showMessage("폴더를 찾을 수 없습니다.", 4000)
+
+    # --- 하위 폴더까지 찾는 배경 검색 ----------------------------------
+    def _cancel_search(self) -> None:
+        self._search_token += 1
+        worker = self._active_search
+        self._active_search = None
+        self._search_in_progress = False
+        if worker is not None:
+            worker.cancel()
+            self._retired_searches.add(worker)
+
+    def _start_recursive_search(self, folder: Path, query: str) -> None:
+        self._search_token += 1
+        token = self._search_token
+        worker = SearchWorker(token, self._state_key(), folder, query, parent=self)
+        worker.completed.connect(self._on_search_completed)
+        worker.failed.connect(self._on_search_failed)
+        worker.finished.connect(lambda w=worker: self._on_search_thread_finished(w))
+        self._active_search = worker
+        self._search_in_progress = True
+        worker.start()
+
+    def _matches_current_search(self, key: str, folder: str, query: str) -> bool:
+        return (
+            key == self._state_key()
+            and str(self.current_dir) == folder
+            and self.search_text.strip().lower() == query.strip().lower()
+        )
+
+    def _on_search_completed(
+        self, token: int, key: str, folder: str, query: str, entries: object
+    ) -> None:
+        if token != self._search_token:
+            return
+        self._active_search = None
+        self._search_in_progress = False
+        found = list(entries) if isinstance(entries, list) else []
+        self._search_cache[key] = (folder, query, found)
+        if self._matches_current_search(key, folder, query):
+            total = getattr(self, "_total_count", len(found))
+            self._populate_list(found, total=total, visible_count=len(found))
+            self.searchFinished.emit(query)
+
+    def _on_search_failed(
+        self, token: int, key: str, folder: str, query: str, message: str
+    ) -> None:
+        if token != self._search_token:
+            return
+        self._active_search = None
+        self._search_in_progress = False
+        self._search_error = message
+        if self._matches_current_search(key, folder, query):
+            self._populate_list([], total=getattr(self, "_total_count", 0), visible_count=0)
+            self.searchFinished.emit(query)
+
+    def _on_search_thread_finished(self, worker: SearchWorker) -> None:
+        self._retired_searches.discard(worker)
+        _ORPHAN_SEARCH_WORKERS.discard(worker)
+        if self._active_search is worker:
+            self._active_search = None
+            self._search_in_progress = False
+            self._update_status()
+        worker.deleteLater()
+
+    def _wait_for_search_workers(self) -> None:
+        for worker in list(self._retired_searches):
+            worker.cancel()
+            try:
+                finished = worker.wait(3000)
+            except Exception:
+                finished = True
+            if not finished:
+                self._retired_searches.discard(worker)
+                worker.setParent(None)
+                _ORPHAN_SEARCH_WORKERS.add(worker)
+                worker.finished.connect(
+                    lambda w=worker: (_ORPHAN_SEARCH_WORKERS.discard(w), w.deleteLater())
+                )
 
     def set_search(self, text: str) -> None:
         self.search_text = text or ""
@@ -736,8 +898,14 @@ class MainWindow(QMainWindow):
         selected = len(self.file_list.selectedItems())
         parts = [f"{total}개 항목"]
         if self.search_text.strip():
-            visible = getattr(self, "_visible_count", total)
-            parts.append(f"검색 '{self.search_text.strip()}' 결과 {visible}개")
+            query = self.search_text.strip()
+            if self._search_in_progress:
+                parts.append(f"검색 '{query}' 찾는 중…")
+            else:
+                visible = getattr(self, "_visible_count", total)
+                parts.append(f"검색 '{query}' 결과 {visible}개")
+                if self._search_error:
+                    parts.append(f"검색 오류: {self._search_error}")
         if selected:
             parts.append(f"{selected}개 항목 선택됨")
             chosen = self.selected_entries()

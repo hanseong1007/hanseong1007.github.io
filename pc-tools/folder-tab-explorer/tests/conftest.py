@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import struct
 import sys
+import time
 import zlib
 from pathlib import Path
 
@@ -85,3 +86,20 @@ def window(qapp, store, tree):
     yield win
     win.close()
     win.deleteLater()
+
+
+@pytest.fixture
+def wait_search(qapp):
+    """배경(QThread) 검색이 끝나 결과가 목록에 반영될 때까지 QApplication 이벤트를 돌린다."""
+
+    def _wait(window, timeout: float = 5.0) -> bool:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            qapp.processEvents()
+            if not getattr(window, "_search_in_progress", False):
+                qapp.processEvents()
+                return True
+            time.sleep(0.01)
+        return False
+
+    return _wait

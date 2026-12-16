@@ -617,11 +617,14 @@ class FileItem(QTreeWidgetItem):
                 fileops.format_datetime(entry.mtime),
                 fileops.type_label(entry),
                 fileops.format_size(entry.size, entry.is_dir),
+                entry.rel_dir or "",
             ]
         )
         self.entry = entry
         self.setIcon(0, entry_icon(entry))
         self.setToolTip(0, str(entry.path))
+        if entry.rel_dir:
+            self.setToolTip(4, entry.rel_dir)
         self.setTextAlignment(3, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
     def __lt__(self, other: "QTreeWidgetItem") -> bool:  # type: ignore[override]
@@ -637,6 +640,8 @@ class FileItem(QTreeWidgetItem):
             return mine.type_name < theirs.type_name
         if column == 3:
             return mine.size < theirs.size
+        if column == 4:
+            return (mine.rel_dir, mine.name.lower()) < (theirs.rel_dir, theirs.name.lower())
         if mine.is_dir != theirs.is_dir:
             return mine.is_dir
         return mine.name.lower() < theirs.name.lower()

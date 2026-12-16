@@ -13,9 +13,10 @@ def test_initial_folder_listed(window, tree):
     ) == set(names)
     # 폴더가 먼저, 그 다음 파일(이름순)
     assert names[:3] == ["경덕농수산", "구례농협", "구례축협"]
-    assert window.file_list.columnCount() == 4
+    assert window.file_list.columnCount() == 5
     assert window.file_list.headerItem().text(0) == "이름"
     assert window.file_list.headerItem().text(3) == "크기"
+    assert window.file_list.isColumnHidden(4) is True
 
 
 def test_double_click_folder_enters(window, tree):
@@ -73,8 +74,9 @@ def test_path_edit_to_file_opens_parent(window, tree):
     assert window.current_dir == tree
 
 
-def test_search_filters_list(window, tree):
+def test_search_filters_list(window, tree, wait_search):
     window.search_box.setText("구례")
+    assert wait_search(window)
     names = window.visible_names()
     assert names
     assert all("구례" in name for name in names)
@@ -84,8 +86,9 @@ def test_search_filters_list(window, tree):
     assert "메모.txt" in window.visible_names()
 
 
-def test_search_matches_korean_partially(window, tree):
+def test_search_matches_korean_partially(window, tree, wait_search):
     window.set_search("축협")
+    assert wait_search(window)
     assert window.visible_names() == ["구례축협"]
 
 

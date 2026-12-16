@@ -7,6 +7,7 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Callable
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".ico", ".tif", ".tiff"}
 TEXT_EXTS = {".txt", ".csv", ".json", ".log", ".md", ".ini", ".xml", ".html", ".htm", ".py", ".js", ".css", ".bat", ".ps1", ".yaml", ".yml"}
@@ -49,6 +50,7 @@ class Entry:
     is_dir: bool
     size: int = 0
     mtime: float = 0.0
+    rel_dir: str = ""
 
     @property
     def suffix(self) -> str:
@@ -129,6 +131,93 @@ def list_entries(folder: str | os.PathLike[str], show_hidden: bool = False) -> l
         return []
     entries.sort(key=lambda e: (not e.is_dir, e.name.lower()))
     return entries
+
+
+def _is_link_like(item: os.DirEntry) -> bool:
+    """심볼릭 링크·정션(다른 곳을 가리키는 폴더)인지."""
+    try:
+        if item.is_symlink():
+            return True
+        is_junction = getattr(item, "is_junction", None)
+        if callable(is_junction) and is_junction():
+            return True
+    except OSError:
+        return True
+    return False
+
+
+def search_entries(
+    folder: str | os.PathLike[str],
+    query: str,
+    cancel: Callable[[], bool] | None = None,
+    max_results: int = 2000,
+) -> list[Entry]:
+    """폴더와 그 하위 폴더까지 이름에 query 가 들어간 파일·폴더를 찾는다.
+
+    * 숨김(점으로 시작하는) 항목과 심볼릭 링크·정션 폴더는 건너뛴다.
+    * ``cancel()`` 이 True 를 돌려주면 바로 멈춘다(창을 닫거나 검색어를 바꿀 때).
+    * 하위 폴더 결과의 ``rel_dir`` 에 기준 폴더 기준의 상대 경로를 넣는다.
+    """
+    needle = (query or "").strip().lower()
+    base = Path(folder)
+    results: list[Entry] = []
+    if not needle or max_results <= 0:
+        return results
+    try:
+        if not base.is_dir():
+            return results
+    except OSError:
+        return results
+
+    # (탐색할 폴더, 기준 폴더로부터의 상대 경로)
+    stack: list[tuple[Path, str]] = [(base, "")]
+    while stack:
+        if cancel is not None and cancel():
+            return []
+        if len(results) >= max_results:
+            break
+        current, rel = stack.pop()
+        try:
+            it = os.scandir(current)
+        except OSError:
+            continue
+        try:
+            with it:
+                items = sorted(it, key=lambda item: item.name.lower())
+        except OSError:
+            continue
+        subdirs: list[tuple[Path, str]] = []
+        for item in items:
+            if cancel is not None and cancel():
+                return []
+            name = item.name
+            if name.startswith("."):
+                continue
+            try:
+                is_dir = item.is_dir(follow_symlinks=False)
+                stat = item.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if needle in name.lower():
+                results.append(
+                    Entry(
+                        name=name,
+                        path=Path(item.path),
+                        is_dir=is_dir,
+                        size=0 if is_dir else int(stat.st_size),
+                        mtime=float(stat.st_mtime),
+                        rel_dir=rel,
+                    )
+                )
+                if len(results) >= max_results:
+                    break
+            if is_dir and not _is_link_like(item):
+                child_rel = name if not rel else rel + os.sep + name
+                subdirs.append((Path(item.path), child_rel))
+        if len(results) >= max_results:
+            break
+        stack.extend(reversed(subdirs))
+    return results
 
 
 def looks_textual(path: Path) -> bool:

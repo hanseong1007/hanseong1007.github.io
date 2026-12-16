@@ -9,11 +9,12 @@ from folder_tab_explorer.store import TabStore
 # ---------------------------------------------------------------------------
 # 탭별 검색어
 # ---------------------------------------------------------------------------
-def test_search_query_is_kept_per_tab(window, tree):
+def test_search_query_is_kept_per_tab(window, tree, wait_search):
     tab_a = window.add_tab(name="작업", path=str(tree))
     tab_b = window.add_tab(name="축협", path=str(tree / "구례축협"))
     window.activate_tab(tab_a.id)
     window.search_box.setText("구례")
+    assert wait_search(window)
     assert window.search_box.text() == "구례"
     assert set(window.visible_names()) == {"구례축협", "구례농협"}
     assert "검색 '구례'" in window.count_label.text()
@@ -28,12 +29,15 @@ def test_search_query_is_kept_per_tab(window, tree):
 
     # B 탭에서 따로 검색
     window.search_box.setText("없는파일")
+    assert wait_search(window)
     assert window.visible_names() == []
     window.search_box.setText("납품")
+    assert wait_search(window)
     assert window.visible_names() == ["납품"]
 
     # A 탭으로 돌아오면 A의 검색어가 그대로 복원된다
     window.activate_tab(tab_a.id)
+    assert wait_search(window)
     assert window.search_box.text() == "구례"
     assert set(window.visible_names()) == {"구례축협", "구례농협"}
 
@@ -61,12 +65,14 @@ def test_search_query_persists_in_store(config_home, tmp_path):
     assert reloaded.get(tab.id).search_query == "라벨"
 
 
-def test_tab_without_search_restores_empty_box(window, tree):
+def test_tab_without_search_restores_empty_box(window, tree, wait_search):
     tab_a = window.add_tab(name="작업", path=str(tree))
     tab_b = window.add_tab(name="축협", path=str(tree / "구례축협"))
     window.activate_tab(tab_b.id)
     window.search_box.setText("납품")
+    assert wait_search(window)
     window.activate_tab(tab_a.id)
+    assert wait_search(window)
     assert window.search_box.text() == ""
     assert window.search_text == ""
     assert len(window.visible_names()) == 7
@@ -127,8 +133,9 @@ def test_close_current_tab(window, store, tree):
     assert window.store.get(tab.id) is None
 
 
-def test_status_shows_total_and_search_result_count(window, tree):
+def test_status_shows_total_and_search_result_count(window, tree, wait_search):
     window.set_search("구례")
+    assert wait_search(window)
     text = window.count_label.text()
     assert text.startswith("7개 항목")
     assert "검색 '구례'" in text
@@ -149,10 +156,12 @@ def test_long_filename_preview_title_has_tooltip(window, tree):
     assert long_name in window.preview.title.toolTip()
 
 
-def test_search_from_untabbed_folder_is_independent_of_tabs(window, tree):
+def test_search_from_untabbed_folder_is_independent_of_tabs(window, tree, wait_search):
     window.set_search("메모")
+    assert wait_search(window)
     assert window.visible_names() == ["메모.txt"]
     tab = window.add_tab(name="작업", path=str(tree))
     window.activate_tab(tab.id)
+    assert wait_search(window)
     assert window.search_box.text() == ""
     assert len(window.visible_names()) == 7
