@@ -8,7 +8,7 @@
 |---|---|
 | 주소(Cloudflare) | https://kdw-portal.pages.dev/ai-ppt/ |
 | 주소(GitHub Pages) | https://hanseong1007.github.io/ai-ppt/ |
-| 전용 앱(APK) | `downloads/AI피피티.apk` (`com.suho.aippt`, 시작 주소는 Cloudflare) |
+| 전용 앱(APK) | `downloads/AI피피티.apk` (`com.suho.aippt` · 118,821 B · sha256 `b2ef9ed1…bef899`, 시작 주소는 Cloudflare) |
 | 동기화 | 구글 시트 `AI PPT 동기화` + Apps Script 웹앱(`/exec`, 기본 주소 내장) |
 | 외부 라이브러리 | PptxGenJS 3.12 (`.pptx` 생성) · JSZip 3.10 (`.pptx` 읽기) — `vendor/`에 번들 |
 
@@ -82,6 +82,6 @@ cd $D && wrangler pages deploy . --project-name=kdw-portal --branch=main --commi
 
 - `verify_local.py`(핸드오프 폴더): 모의 Gemini·모의 Apps Script로 **129항목** — 3단계 흐름, 개요 편집·순서·추가/삭제, 캔버스 직접 편집, 패널 편집, 레이아웃 전환, 다시 쓰기, Magic, 테마·컬러·글꼴,
   장 추가/복제/삭제, 새로고침 유지, PNG·PDF·PPTX(python-pptx 검증), PPTX 불러오기, AI 개요·다시 쓰기, JSON 백업/복원, 동기화 2기기·틀린 암호 거부, 4:3, 폰 390px — 콘솔 오류 0.
-- `verify_live.py`: GitHub Pages·Cloudflare Pages 두 라이브 주소에서 같은 핵심 흐름 확인.
-- `verify_sync.py`: **실제 배포된 Apps Script**로 A기기 저장 → B기기 복원 → 틀린 암호 거부(암호문만 저장 확인).
+- `verify_live.py`: GitHub Pages·Cloudflare Pages 두 라이브 주소 **54항목** — 파일 해시 동일, 3단계 흐름, 편집·Magic·테마, PNG·PDF·PPTX(python-pptx), 새로고침 유지, 폰 390px, Functions 회귀 — 콘솔 오류 0.
+- `verify_sync.py`: **실제 배포된 Apps Script**로 **19항목** — A기기 저장 → `/exec` 암호문 직접 복호화(같은 암호만 성공·평문 없음) → B기기(GitHub 주소) 복원(7장) → 틀린 암호 거부(암호문 유지) → 시트 비움(rev 0).
 - 스크린샷: `downloads/ai-ppt-shots/`.
