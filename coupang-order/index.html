@@ -2181,7 +2181,7 @@ function csRender(id){
   var o=findOrder(cur)||{};
   var nm=$('#cs-name'), it=$('#cs-item'), tpl=$('#cs-tpl');
   if(nm) nm.value=o.name||'';
-  if(it) it.value=o.item||'';
+  if(it) it.value=cleanItemName(o.item||'');
   if(tpl) tpl.value=S.csTpl||'ship';
   var ta=$('#cs-text');
   if(ta) ta.value=csDraft(o,S.csTpl||'ship',nm?nm.value:'',it?it.value:'');
