@@ -430,6 +430,11 @@ main{max-width:920px;margin:0 auto;padding:12px 12px calc(24px + var(--safe-b))}
 #cost-print .pr-info th{width:18%;background:#f4f4f4;font-weight:800}
 #cost-print .pr-sum th{width:20%;background:#f4f4f4;font-weight:800}
 #cost-print .pr-note{font-size:10.5px;color:#555;border-top:1px dashed #999;padding-top:7px;margin-top:4px}
+#cost-print .pr-tbl td i{display:block;font-style:normal;font-size:9px;color:#777;font-weight:600;margin-top:1px}
+#cost-print .pr-tbl td b{font-weight:800}
+#cost-print .pr-tbl.multi th,#cost-print .pr-tbl.multi td{padding:5px 5px;font-size:10.8px}
+#cost-print .pr-tbl.multi th{font-size:10.5px;letter-spacing:-.3px}
+#cost-print .pr-tbl tr.prlast th,#cost-print .pr-tbl tr.prlast td{border-top:1.5px solid #666;background:#f7f7f7}
 @page{size:A4;margin:14mm}
 @media print{
   body.printing{background:#fff}
@@ -503,6 +508,28 @@ main{max-width:920px;margin:0 auto;padding:12px 12px calc(24px + var(--safe-b))}
 .qacts{margin-top:0}
 .qmode{height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 10px;
   font-size:12.5px;font-weight:800;color:var(--ink2);flex:1 1 160px;min-width:0}
+
+/* 견적서 금액 기준 체크박스 (원가 · 마트 · 농협) */
+.qcols{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);
+  border-radius:14px;padding:8px 10px;margin-bottom:8px;box-shadow:var(--shadow)}
+.qcols .lb{font-size:11.5px;font-weight:800;color:var(--muted);margin-right:1px}
+.qcols .qcols-note{font-size:11px;font-weight:700;color:var(--muted);margin-left:auto;white-space:nowrap}
+.qchk{display:inline-flex;position:relative;cursor:pointer}
+.qchk input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.qchk span{position:relative;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 13px;
+  border:1px solid var(--line);border-radius:11px;background:#fbfcfb;font-size:13.5px;font-weight:800;
+  color:var(--muted);letter-spacing:-.2px;user-select:none}
+.qchk span::before{content:'';width:15px;height:15px;border:1.5px solid #c8d3cd;border-radius:4px;
+  background:#fff;flex:0 0 auto}
+.qchk input:checked+span{border-color:var(--brand);background:#eaf7f1;color:var(--brand-dark)}
+.qchk input:checked+span::before{content:'✓';color:#fff;background:var(--brand);border-color:var(--brand);
+  font-size:11px;line-height:15px;text-align:center;font-weight:900}
+.qchk.c input:checked+span{border-color:#9db0a8;background:#f1f4f3;color:var(--ink2)}
+.qchk.c input:checked+span::before{background:var(--ink2);border-color:var(--ink2)}
+.qchk.n input:checked+span{border-color:#9fc6dd;background:#e9f4fb;color:#1b5e8f}
+.qchk.n input:checked+span::before{background:#1b5e8f;border-color:#1b5e8f}
+.qchk input:focus-visible+span{box-shadow:0 0 0 3px rgba(15,123,99,.16)}
+.qchk span:active{transform:translateY(1px)}
 
 /* 저장한 견적서 */
 .qsv{background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 12px;box-shadow:var(--shadow)}

@@ -209,21 +209,24 @@
     <div class="qsum" id="q-sum"></div>
     <div class="qlist" id="q-list"></div>
 
+    <div class="qcols" id="q-cols" role="group" aria-label="견적서 금액 기준">
+      <span class="lb">금액 기준</span>
+      <label class="qchk c"><input type="checkbox" data-col="cost"><span>원가</span></label>
+      <label class="qchk m"><input type="checkbox" data-col="mart"><span>마트</span></label>
+      <label class="qchk n"><input type="checkbox" data-col="nh"><span>농협</span></label>
+      <span class="qcols-note" id="q-cols-note"></span>
+    </div>
     <div class="rowbtn qacts">
       <button class="btn primary" id="q-print" type="button">🖨 A4 인쇄</button>
-      <select class="qmode" id="q-printmode" aria-label="인쇄 기준">
-        <option value="cust-mart">납품처용 · 마트납품가</option>
-        <option value="cust-nh">납품처용 · 농협납품가</option>
-        <option value="all">원가 포함 전체</option>
-      </select>
     </div>
     <div class="rowbtn qacts">
       <button class="btn soft" id="q-save" type="button">💾 견적서 저장</button>
       <button class="btn soft" id="q-open" type="button">📂 저장한 견적서</button>
       <button class="btn soft" id="q-new" type="button">＋ 새 견적서</button>
     </div>
-    <p class="note">금액은 경덕 시트 계산식 그대로입니다 — 원가 = 매입원가×중량+포장비, 마트납품가 · 농협납품가.
-      수량을 바꾸면 합계가 함께 바뀌고, 작성 중인 견적서는 이 기기와 구글 시트에 암호로 저장됩니다.</p>
+    <p class="note">금액 기준(<b>원가 · 마트 · 농협</b>)을 체크하면 화면과 A4 견적서에 그 금액만 나옵니다 — 여러 개를 한꺼번에 체크해도 됩니다.
+      금액은 경덕 시트 계산식 그대로이고(원가 = 매입원가×중량+포장비, 마트납품가 · 농협납품가), 수량을 바꾸면 합계가 함께 바뀝니다.
+      작성 중인 견적서는 이 기기와 구글 시트에 암호로 저장됩니다.</p>
   </section>
 
   <!-- ───────── 설정 ───────── -->

@@ -37,10 +37,41 @@
   function money(v) { return (v == null || isNaN(v)) ? '-' : nfmt(v); }
 
   /* ═════════ 견적서 한 장 (S.quote) ═════════ */
+  /* 금액 기준 세 가지 — 사용자가 체크한 것만 화면·A4 견적서에 나온다 */
+  var COLS = {
+    cost: { k: 'cost', short: '원가', full: '원가', unit: '원가', amt: '원가금액', cls: 'c', key: 'costT', one: 'cost' },
+    mart: { k: 'mart', short: '마트', full: '마트납품가', unit: '마트단가', amt: '마트금액', cls: 'm', key: 'martT', one: 'mart' },
+    nh: { k: 'nh', short: '농협', full: '농협납품가', unit: '농협단가', amt: '농협금액', cls: 'n', key: 'nhT', one: 'nh' }
+  };
+  var COL_ORDER = ['cost', 'mart', 'nh'];
+  /* 예전 인쇄 기준(print: cust-mart · cust-nh · all)을 체크 조합으로 옮긴다 */
+  function legacyCols(p) {
+    if (p === 'all') return ['cost', 'mart', 'nh'];
+    if (p === 'cust-nh') return ['nh'];
+    if (p === 'cust-cost') return ['cost'];
+    return ['mart'];
+  }
+  function colsOf(doc) {
+    var c = doc && doc.cols;
+    var out = [];
+    if (Array.isArray(c)) COL_ORDER.forEach(function (k) { if (c.indexOf(k) >= 0) out.push(k); });
+    if (!out.length) out = legacyCols(doc && doc.print);
+    return out;
+  }
+  function setCols(list) {
+    ensure();
+    var clean = [];
+    COL_ORDER.forEach(function (k) { if (list.indexOf(k) >= 0) clean.push(k); });
+    if (!clean.length) clean = ['mart'];   /* 하나도 안 남게는 두지 않는다 */
+    if (clean.join() === colsOf(Q.cur).join()) return;
+    Q.cur.cols = clean;
+    Q.cur.print = clean.length === 3 ? 'all' : clean[0] === 'nh' ? 'cust-nh' : clean[0] === 'cost' ? 'cust-cost' : 'cust-mart';
+    touch(); render();
+  }
   function newDoc() {
     /* _t 는 '이 견적서를 마지막으로 고친 시각'. 한 번도 안 쓴 빈 장은 0 으로 두어,
        다른 기기에서 올라온 견적서가 있으면 그쪽을 받아들인다 */
-    return { id: uid('q'), no: nextNo(), cust: '', date: today(), note: '', print: 'cust-mart', lines: [], _t: 0 };
+    return { id: uid('q'), no: nextNo(), cust: '', date: today(), note: '', print: 'cust-mart', cols: ['mart'], lines: [], _t: 0 };
   }
   function nextNo() {
     var base = today().replace(/-/g, ''), pre = 'Q-' + base + '-', n = 0;
@@ -66,6 +97,7 @@
     if (!cur.no) cur.no = nextNo();
     if (!cur.date) cur.date = today();
     if (!cur.print) cur.print = 'cust-mart';
+    if (!Array.isArray(cur.cols) || !colsOf(cur).length) cur.cols = colsOf(cur);
     Q = S.quote;
     return Q;
   }
@@ -218,7 +250,10 @@
     var c = $('#q-cust'); if (c && document.activeElement !== c) c.value = cur.cust || '';
     var d = $('#q-date'); if (d && document.activeElement !== d) d.value = cur.date || '';
     var n = $('#q-note'); if (n && document.activeElement !== n) n.value = cur.note || '';
-    var pm = $('#q-printmode'); if (pm) pm.value = cur.print || 'cust-mart';
+    var cols = colsOf(cur);
+    $$('#q-cols input[data-col]').forEach(function (i) { i.checked = cols.indexOf(i.dataset.col) >= 0; });
+    var tip = $('#q-cols-note');
+    if (tip) tip.textContent = cols.length > 1 ? cols.length + '가지 금액' : COLS[cols[0]].full + ' 기준';
     paintState();
     renderSum();
     renderList();
@@ -226,25 +261,38 @@
   function renderSum() {
     var box = $('#q-sum');
     if (!box) return;
-    var t = totals();
-    var mMart = t.mart - t.cost, mNh = t.nh - t.cost;
-    box.innerHTML =
+    var t = totals(), cols = colsOf(Q.cur);
+    var html =
       '<div class="s1"><span>품목 </span><b>' + nfmt(t.n) + '</b>종</div>' +
-      '<div class="s1"><span>총 수량 </span><b>' + nfmt(t.qty) + '</b>개</div>' +
-      '<div class="wide c"><span>원가 합계</span><b>' + money(t.cost) + '</b><em>원</em></div>' +
-      '<div class="wide m"><span>마트납품가 합계</span><b>' + money(t.mart) + '</b><em>원</em></div>' +
-      '<div class="wide n"><span>농협납품가 합계</span><b>' + money(t.nh) + '</b><em>원</em></div>' +
-      '<div class="wide mg"><span>예상 마진 · 마트</span><b>' + (t.mart ? money(mMart) : '-') + '</b><em>' +
-      (t.mart ? '원 · ' + (Math.round(mMart / t.mart * 1000) / 10) + '%' : '') + '</em></div>' +
-      '<div class="wide mg2"><span>예상 마진 · 농협</span><b>' + (t.nh ? money(mNh) : '-') + '</b><em>' +
-      (t.nh ? '원 · ' + (Math.round(mNh / t.nh * 1000) / 10) + '%' : '') + '</em></div>' +
-      (t.miss ? '<div class="wide bad">단가표에서 빠진 품목 <b>' + t.miss + '</b>개는 담을 때 금액으로 계산합니다</div>' : '');
+      '<div class="s1"><span>총 수량 </span><b>' + nfmt(t.qty) + '</b>개</div>';
+    cols.forEach(function (k) {
+      var c = COLS[k];
+      html += '<div class="wide ' + c.cls + '"><span>' + c.full + ' 합계</span><b>' + money(t[k]) + '</b><em>원</em></div>';
+    });
+    if (cols.indexOf('mart') >= 0) {
+      var mMart = t.mart - t.cost;
+      html += '<div class="wide mg"><span>예상 마진 · 마트</span><b>' + (t.mart ? money(mMart) : '-') + '</b><em>' +
+        (t.mart ? '원 · ' + (Math.round(mMart / t.mart * 1000) / 10) + '%' : '') + '</em></div>';
+    }
+    if (cols.indexOf('nh') >= 0) {
+      var mNh = t.nh - t.cost;
+      html += '<div class="wide mg2"><span>예상 마진 · 농협</span><b>' + (t.nh ? money(mNh) : '-') + '</b><em>' +
+        (t.nh ? '원 · ' + (Math.round(mNh / t.nh * 1000) / 10) + '%' : '') + '</em></div>';
+    }
+    if (t.miss) html += '<div class="wide bad">단가표에서 빠진 품목 <b>' + t.miss + '</b>개는 담을 때 금액으로 계산합니다</div>';
+    box.innerHTML = html;
   }
   function rowHTML(l, i) {
     var x = lineNums(l);
     var nm = nameOf(x, l), sub = specOf(x, l);
     var bc = (x.o ? x.o.bc : l.bc) || '';
     var tags = (x.live ? '' : '<span class="tag red">단가표 없음</span>');
+    var cols = colsOf(Q.cur);
+    var nums = cols.map(function (k) {
+      var c = COLS[k];
+      return '<span class="' + c.cls + '"><i>' + c.short + '</i><b data-' + c.k + '="' + i + '">' +
+        money(x[c.key]) + '</b><em data-' + c.k + '1="' + i + '">' + money(x[k]) + '</em></span>';
+    }).join('');
     return '<div class="qline" data-i="' + i + '">' +
       '<div class="qt"><div class="qn"><b>' + esc(nm) + '</b> ' + tags +
       '<span>' + esc(sub) + (bc ? ' · ' + esc(bc) : '') + '</span></div>' +
@@ -255,11 +303,7 @@
       '<button type="button" data-inc="' + i + '" aria-label="수량 늘리기">＋</button></div>' +
       '<div class="qmul">× ' + (x.qty || 0) + '</div>' +
       '</div>' +
-      '<div class="nums">' +
-      '<span class="c"><i>원가</i><b data-cost="' + i + '">' + money(x.costT) + '</b><em data-cost1="' + i + '">' + money(x.cost) + '</em></span>' +
-      '<span class="m"><i>마트납품</i><b data-mart="' + i + '">' + money(x.martT) + '</b><em data-mart1="' + i + '">' + money(x.mart) + '</em></span>' +
-      '<span class="n"><i>농협납품</i><b data-nh="' + i + '">' + money(x.nhT) + '</b><em data-nh1="' + i + '">' + money(x.nh) + '</em></span>' +
-      '</div></div>';
+      '<div class="nums" style="grid-template-columns:repeat(' + cols.length + ',1fr)">' + nums + '</div></div>';
   }
   function renderList() {
     var box = $('#q-list');
@@ -277,9 +321,10 @@
     if (!row || !l) return;
     var x = lineNums(l);
     function set(sel, v) { var el = row.querySelector('[' + sel + '="' + i + '"]'); if (el) el.textContent = money(v); }
-    set('data-cost', x.costT); set('data-cost1', x.cost);
-    set('data-mart', x.martT); set('data-mart1', x.mart);
-    set('data-nh', x.nhT); set('data-nh1', x.nh);
+    colsOf(Q.cur).forEach(function (k) {
+      var c = COLS[k];
+      set('data-' + c.k, x[c.key]); set('data-' + c.k + '1', x[k]);
+    });
     var mul = row.querySelector('.qmul'); if (mul) mul.textContent = '× ' + x.qty;
     var inp = row.querySelector('input[data-qty="' + i + '"]');
     if (inp && document.activeElement !== inp) inp.value = x.qty;
@@ -387,10 +432,11 @@
     ask('새 견적서', '지금 작성 중인 견적서를 비우고 새로 시작할까요?' +
       (Q.cur.lines.length ? '<br>보관함에 저장하지 않은 품목은 사라집니다.' : ''), '새로 시작', true).then(function (ok) {
       if (!ok) return;
-      var keep = { date: Q.cur.date, print: Q.cur.print };
+      var keep = { date: Q.cur.date, print: Q.cur.print, cols: colsOf(Q.cur) };
       Q.cur = newDoc();
       Q.cur.date = keep.date || today();
       Q.cur.print = keep.print || 'cust-mart';
+      Q.cur.cols = keep.cols && keep.cols.length ? keep.cols : ['mart'];
       Q.cur._t = Date.now();   /* 일부러 비운 것이라, 이 상태가 가장 최근이다 */
       persist(); render();
       if ($('#q-q')) { $('#q-q').value = ''; }
@@ -400,21 +446,28 @@
   }
 
   /* ═════════ A4 인쇄 ═════════ */
+  var PRINT_SEQ = 0;
   function printBox(html) {
     var box = $('#cost-print');
     if (!box) return;
     box.innerHTML = html;
+    var my = ++PRINT_SEQ;   /* 인쇄를 다시 걸면 앞서 건 정리 타이머는 일을 그만둔다 */
     document.body.classList.add('printing');
     var done = function () {
+      if (my !== PRINT_SEQ) return;
       document.body.classList.remove('printing');
       window.removeEventListener('afterprint', done);
     };
     window.addEventListener('afterprint', done);
-    setTimeout(function () { window.print(); setTimeout(done, 5000); }, 80);
+    setTimeout(function () {
+      if (my !== PRINT_SEQ) return;
+      window.print();
+      setTimeout(done, 5000);
+    }, 80);
   }
   function printQuote() {
     ensure();
-    var mode = ($('#q-printmode') || {}).value || 'cust-mart';
+    var cols = colsOf(Q.cur);
     var lines = Q.cur.lines || [];
     if (!lines.length) return toast('견적서에 담긴 품목이 없습니다', true);
     var t = totals();
@@ -427,36 +480,48 @@
       '<th>견적일자</th><td>' + esc(dtxt) + '</td></tr>' +
       '<tr><th>품목</th><td>' + t.n + '종 · 수량 ' + nfmt(t.qty) + '</td>' +
       '<th>비고</th><td>' + esc(Q.cur.note || '-') + '</td></tr></table>';
-    var body, sum;
+    var body, sum, multi = cols.length > 1;
 
-    if (mode === 'all') {
-      body = '<table class="pr-tbl"><thead><tr><th>품명</th><th>규격</th><th class="r">수량</th>' +
-        '<th class="r">원가</th><th class="r">마트납품가</th><th class="r">농협납품가</th></tr></thead><tbody>' +
+    if (multi) {
+      /* 2~3가지 금액 — 품명·규격·수량 뒤에 체크한 금액 열을 나란히 (금액 아래 작은 단가) */
+      body = '<table class="pr-tbl multi"><thead><tr><th>품명</th><th>규격</th><th class="r">수량</th>' +
+        cols.map(function (k) { return '<th class="r">' + COLS[k].amt + '</th>'; }).join('') + '</tr></thead><tbody>' +
         lines.map(function (l) {
           var x = lineNums(l);
           return '<tr><td>' + esc(nameOf(x, l)) + '</td><td>' + esc(specOf(x, l)) + '</td>' +
-            '<td class="r">' + nfmt(x.qty) + '</td><td class="r">' + money(x.costT) + '</td>' +
-            '<td class="r">' + money(x.martT) + '</td><td class="r">' + money(x.nhT) + '</td></tr>';
-        }).join('') + '</tbody></table>';
-      sum = '<table class="pr-sum">' +
-        '<tr><th>원가 합계</th><td>' + money(t.cost) + '원</td><th>마트납품가 합계</th><td>' + money(t.mart) + '원</td></tr>' +
-        '<tr><th>농협납품가 합계</th><td>' + money(t.nh) + '원</td><th>예상 마진</th><td>마트 ' + money(t.mart - t.cost) +
-        '원 · 농협 ' + money(t.nh - t.cost) + '원</td></tr></table>';
-    } else {
-      var nhMode = mode === 'cust-nh';
-      var colName = nhMode ? '농협납품가' : '마트납품가';
-      body = '<table class="pr-tbl"><thead><tr><th>품명</th><th>규격</th><th class="r">수량</th>' +
-        '<th class="r">단가</th><th class="r">금액</th></tr></thead><tbody>' +
-        lines.map(function (l) {
-          var x = lineNums(l);
-          var unit = nhMode ? x.nh : x.mart, amt = nhMode ? x.nhT : x.martT;
-          return '<tr><td>' + esc(nameOf(x, l)) + '</td><td>' + esc(specOf(x, l)) + '</td>' +
-            '<td class="r">' + nfmt(x.qty) + '</td><td class="r">' + money(unit) + '</td>' +
-            '<td class="r">' + money(amt) + '</td></tr>';
+            '<td class="r">' + nfmt(x.qty) + '</td>' +
+            cols.map(function (k) {
+              var c = COLS[k], amt = x[c.key], unit = x[k];
+              return '<td class="r"><b>' + money(amt) + '</b>' +
+                (unit == null ? '' : '<i>단가 ' + money(unit) + '</i>') + '</td>';
+            }).join('') + '</tr>';
         }).join('') +
-        '<tr><th colspan="4">합계 (' + t.n + '종 · 수량 ' + nfmt(t.qty) + ')</th>' +
-        '<th class="r">' + money(nhMode ? t.nh : t.mart) + '원</th></tr></tbody></table>';
-      sum = '<p class="pr-note">단가는 ' + colName + ' 기준입니다. 금액은 부가세 별도입니다.</p>';
+        '<tr class="prlast"><th>합계 (' + t.n + '종 · 수량 ' + nfmt(t.qty) + ')</th><td></td><td></td>' +
+        cols.map(function (k) { return '<td class="r"><b>' + money(t[k]) + '원</b></td>'; }).join('') +
+        '</tr></tbody></table>';
+      sum = '<p class="pr-note">금액은 ' + cols.map(function (k) { return COLS[k].full; }).join(' · ') +
+        ' 기준입니다. 금액은 부가세 별도입니다.</p>';
+    } else {
+      var c0 = COLS[cols[0]];
+      body = '<table class="pr-tbl"><thead><tr><th>품명</th><th>규격</th><th class="r">수량</th>' +
+        '<th class="r">' + c0.unit + '</th><th class="r">' + c0.amt + '</th></tr></thead><tbody>' +
+        lines.map(function (l) {
+          var x = lineNums(l);
+          return '<tr><td>' + esc(nameOf(x, l)) + '</td><td>' + esc(specOf(x, l)) + '</td>' +
+            '<td class="r">' + nfmt(x.qty) + '</td><td class="r">' + money(x[cols[0]]) + '</td>' +
+            '<td class="r">' + money(x[c0.key]) + '</td></tr>';
+        }).join('') +
+        '<tr class="prlast"><th>합계 (' + t.n + '종 · 수량 ' + nfmt(t.qty) + ')</th><td></td><td></td>' +
+        '<th class="r">' + money(t[cols[0]]) + '원</th></tr></tbody></table>';
+      sum = '<p class="pr-note">단가는 ' + c0.full + ' 기준입니다. 금액은 부가세 별도입니다.</p>';
+    }
+
+    /* 원가와 납품가를 함께 냈을 때만 예상 마진을 참고로 적는다 (원가를 감춘 견적서에는 넣지 않음) */
+    if (cols.indexOf('cost') >= 0) {
+      var mrows = [];
+      if (cols.indexOf('mart') >= 0) mrows.push('마트 ' + money(t.mart - t.cost) + '원');
+      if (cols.indexOf('nh') >= 0) mrows.push('농협 ' + money(t.nh - t.cost) + '원');
+      if (mrows.length) sum += '<p class="pr-note">예상 마진(참고) — ' + mrows.join(' · ') + '</p>';
     }
 
     printBox(head + '<h1>' + (esc(Q.cur.cust || '') ? esc(Q.cur.cust) + ' 견적서' : '상품 견적서') + '</h1>' + info + body + sum +
@@ -720,6 +785,25 @@
       ensure(); Q.cur.print = this.value; touch();
     });
 
+    /* 금액 기준 체크박스 (원가 · 마트 · 농협) — 여러 개 켜도 되고, 다 끄지는 않는다 */
+    if ($('#q-cols')) $('#q-cols').addEventListener('change', function (e) {
+      var inp = e.target.closest('input[data-col]');
+      if (!inp) return;
+      ensure();
+      if (!inp.checked && colsOf(Q.cur).length <= 1) {
+        inp.checked = true;
+        toast('금액 기준은 한 가지 이상 켜 두세요', true);
+        return;
+      }
+      var box = $('#q-cols');
+      var on = [];
+      COL_ORDER.forEach(function (k) {
+        var el = box.querySelector('input[data-col="' + k + '"]');
+        if (el && el.checked) on.push(k);
+      });
+      setCols(on);
+    });
+
     /* 검색 */
     if ($('#q-q')) $('#q-q').addEventListener('input', C.debounce(function () {
       if ($('#q-clr')) $('#q-clr').hidden = !this.value;
@@ -859,6 +943,8 @@
     state: function () { return S && S.quote; },
     totals: totals,
     lineNums: lineNums,
+    cols: function () { return (Q && Q.cur) ? colsOf(Q.cur) : ['mart']; },
+    setCols: setCols,
     print: printQuote,
     stopScan: closeScan
   };
