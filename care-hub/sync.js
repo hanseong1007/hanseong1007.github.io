@@ -177,8 +177,7 @@
   function getRemote() {
     return fetchJson(cfg.url, { action: 'get', key: cfg.key }).then(res => {
       if (!res || !res.ok) throw new Error((res && res.message) || '동기화 서버 오류');
-      cfg.rev = Number(res.rev || 0); saveCfg();
-      return res;
+      return res;   // cfg.rev 는 부르는 쪽에서 지금 값과 비교한 뒤에 바꿉니다
     });
   }
 
@@ -262,7 +261,7 @@
     if (!haveCrypto()) { C.toast('이 브라우저는 암호화를 지원하지 않습니다(https에서 열어 주세요)', 'err'); return Promise.resolve(); }
     if (busy) { C.toast('이미 동기화 중입니다', 'err'); return Promise.resolve(); }
     busy = true; setStatus('syncing');
-    return getRemote().then(res => applyRemote(res, mode)).catch(e => { setStatus('offline'); C.toast('내려받지 못했습니다: ' + (e.message || e), 'err'); }).then(() => { busy = false; });
+    return getRemote().then(res => { cfg.rev = Number(res.rev || 0); saveCfg(); return applyRemote(res, mode); }).catch(e => { setStatus('offline'); C.toast('내려받지 못했습니다: ' + (e.message || e), 'err'); }).then(() => { busy = false; });
   }
 
   /* ─────────── 자동 동기화 (조용히) ─────────── */
@@ -274,9 +273,13 @@
     busy = true; setStatus('syncing');
     let hadErr = false;
     getRemote().then(res => {
-      if (res && res.data && Number(res.rev || 0) !== Number(cfg.rev || -1)) {
+      const remoteRev = Number((res && res.rev) || 0);
+      /* 다른 기기가 먼저 올렸으면(판이 다르면) 먼저 내려받아 합친다 — 그냥 올리면 그 기기 자료가 지워진다 */
+      if (res && res.data && remoteRev !== Number(cfg.rev || 0)) {
+        cfg.rev = remoteRev; saveCfg();
         return applyRemote(res, 'merge', true);
       }
+      cfg.rev = remoteRev; saveCfg();
       return false;
     }).catch(() => { hadErr = true; }).then(() => {
       busy = false;

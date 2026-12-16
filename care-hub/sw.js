@@ -1,7 +1,7 @@
 /* 케어허브 서비스워커 — 앱 껍데기만 저장한다.
  * 수급자·일지·바이탈 자료는 localStorage 에 있고, 구글 시트 동기화 요청은 건드리지 않는다.
  */
-const VERSION = 'ch-v2';
+const VERSION = 'ch-v3';
 const CACHE = 'care-hub-' + VERSION;
 const BASE = new URL('./', self.location.href);
 const SHELL = [
