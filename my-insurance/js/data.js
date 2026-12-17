@@ -70,17 +70,17 @@
     { key: 'disability',   name: '질병 후유장해 (3~100%)', short: '질병장해', group: 'loss',   rec: 50000000, unit: '최대 지급액',
       tip: '병으로 남는 장해를 보상해요. 3%부터 나와요.', kw: [/질병\s*후유장해|질병후유장해/, /후유장해|장해\s*3\s*[~\-–]\s*100/] },
     { key: 'disability_i', name: '상해 후유장해 (3~100%)', short: '상해장해', group: 'loss',   rec: 50000000, unit: '최대 지급액',
-      tip: '사고로 남는 장해를 보상해요. 질병 장해와 따로 챙겨요.', kw: [/상해\s*후유장해|상해후유장해|재해\s*후유장해/] },
+      tip: '사고로 남는 장해를 보상해요. 질병 장해와 따로 챙겨요.', kw: [/상해\s*후유장해|상해후유장해|재해\s*후유장해/, /상해\s*\d*\s*%?\s*이상\s*후유장해/] },
     { key: 'death_disease',name: '질병 사망',              short: '질병사망', group: 'loss',   rec: 50000000, unit: '사망보험금',
       tip: '유족의 생활비를 생각해 정해요.', kw: [/질병\s*사망|질병사망/] },
     { key: 'death_injury', name: '상해 사망',              short: '상해사망', group: 'loss',   rec: 100000000, unit: '사망보험금',
-      tip: '사고로 인한 사망은 따로 담보해요.', kw: [/상해\s*사망|상해사망|재해\s*사망/] },
+      tip: '사고로 인한 사망은 따로 담보해요.', kw: [/상해\s*사망|상해사망|재해\s*사망/, /상해\s*사망\s*후유장해|상해사망후유장해/] },
 
     { key: 'liability',    name: '가족일상생활배상책임',   short: '배상책임', group: 'liab',   rec: 100000000, unit: '보상 한도',
       tip: '아이·반려견이 남에게 피해를 줬을 때 도와줘요.', kw: [/일상생활\s*배상|가족일상생활|가족\s*배상/] },
 
     { key: 'silbi',        name: '실손의료비 (실비)',      short: '실비',    group: 'silbi',   rec: 0, unit: '자기부담률로 확인',
-      tip: '병원비를 실제로 낸 만큼 돌려받는 핵심 담보예요.', kw: [/실손|실비|실손의료비/] },
+      tip: '병원비를 실제로 낸 만큼 돌려받는 핵심 담보예요.', kw: [/실손|실비|실손의료비/, /신?종합\s*입원\s*의료비|입원\s*의료비|종합\s*외래\s*의료비|종합\s*약제\s*의료비/] },
 
     { key: 'drive',        name: '운전자 비용담보',        short: '운전자',  group: 'drive',   rec: 0, unit: '3개 담보 묶음', summary: true,
       tip: '교통사고처리지원금·변호사선임비용·자동차사고벌금을 묶어 봐요.', kw: [/교통사고처리|변호사선임|자동차사고\s*벌금/] }
@@ -220,11 +220,29 @@
       startDate: '',
       policyNo: '',
       covers: {},
+      etc: [],              /* 25개 기둥에 없는 담보(암수술비·이식수술비 등)를 그대로 담아 둔다 */
       notes: '',
       source: 'manual',
       raw: '',
       upd: Date.now()
     };
+  }
+
+  /* 기타 담보 한 줄 정리: {name, amount, unit, memo} */
+  function normalizeEtc(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function (it) {
+      if (!it) return null;
+      if (typeof it === 'string') return { name: it.slice(0, 60), amount: 0, unit: '', memo: '' };
+      var name = String(it.name || it.담보 || '').trim().slice(0, 60);
+      if (!name) return null;
+      return {
+        name: name,
+        amount: Math.max(0, Math.round(Number(it.amount != null ? it.amount : it.금액) || 0)),
+        unit: String(it.unit || '').slice(0, 12),
+        memo: String(it.memo || '').slice(0, 60)
+      };
+    }).filter(Boolean);
   }
 
   function normalizeState(s) {
@@ -238,6 +256,7 @@
       nm.policies = (Array.isArray(m.policies) ? m.policies : []).filter(function (p) { return p && p.id; }).map(function (p) {
         var np = Object.assign(emptyPolicy(), p);
         np.covers = p.covers && typeof p.covers === 'object' ? p.covers : {};
+        np.etc = normalizeEtc(p.etc);
         np.monthly = Number(p.monthly) || 0;
         return np;
       });
@@ -447,7 +466,7 @@
     SILBI_GENS: SILBI_GENS, silbiGen: silbiGen, silbiInfo: silbiInfo,
     DRIVE_HISTORY: DRIVE_HISTORY, DRIVE_CHECKS: DRIVE_CHECKS,
     Data: {
-      emptyState: emptyState, normalizeState: normalizeState, newMember: newMember, emptyPolicy: emptyPolicy,
+      emptyState: emptyState, normalizeState: normalizeState, newMember: newMember, emptyPolicy: emptyPolicy, normalizeEtc: normalizeEtc,
       activeMember: activeMember, memberById: memberById, recompute: recompute, memberStats: memberStats,
       familyStats: familyStats, statusOf: statusOf, silbiOf: silbiOf, mergeStates: mergeStates, sampleState: sampleState
     }

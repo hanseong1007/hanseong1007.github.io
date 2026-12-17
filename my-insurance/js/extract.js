@@ -67,9 +67,20 @@
     });
   }
 
-  async function pdfToText(data) {
+  async function pdfToText(data, opts) {
+    opts = opts || {};
     await ensurePdf();
-    var doc = await global.pdfjsLib.getDocument({ data: data, isEvalSupported: false, useSystemFonts: true }).promise;
+    var doc;
+    try {
+      doc = await global.pdfjsLib.getDocument({ data: data, password: opts.password || undefined, isEvalSupported: false, useSystemFonts: true }).promise;
+    } catch (e) {
+      if (e && (e.name === 'PasswordException' || e.code === 1 || e.code === 2)) {
+        var perr = new Error('암호가 걸린 PDF예요. 증권에 적힌 암호(생년월일 6자리 등)를 넣어 주세요.');
+        perr.code = 'need_password';
+        throw perr;
+      }
+      throw e;
+    }
     var pages = [];
     var n = Math.min(doc.numPages, 12);
     for (var i = 1; i <= n; i++) {
@@ -146,7 +157,7 @@
     if (/\.pdf$/i.test(name) || type === 'application/pdf') {
       out.kind = 'pdf';
       var buf = await file.arrayBuffer();
-      var r = await pdfToText(buf);
+      var r = await pdfToText(buf, opts);
       out.pages = r.numPages;
       out.text = r.text;
       if (!r.hasText) {

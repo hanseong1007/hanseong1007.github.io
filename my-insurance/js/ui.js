@@ -292,7 +292,7 @@
       })();
       return '<div class="pitem" data-pid="' + p.id + '"><div class="ic">🏢</div>' +
         '<div class="tx"><b>' + esc(p.insurer || '보험사 미상') + '</b><span>' + esc(p.product || '상품명 미상') + '</span>' +
-        '<div style="margin-top:3px"><span class="tag">담보 ' + n + '개</span>' + (gen ? '<span class="tag teal">실비 ' + gen + '세대</span>' : '') +
+        '<div style="margin-top:3px"><span class="tag">담보 ' + n + '개</span>' + (p.etc && p.etc.length ? '<span class="tag violet">기타 ' + p.etc.length + '</span>' : '') + (gen ? '<span class="tag teal">실비 ' + gen + '세대</span>' : '') +
         (p.startDate ? '<span class="tag">' + esc(p.startDate) + '</span>' : '') + '</div></div>' +
         '<div class="rt"><b>' + won(p.monthly) + '</b><span>월</span></div></div>';
     }).join('') + '</div>'
@@ -310,6 +310,7 @@
       '</div>' +
       '<div class="row" style="margin-top:10px">' +
       '<button class="btn ghost sm" id="btnExample">예시 증권 불러오기</button>' +
+      '<button class="btn ghost sm" id="btnImportFile">자료 파일(.json)</button>' +
       '<button class="btn ghost sm" id="btnManual">직접 입력</button>' +
       '</div>' +
       '<p class="tiny" style="margin-top:8px">PDF 글자는 브라우저 안에서 바로 뽑고, 사진·스캔본은 기기 안 OCR로 읽어요. 어디로도 올라가지 않습니다.' + (MI.AI.available() ? ' AI 키가 있어 스캔본은 AI로 한 번 더 확인할 수 있어요.' : '') + '</p>' +
@@ -332,6 +333,7 @@
     ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('hot'); }); });
     drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); });
     el('btnExample').onclick = loadExample;
+    el('btnImportFile').onclick = function () { importDataSheet(); };
     el('btnManual').onclick = function () { reviewSheet({ insurer: '', product: '', monthly: 0, startDate: '', policyNo: '', covers: {} }, '직접 입력'); };
     el('pasteText').onclick = function () { pasteSheet(); };
   }
@@ -353,14 +355,35 @@
     );
   }
 
-  function progress(title, sub) {
-    return openSheet(
+  function progress(title, sub) {    return openSheet(
       '<h3>' + esc(title) + '</h3><div class="sub" id="pgSub">' + esc(sub) + '</div>' +
       '<div style="display:flex;align-items:center;gap:10px;padding:14px 0"><div class="spin"></div><div class="tiny" id="pgTxt">잠시만 기다려 주세요…</div></div>',
       function () {}
     );
   }
   function progressSet(txt) { var e = el('pgTxt'); if (e) e.textContent = txt; }
+
+  /* 암호가 걸린 증권 PDF — 암호를 한 번만 묻는다(어디에도 저장하지 않는다) */
+  function askPdfPassword(fileName) {
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(v) { if (done) return; done = true; resolve(v); }
+      openSheet(
+        '<h3>암호가 걸린 PDF</h3>' +
+        '<div class="sub">' + esc(fileName || '보험증권') + ' 은(는) 암호가 필요해요. 증권을 열 때 쓰는 암호(생년월일 6자리 등)를 넣어 주세요.</div>' +
+        '<div class="field"><label>PDF 암호</label><input id="pdfPw" type="password" inputmode="text" autocomplete="off"></div>' +
+        '<div class="note" style="margin-bottom:12px">암호는 이 폰 밖으로 나가지 않아요.</div>' +
+        '<div class="row"><button class="btn ghost" id="pdfPwCancel">취소</button><button class="btn primary" id="pdfPwGo" style="flex:1">열기</button></div>',
+        function (sheet) {
+          var inp = $('#pdfPw', sheet);
+          try { inp.focus(); } catch (e) {}
+          inp.onkeydown = function (ev) { if (ev.key === 'Enter') { var v = inp.value.trim(); closeSheet(); finish(v || null); } };
+          $('#pdfPwCancel', sheet).onclick = function () { closeSheet(); finish(null); };
+          $('#pdfPwGo', sheet).onclick = function () { var v = inp.value.trim(); closeSheet(); finish(v || null); };
+        }
+      );
+    });
+  }
 
   async function handleFiles(files) {
     if (busyFiles) return;
@@ -378,9 +401,24 @@
             }
           });
         } catch (e) {
-          closeSheet();
-          toast('읽지 못했어요: ' + e.message, true);
-          continue;
+          if (e && e.code === 'need_password') {
+            /* 암호가 걸린 증권 PDF — 증권에 적힌 암호를 한 번만 물어본다 */
+            closeSheet();
+            var pw = await askPdfPassword(f.name);
+            if (!pw) continue;
+            progress('증권을 읽는 중', f.name);
+            try {
+              r = await MI.Extract.readFile(f, { password: pw });
+            } catch (e2) {
+              closeSheet();
+              toast(e2 && e2.code === 'need_password' ? '암호가 맞지 않아요. 다시 한 번 확인해 주세요' : ('읽지 못했어요: ' + (e2.message || '')), true);
+              continue;
+            }
+          } else {
+            closeSheet();
+            toast('읽지 못했어요: ' + e.message, true);
+            continue;
+          }
         }
         var parsed = MI.Parse.parseText(r.text || '', { fileName: f.name });
         parsed.raw = (r.text || '').slice(0, 6000);
@@ -537,6 +575,12 @@
       '<div class="field"><label>메모</label><input id="psNotes" value="' + esc(pol.notes) + '" placeholder="예) 4세대 실비, 80세 만기"></div>' +
       '<div class="field"><label>담보</label><div class="covers" id="psCovers">' + (rows || '<div class="tiny" style="padding:10px">담보가 없어요.</div>') + '</div>' +
       '<select id="psAdd" style="margin-top:8px;width:100%;padding:9px;border:1px solid #e3e8f0;border-radius:10px">' + opts + '</select></div>' +
+      (pol.etc && pol.etc.length ? '<div class="field"><label>기타 담보 <span class="tiny">(25개 기둥에 없는 담보 · ' + pol.etc.length + '개)</span></label>' +
+        '<div class="covers" id="psEtc">' + pol.etc.map(function (e, i) {
+          return '<div class="cv" data-etc="' + i + '"><span class="nm">' + esc(e.name) + '</span>' +
+            '<b style="font-size:12.5px;text-align:right;padding-right:4px">' + (e.amount ? money(e.amount) + (e.unit ? ' · ' + esc(e.unit) : '') : '—') + '</b>' +
+            '<button class="cvx" aria-label="빼기">✕</button></div>';
+        }).join('') + '</div></div>' : '') +
       '<div class="row"><button class="btn ghost" id="psDel" style="color:#b42318">삭제</button><button class="btn primary" id="psSave" style="flex:1">저장</button></div>',
       function (sheet) {
         $('#psAdd', sheet).onchange = function () {
@@ -548,6 +592,8 @@
           box.appendChild(d); this.value = '';
         };
         $('#psCovers', sheet).addEventListener('click', function (e) { var b = e.target.closest('.cvx'); if (b) b.parentNode.remove(); });
+        var etcBox = $('#psEtc', sheet);
+        if (etcBox) etcBox.addEventListener('click', function (e) { var b = e.target.closest('.cvx'); if (b) b.parentNode.remove(); });
         $('#psDel', sheet).onclick = function () {
           confirmSheet('이 증권을 지울까요?', '지우면 이 증권의 담보 금액이 보장분석에서 빠져요.', '지우기', function () {
             m.policies = m.policies.filter(function (p) { return p.id !== pol.id; });
@@ -564,11 +610,19 @@
           pol.policyNo = $('#psNo', sheet).value.trim();
           pol.notes = $('#psNotes', sheet).value.trim();
           var cv = {};
-          $$('.cv', sheet).forEach(function (row) {
+          $$('#psCovers .cv', sheet).forEach(function (row) {
             var v = numOf($('.cvi', row).value);
             if (v > 0) cv[row.dataset.k] = { amount: v, memo: '' };
           });
           pol.covers = cv;
+          if (pol.etc && pol.etc.length) {
+            var keep = [];
+            $$('#psEtc [data-etc]', sheet).forEach(function (row) {
+              var i = Number(row.dataset.etc);
+              if (pol.etc[i]) keep.push(pol.etc[i]);
+            });
+            pol.etc = keep;
+          }
           pol.upd = Date.now();
           m.pillars = {}; m.upd = Date.now();
           closeSheet(); commit(); toast('저장했어요');
@@ -929,6 +983,172 @@
     );
   }
 
+  /* ---------- 자료 파일(JSON) 내보내기 · 가져오기 ---------- */
+  function exportDataFile() {
+    var s = st();
+    var out = {
+      app: 'my-insurance', kind: 'insurance-data', v: 1,
+      exportedAt: new Date().toISOString(),
+      members: s.members.map(function (m) {
+        return {
+          name: m.name, role: m.role, birth: m.birth, sex: m.sex, memo: m.memo,
+          pillars: m.pillars, driveChecks: m.driveChecks, policies: m.policies
+        };
+      })
+    };
+    var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    var url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = '내보험_자료_' + MI.todayStr() + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+    toast('자료를 파일로 내보냈어요');
+  }
+
+  function importDataSheet() {
+    openSheet(
+      '<h3>파일 가져오기</h3><div class="sub">이 앱에서 내보낸 <b>.json</b> 자료를 이 기기에 합쳐요. 지금 있는 자료는 그대로 두고 더해요.</div>' +
+      '<div class="field"><label>자료 파일</label><input type="file" id="importInput" accept=".json,application/json"></div>' +
+      '<div class="note">가져오면 가족·증권을 하나씩 맞춰 보고, 이미 있는 증권은 건너뛰어요.</div>',
+      function (sheet) {
+        var inp = $('#importInput', sheet);
+        inp.onchange = function () {
+          if (!inp.files || !inp.files.length) return;
+          var f = inp.files[0];
+          closeSheet();
+          readImportFile(f).catch(function (e) { toast((e && e.message) || '가져오지 못했어요', true); });
+        };
+      }
+    );
+  }
+
+  async function readImportFile(file) {
+    var text = await file.text();
+    var j;
+    try { j = JSON.parse(text); } catch (e) { throw new Error('JSON 파일을 읽지 못했어요. 이 앱에서 내보낸 파일인지 확인해 주세요.'); }
+    var inc = incomingMembers(j);
+    if (!inc.length) throw new Error('담보가 담긴 자료를 찾지 못했어요. 이 앱에서 내보낸 파일인지 확인해 주세요.');
+    importPreviewSheet(inc, file.name);
+  }
+
+  /* 가져올 자료를 이 앱 형태로 다듬는다 */
+  function incomingMembers(j) {
+    if (!j || typeof j !== 'object') return [];
+    var arr = Array.isArray(j.members) ? j.members : (Array.isArray(j.가족) ? j.가족 : null);
+    if (!arr) return [];
+    return arr.map(function (m) {
+      if (!m || typeof m !== 'object') return null;
+      var pols = (Array.isArray(m.policies) ? m.policies : []).map(function (p) {
+        if (!p || typeof p !== 'object') return null;
+        var np = D.emptyPolicy();
+        np.insurer = String(p.insurer || '').slice(0, 40);
+        np.product = String(p.product || '').slice(0, 80);
+        np.monthly = Number(p.monthly) || 0;
+        np.startDate = String(p.startDate || '').slice(0, 10);
+        np.policyNo = String(p.policyNo || '').slice(0, 40);
+        np.notes = String(p.notes || '').slice(0, 300);
+        np.source = 'import';
+        np.covers = {};
+        Object.keys(p.covers || {}).forEach(function (k) {
+          if (!MI.PILLAR_MAP[k]) return;
+          var c = p.covers[k];
+          var v = Number(c && c.amount != null ? c.amount : c) || 0;
+          if (v > 0) np.covers[k] = { amount: v, memo: String((c && c.memo) || '') };
+        });
+        np.etc = D.normalizeEtc(p.etc);
+        np.upd = Date.now();
+        return np;
+      }).filter(function (p) { return p && (p.insurer || p.product || Object.keys(p.covers).length || p.etc.length); });
+      if (!pols.length) return null;
+      return {
+        name: String(m.name || '').slice(0, 20),
+        role: String(m.role || '').slice(0, 10),
+        birth: String(m.birth || '').slice(0, 10),
+        sex: String(m.sex || '').slice(0, 4),
+        policies: pols
+      };
+    }).filter(Boolean);
+  }
+
+  function importPreviewSheet(inc, fileName) {
+    var s = st();
+    var polN = 0, covN = 0, etcN = 0;
+    inc.forEach(function (m) {
+      polN += m.policies.length;
+      m.policies.forEach(function (p) { covN += Object.keys(p.covers).length; etcN += p.etc.length; });
+    });
+    var guess = s.members.filter(function (m) {
+      return (inc[0].role && m.role === inc[0].role) || (inc[0].name && m.name === inc[0].name);
+    })[0];
+    var first = inc[0];
+    var target = '<select id="impTarget" style="width:100%;padding:10px;border:1px solid #e3e8f0;border-radius:10px">' +
+      s.members.map(function (m) {
+        return '<option value="' + m.id + '"' + (guess && guess.id === m.id ? ' selected' : '') + '>' + esc(m.name) + (m.role && m.role !== m.name ? ' (' + esc(m.role) + ')' : '') + '에게 넣기</option>';
+      }).join('') +
+      '<option value=""' + (!guess ? ' selected' : '') + '>새 가족으로 추가</option></select>';
+
+    openSheet(
+      '<h3>' + esc(fileName || '자료 파일') + '</h3>' +
+      '<div class="sub">가족 ' + inc.length + '명 · 증권 <b>' + polN + '건</b> · 담보 <b>' + covN + '개</b>' + (etcN ? ' · 기타 담보 ' + etcN + '개' : '') + '를 찾았어요.</div>' +
+      inc.map(function (m) {
+        return '<div class="pitem" style="border:1px solid #edf1f7;border-radius:12px;margin-bottom:8px">' +
+          '<div class="tx"><b>' + esc(m.name || '가족') + (m.role ? ' · ' + esc(m.role) : '') + '</b>' +
+          m.policies.map(function (p) {
+            return '<span>' + esc(p.insurer || '보험사 미상') + ' ' + esc(p.product || '') + ' · ' + won(p.monthly) + '/월</span>';
+          }).join('') + '</div></div>';
+      }).join('') +
+      '<div class="field"><label>어디에 넣을까요</label>' + target + '</div>' +
+      '<div class="note" style="margin-bottom:12px">이미 있는 증권은 건너뛰어요. 담보 금액은 나중에 <b>증권</b> 탭에서 고칠 수 있어요.</div>' +
+      '<div class="row"><button class="btn ghost" id="impCancel">취소</button><button class="btn primary" id="impGo" style="flex:1">가져오기</button></div>',
+      function (sheet) {
+        $('#impCancel', sheet).onclick = closeSheet;
+        $('#impGo', sheet).onclick = function () {
+          var tid = $('#impTarget', sheet).value;
+          var res = applyImport(inc, tid);
+          closeSheet();
+          go('policy');
+          toast('증권 ' + res.added + '건을 넣었어요' + (res.skipped ? ' · 이미 있던 ' + res.skipped + '건은 건너뛰었어요' : ''));
+        };
+      }
+    );
+  }
+
+  function applyImport(inc, targetId) {
+    var s = st();
+    var added = 0, skipped = 0;
+    inc.forEach(function (one, idx) {
+      var m = null;
+      if (idx === 0 && targetId) m = D.memberById(s, targetId);
+      if (!m) {
+        m = D.newMember(one.name || '가족', one.role || '가족');
+        m.birth = one.birth || '';
+        m.sex = one.sex || '';
+        s.members.push(m);
+      } else {
+        if ((!m.name || m.name === '본인' || m.name === '가족') && one.name) m.name = one.name;
+        if (!m.birth && one.birth) m.birth = one.birth;
+        if (!m.sex && one.sex) m.sex = one.sex;
+      }
+      one.policies.forEach(function (p) {
+        var dup = m.policies.filter(function (q) {
+          var sameNo = p.policyNo && q.policyNo && p.policyNo === q.policyNo;
+          var sameKey = p.insurer && q.insurer && p.insurer === q.insurer && p.startDate && q.startDate && p.startDate === q.startDate;
+          return sameNo || sameKey;
+        })[0];
+        if (dup) { skipped++; return; }
+        p.id = MI.uid('p');
+        m.policies.push(p);
+        added++;
+      });
+      m.upd = Date.now();
+      s.active = m.id;
+    });
+    commit();
+    return { added: added, skipped: skipped };
+  }
+
   /* ---------- 설정 ---------- */
   function settingsSheet() {
     var s = st();
@@ -960,6 +1180,8 @@
 
       '<div class="card" style="box-shadow:none;border:1px solid #edf1f7;padding:12px">' +
       '<div class="card-head"><h2>📦 자료</h2></div>' +
+      '<div class="row"><button class="btn sm primary" id="impFile">파일로 가져오기</button><button class="btn sm ghost" id="expFile">파일로 내보내기</button></div>' +
+      '<div class="tiny" style="margin:6px 0 10px">다른 기기나 받은 자료 파일(.json)을 합칠 수 있어요. 합쳐도 지금 자료는 그대로 남아요.</div>' +
       '<div class="row"><button class="btn sm ghost" id="loadEx">예시 자료 채우기</button><button class="btn sm ghost" id="wipe" style="color:#b42318">전부 지우기</button></div></div>' +
       '<div class="tiny" style="padding:6px 2px 4px;line-height:1.6">우리 가족 보험 보장분석 · 무료 · 서버 없이 동작해요.<br>권장 금액은 일반적인 참고 기준이며 보험금 지급을 보장하지 않습니다.</div>',
       function (sheet) {
@@ -991,6 +1213,8 @@
         var ac = $('#aiClear', sheet);
         if (ac) ac.onclick = function () { s.settings.geminiKey = ''; MI.Store.saveNow(); closeSheet(); renderAll(); toast('키를 지웠어요'); };
         $('#loadEx', sheet).onclick = function () { closeSheet(); loadSampleAll(); };
+        $('#impFile', sheet).onclick = function () { closeSheet(); importDataSheet(); };
+        $('#expFile', sheet).onclick = function () { exportDataFile(); };
         $('#wipe', sheet).onclick = function () {
           confirmSheet('전부 지울까요?', '이 기기의 가족·증권·보장 기록이 모두 사라져요. 되돌릴 수 없어요.', '모두 지우기', async function () {
             await MI.Store.wipe(); MI.Store.state = D.emptyState(); MI.Store.state.active = MI.Store.state.members[0].id;

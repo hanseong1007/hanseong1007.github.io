@@ -68,10 +68,15 @@
   }
 
   /* 한 줄에서 담보 이름과 금액을 뽑는다 */
+  var SKIP = [
+    /대중교통\s*이용\s*중?\s*\d*\s*%?\s*이상\s*후유장해/,   /* 교통수단 이용 중만 보장 — 3~100% 기둥과 다름 */
+    /적립부분|해지\s*환급금|만기\s*환급금/
+  ];
   function pickCover(line) {
     var l = norm(line);
     if (!l || l.length > 90) return null;
     if (/^(합계|총액|소계|구분|담보명|보장내용|지급사유|가입금액|보험료)/.test(l)) return null;
+    for (var s = 0; s < SKIP.length; s++) if (SKIP[s].test(l)) return null;
     for (var i = 0; i < ORDER_PILLARS.length; i++) {
       var p = ORDER_PILLARS[i];
       for (var j = 0; j < p.kw.length; j++) {
