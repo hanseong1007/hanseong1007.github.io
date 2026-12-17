@@ -9,7 +9,14 @@
   var BF = global.BF, D = BF.Data;
   var LS = BF.LS;
 
-  function info() { return BF.readJSON(LS.sync, null) || { url: '', rev: 0, at: 0, key: '', auto: true }; }
+  /* 이미 배포해 둔 그랜터 비즈 동기화 웹앱 — 사용자는 암호만 정하면 된다 */
+  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbw84ejbzal0kIny9LtbooSo5LDXL8NT138LTgkXYcsdYn7IW8CCk5ZXXuqGX9ZgXTA5ug/exec';
+
+  function info() {
+    var o = BF.readJSON(LS.sync, null) || { url: '', rev: 0, at: 0, key: '', auto: true };
+    if (!o.url) o.url = DEFAULT_URL;   /* 주소는 미리 채워 두고, 사용자는 암호만 정한다 */
+    return o;
+  }
   function saveInfo(o) { BF.writeJSON(LS.sync, o); }
   function isOn() { var i = info(); return !!(i.url && i.key); }
 
@@ -141,13 +148,22 @@
   }
 
   async function loadScript() {
-    var res = await fetch('apps-script/biz-finance-sync.gs', { cache: 'no-store' });
+    /* 서비스워커가 옛 코드를 돌려주지 않도록 주소에 시각을 붙인다 */
+    var res = await fetch('apps-script/biz-finance-sync.gs?v=' + Date.now(), { cache: 'no-store' });
     if (!res.ok) throw new Error('동기화 코드를 불러오지 못했습니다');
     return await res.text();
   }
 
+  /* 앱을 열면 조용히 한 번 받아와 합친다 (화면에 알리지 않는다) */
+  function resume() {
+    var inf = info();
+    if (!inf.url || !inf.key) return Promise.resolve(null);
+    return syncNow('open').catch(function () { return null; });
+  }
+
   global.BF.Sync = {
     info: info, isOn: isOn, connect: connect, disconnect: disconnect, syncNow: syncNow,
-    schedule: schedule, loadScript: loadScript, pullRaw: pullRaw, derive: derive, payload: payload, applyPayload: applyPayload
+    schedule: schedule, loadScript: loadScript, resume: resume, defaultUrl: function () { return DEFAULT_URL; },
+    pullRaw: pullRaw, derive: derive, payload: payload, applyPayload: applyPayload
   };
 })(window);

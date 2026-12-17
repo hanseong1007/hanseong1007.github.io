@@ -34,6 +34,13 @@
     pin = '';
     try { BF.UI.init(); } catch (e) { console.error(e); showFatal(e); }
     registerSW();
+    /* 연결돼 있으면 열 때 조용히 한 번 받아와 합친다 (알림 없이) */
+    if (BF.Sync.isOn()) {
+      BF.Sync.resume().then(function (r) {
+        if (!r) return;
+        try { BF.UI.renderAll(); } catch (e) {}
+      });
+    }
     BF.onChange = function () {
       if (BF._fromSync) return;
       BF.Sync.schedule();

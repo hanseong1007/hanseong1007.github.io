@@ -1202,14 +1202,14 @@
       var inf = BF.Sync.info(), on = BF.Sync.isOn();
       var steps =
         '<ol style="padding-left:18px;font-size:12.5px;line-height:1.9;color:var(--sub);margin:8px 0 0">' +
-        '<li>새 구글 시트 → 확장 프로그램 → <b>Apps Script</b> 를 엽니다.</li>' +
-        '<li>아래 <b>코드 복사</b>를 눌러 붙여 넣고, <b>배포 → 새 배포 → 웹앱</b>(실행: 나, 액세스: 모든 사용자)으로 배포합니다.</li>' +
-        '<li>나온 <b>/exec</b> 주소를 아래에 붙여 넣고 같은 암호키를 넣으면 끝. GitHub·Cloudflare 두 사이트에서 같은 주소·암호키를 넣으면 같은 시트로 이어집니다.</li></ol>';
+        '<li>구글 시트에 붙인 동기화 서버(Apps Script 웹앱)는 <b>이미 배포되어 있어요</b> — 주소는 아래에 미리 채워져 있습니다.</li>' +
+        '<li>아래 <b>동기화 암호</b>만 정하면 끝. 폰과 PC에서 <b>같은 암호</b>를 넣으면 같은 시트로 이어집니다.</li>' +
+        '<li>다른 시트로 옮기고 싶을 때만 직접 배포하세요: 새 구글 시트 → 확장 프로그램 → <b>Apps Script</b> → <b>코드 복사</b>를 붙여 넣고 배포 → 새 배포 → 웹앱(실행: 나, 액세스: 모든 사용자).</li></ol>';
       var body =
-        '<label class="field"><span>구글 Apps Script 웹앱 주소</span><input id="syUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(on ? inf.url : '') + '"></label>' +
-        '<label class="field"><span>동기화 암호키</span><input id="syPw" type="password" autocomplete="new-password" placeholder="' + (on ? '바꿀 때만 새로 입력' : '6자 이상, 잊지 않게') + '">' +
-        '<span class="hint" style="display:block;margin-top:4px;color:var(--faint);font-size:11px">이 열쇠로 장부를 잠가 시트에 올려요. 열쇠는 서버에 보내지 않고, 잊으면 시트 자료를 풀 수 없습니다.</span></label>' +
-        '<div class="ok-note" style="margin:10px 0">' + (on ? '지금 연결됨 · 마지막 동기화 ' + (inf.at ? new Date(inf.at).toLocaleString('ko-KR') : '없음') : '아직 연결하지 않았습니다. 연결하면 지금 장부를 암호문으로 올립니다.') + '</div>' +
+        '<label class="field"><span>구글 Apps Script 웹앱 주소</span><input id="syUrl" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(inf.url) + '"></label>' +
+        '<label class="field"><span>동기화 암호</span><input id="syPw" type="password" autocomplete="new-password" placeholder="' + (on ? '바꿀 때만 새로 입력' : '6자 이상, 폰과 PC에서 같게') + '">' +
+        '<span class="hint" style="display:block;margin-top:4px;color:var(--faint);font-size:11px">이 암호로 장부를 잠가 시트에 올려요. 암호는 서버에 보내지 않고, 잊으면 시트 자료를 풀 수 없습니다.</span></label>' +
+        '<div class="ok-note" style="margin:10px 0">' + (on ? '지금 연결됨 · 마지막 동기화 ' + (inf.at ? new Date(inf.at).toLocaleString('ko-KR') : '없음') : '아직 연결하지 않았습니다. 아래 암호만 정하면 지금 장부가 암호문으로 시트에 올라가고, 다른 기기에서 같은 암호로 이어집니다.') + '</div>' +
         '<div class="row"><button class="btn sm" id="copyGs">📋 코드 복사</button><a class="btn sm" href="apps-script/biz-finance-sync.gs" download>⬇️ 코드 파일</a>' +
         (on ? '<button class="btn sm primary" id="doSync">☁️ 지금 동기화</button>' : '') + '</div>' +
         '<div style="margin-top:14px"><b style="font-size:12.5px">쉬운 3단계</b>' + steps +

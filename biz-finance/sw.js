@@ -1,7 +1,7 @@
 /* 그랜터 비즈 서비스워커 — 앱 껍데기만 저장한다.
  * 거래·증빙 자료는 localStorage 에 암호문으로 있고, 구글 시트·Gemini 요청은 건드리지 않는다.
  */
-const VERSION = 'bf-v4';   /* 앱을 고쳐 올릴 때 이 값을 올리면 기존 폰도 새 화면을 받는다 */
+const VERSION = 'bf-v5';   /* 앱을 고쳐 올릴 때 이 값을 올리면 기존 폰도 새 화면을 받는다 */
 const CACHE = 'biz-finance-' + VERSION;
 const BASE = new URL('./', self.location.href);
 const SHELL = [
@@ -37,6 +37,7 @@ self.addEventListener('fetch', function (e) {
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;          /* 시트·Gemini 는 그대로 */
   if (url.pathname.indexOf(BASE.pathname) !== 0) return;
+  if (url.pathname.indexOf('/apps-script/') >= 0) return;    /* 서버 코드는 늘 새로 받는다 */
 
   if (req.mode === 'navigate') {
     e.respondWith(
