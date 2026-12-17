@@ -8,6 +8,7 @@ from PySide6.QtCore import QFileInfo, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -914,12 +915,16 @@ class LabelPrintDialog(QDialog):
         small_printer: str = "",
         printers=None,
         default_kind: str = win_print.LARGE,
+        ultralite: bool = False,
+        window_mode: bool = False,
+        auto_click: bool = True,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.paths = [Path(str(path)) for path in (paths or [])]
         self._printers: list[str] = [str(name) for name in (printers or []) if str(name).strip()]
         self.default_kind = win_print.normalize_kind(default_kind)
+        self.ultralite_detected = bool(ultralite)
         self.setWindowTitle("라벨 인쇄")
         self.setModal(True)
         self.setMinimumWidth(460)
@@ -978,6 +983,39 @@ class LabelPrintDialog(QDialog):
         self.printer_hint.setStyleSheet("color: #616161; font-size: 12px;")
         printer_layout.addWidget(self.printer_hint)
         layout.addWidget(printer_box)
+
+        # 인쇄 방법 — UltraLite · TSC Special Edition 무료판은 명령줄 인쇄를 무시해서
+        # BarTender 창을 열고 인쇄 창(Ctrl+P)을 자동으로 채워 준다.
+        method_box = QGroupBox("인쇄 방법", self)
+        method_box.setObjectName("labelPrintMethodGroup")
+        method_layout = QVBoxLayout(method_box)
+        method_layout.setContentsMargins(12, 10, 12, 10)
+        method_layout.setSpacing(6)
+        self.window_mode_check = QCheckBox("창 열어서 인쇄 (TSC 무료판·UltraLite용)", self)
+        self.window_mode_check.setObjectName("labelWindowModeCheck")
+        self.window_mode_check.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.window_mode_check.setToolTip(
+            "BarTender 창으로 라벨을 열고 Ctrl+P 인쇄 창의 프린터·수량을 자동으로 채워 인쇄합니다. "
+            "명령줄 인쇄(/P)가 안 되는 무료판에서 쓰세요."
+        )
+        self.window_mode_check.setChecked(bool(ultralite or window_mode))
+        method_layout.addWidget(self.window_mode_check)
+        self.fill_only_check = QCheckBox("프린터·수량만 채우고 인쇄 창 띄우기 (인쇄 버튼은 직접 누르기)", self)
+        self.fill_only_check.setObjectName("labelFillOnlyCheck")
+        self.fill_only_check.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.fill_only_check.setToolTip(
+            "체크하면 인쇄 버튼을 누르지 않고, 프린터·수량이 채워진 BarTender 인쇄 창을 열어 둡니다."
+        )
+        self.fill_only_check.setChecked(not bool(auto_click))
+        self.fill_only_check.setEnabled(self.window_mode_check.isChecked())
+        method_layout.addWidget(self.fill_only_check)
+        self.method_hint = QLabel(self._method_hint_text(), self)
+        self.method_hint.setObjectName("labelMethodHint")
+        self.method_hint.setWordWrap(True)
+        self.method_hint.setStyleSheet("color: #616161; font-size: 12px;")
+        method_layout.addWidget(self.method_hint)
+        layout.addWidget(method_box)
+        self.window_mode_check.toggled.connect(self.fill_only_check.setEnabled)
 
         copies_row = QHBoxLayout()
         copies_row.setSpacing(8)
@@ -1052,6 +1090,17 @@ class LabelPrintDialog(QDialog):
             )
         return text
 
+    def _method_hint_text(self) -> str:
+        if self.ultralite_detected:
+            return (
+                "TSC Special Edition BarTender(무료판)이 감지되어 '창 열어서 인쇄'를 자동으로 골랐습니다. "
+                "라벨을 BarTender로 열고 인쇄 창의 프린터·수량을 자동으로 채워 인쇄합니다."
+            )
+        return (
+            "보통은 BarTender에 명령을 보내 바로 인쇄합니다. "
+            "명령으로 인쇄가 안 되는 무료판(TSC Special Edition·UltraLite)은 '창 열어서 인쇄'를 체크하세요."
+        )
+
     def _printer_combo(self, current: str, name: str) -> QComboBox:
         combo = QComboBox(self)
         combo.setObjectName(name)
@@ -1101,6 +1150,15 @@ class LabelPrintDialog(QDialog):
     @property
     def copy_count(self) -> int:
         return int(self.copies_spin.value())
+
+    def window_mode(self) -> bool:
+        """창 열어서 인쇄(UltraLite·TSC Special Edition용)를 골랐는가."""
+        return bool(self.window_mode_check.isChecked())
+
+    def auto_click(self) -> bool:
+        """창 모드에서 인쇄 버튼까지 자동으로 누를 것인가."""
+        return not bool(self.fill_only_check.isChecked())
+
 
     def selected_kind(self) -> str:
         return win_print.SMALL if self.small_radio.isChecked() else win_print.LARGE

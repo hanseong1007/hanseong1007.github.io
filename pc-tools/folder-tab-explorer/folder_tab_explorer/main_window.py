@@ -120,6 +120,8 @@ class LabelPrintWorker(QThread):
         printer: str,
         copies: int = 1,
         show_dialog: bool = False,
+        window_mode: bool = False,
+        auto_click: bool = True,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -127,6 +129,8 @@ class LabelPrintWorker(QThread):
         self.printer = str(printer or "")
         self.copies = max(1, int(copies or 1))
         self.show_dialog = bool(show_dialog)
+        self.window_mode = bool(window_mode)
+        self.auto_click = bool(auto_click)
 
     def run(self) -> None:  # noqa: D401
         results: list[win_print.PrintResult] = []
@@ -134,7 +138,12 @@ class LabelPrintWorker(QThread):
             try:
                 results.append(
                     win_print.print_path(
-                        path, self.printer, self.copies, show_dialog=self.show_dialog
+                        path,
+                        self.printer,
+                        self.copies,
+                        show_dialog=self.show_dialog,
+                        window_mode=self.window_mode,
+                        auto_click=self.auto_click,
                     )
                 )
             except Exception as exc:  # pragma: no cover - 방어
@@ -1683,6 +1692,9 @@ class MainWindow(QMainWindow):
             small_printer=self.store.get_label_printer(win_print.SMALL),
             printers=win_print.list_printers(),
             default_kind=self._default_print_kind(paths),
+            ultralite=bool(win_print.detect_bartender_edition()),
+            window_mode=self.store.get_label_window_mode(),
+            auto_click=self.store.get_label_window_auto_click(),
             parent=self,
         )
         self.last_print_dialog = dialog
@@ -1693,13 +1705,21 @@ class MainWindow(QMainWindow):
         kind = dialog.selected_kind()
         printer = dialog.chosen_printer()
         copies = dialog.copy_count
+        window_mode = dialog.window_mode()
+        auto_click = dialog.auto_click()
+        self.store.set_label_window_mode(window_mode)
+        self.store.set_label_window_auto_click(auto_click)
         self.last_print_request = {
             "paths": [str(path) for path in paths],
             "kind": kind,
             "printer": printer,
             "copies": copies,
+            "window_mode": window_mode,
+            "auto_click": auto_click,
         }
-        return self.start_label_print(paths, printer, copies, kind)
+        return self.start_label_print(
+            paths, printer, copies, kind, window_mode=window_mode, auto_click=auto_click
+        )
 
     def start_label_print(
         self,
@@ -1708,6 +1728,8 @@ class MainWindow(QMainWindow):
         copies: int = 1,
         kind: str = win_print.LARGE,
         show_dialog: bool = False,
+        window_mode: bool = False,
+        auto_click: bool = True,
     ) -> bool:
         """인쇄를 배경 스레드로 넘긴다(끝나면 상태줄·실패 안내)."""
         if self._print_worker is not None:
@@ -1715,8 +1737,22 @@ class MainWindow(QMainWindow):
         files = [Path(str(path)) for path in paths]
         if not files:
             return False
-        worker = LabelPrintWorker(files, printer, copies, show_dialog=show_dialog, parent=self)
-        self._print_meta = {"kind": kind, "printer": printer, "copies": copies}
+        worker = LabelPrintWorker(
+            files,
+            printer,
+            copies,
+            show_dialog=show_dialog,
+            window_mode=window_mode,
+            auto_click=auto_click,
+            parent=self,
+        )
+        self._print_meta = {
+            "kind": kind,
+            "printer": printer,
+            "copies": copies,
+            "window_mode": window_mode,
+            "auto_click": auto_click,
+        }
         worker.done.connect(self._on_label_print_done)
         worker.finished.connect(self._on_print_worker_finished)
         self._print_worker = worker
@@ -1757,10 +1793,16 @@ class MainWindow(QMainWindow):
             self.store.set_file_printer(result.path, kind)
         if printed:
             where = printer or printed[0].printer
-            self.statusBar().showMessage(
-                f"라벨 {len(printed)}개를 '{where}'로 {max(1, int(copies or 1))}장씩 인쇄했습니다.",
-                6000,
-            )
+            if all(result.extra.get("needs_confirm") for result in printed):
+                self.statusBar().showMessage(
+                    f"라벨 {len(printed)}개의 인쇄 창을 '{where}'로 열었습니다. 인쇄 버튼을 눌러 주세요.",
+                    8000,
+                )
+            else:
+                self.statusBar().showMessage(
+                    f"라벨 {len(printed)}개를 '{where}'로 {max(1, int(copies or 1))}장씩 인쇄했습니다.",
+                    6000,
+                )
         else:
             self.statusBar().showMessage("라벨을 인쇄하지 못했습니다.", 6000)
         failed = [result for result in self.last_print_results if not result.ok]
@@ -1788,9 +1830,16 @@ class MainWindow(QMainWindow):
             win_print.is_label_file(result.path) and result.reason != "no_bartender"
             for result in failures
         )
+        retry_window = self._retry_should_use_window_mode(failures)
         if can_retry:
-            retry_button = box.addButton("인쇄 창 열기", QMessageBox.ButtonRole.ActionRole)
-            retry_button.setToolTip("프린터·수량이 채워진 BarTender 인쇄 창을 열어 인쇄 버튼만 누르면 됩니다")
+            retry_button = box.addButton(
+                "창 열어서 다시 인쇄" if retry_window else "인쇄 창 열기", QMessageBox.ButtonRole.ActionRole
+            )
+            retry_button.setToolTip(
+                "BarTender 창을 열고 프린터·수량을 채워 인쇄합니다"
+                if retry_window
+                else "프린터·수량이 채워진 BarTender 인쇄 창을 열어 인쇄 버튼만 누르면 됩니다"
+            )
             retry_button.clicked.connect(lambda: self.retry_print_with_dialog())
         open_button = box.addButton("BarTender로 열기", QMessageBox.ButtonRole.ActionRole)
         open_button.setToolTip("BarTender 프로그램에서 이 라벨을 열어 직접 인쇄합니다")
@@ -1802,8 +1851,34 @@ class MainWindow(QMainWindow):
         self._last_print_failure_box = box
         self._print_failure_buttons = {"retry": retry_button, "open": open_button}
 
+    #: 창 열어서 인쇄 모드로 다시 해 볼 만한 실패 사유.
+    WINDOW_RETRY_REASONS = frozenset(
+        {
+            "command_ignored",
+            "window_not_found",
+            "print_dialog_not_found",
+            "printer_not_found",
+            "copies_failed",
+            "print_not_started",
+            "ui_error",
+            "open_failed",
+        }
+    )
+
+    def _retry_should_use_window_mode(self, failures: list) -> bool:
+        """다시 시도할 때 UltraLite 창 모드로 갈지 고른다."""
+        reasons = {getattr(result, "reason", "") for result in failures or []}
+        if reasons & self.WINDOW_RETRY_REASONS:
+            return True
+        request = self.last_print_request or {}
+        return bool(request.get("window_mode"))
+
     def retry_print_with_dialog(self) -> bool:
-        """실패한 라벨을 프린터·수량이 채워진 인쇄 창(/PD)으로 다시 연다."""
+        """실패한 라벨을 다시 인쇄한다.
+
+        명령이 무시됐거나 무료판(UltraLite)이면 **창 열어서 인쇄** 모드로,
+        그 밖에는 프린터·수량이 채워진 인쇄 창(/PD)으로 다시 연다.
+        """
         failures = list(self.last_print_failures)
         files = [result.path for result in failures if win_print.is_label_file(result.path)]
         if not files:
@@ -1812,6 +1887,11 @@ class MainWindow(QMainWindow):
         printer = request.get("printer") or (failures[0].printer if failures else "")
         copies = request.get("copies") or (failures[0].copies if failures else 1)
         kind = request.get("kind") or win_print.LARGE
+        if self._retry_should_use_window_mode(failures):
+            auto_click = request.get("auto_click", True) is not False
+            return self.start_label_print(
+                [Path(path) for path in files], printer, copies, kind, window_mode=True, auto_click=auto_click
+            )
         return self.start_label_print([Path(path) for path in files], printer, copies, kind, show_dialog=True)
 
     def open_failed_in_bartender(self) -> bool:

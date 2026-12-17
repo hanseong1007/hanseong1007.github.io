@@ -17,6 +17,8 @@
    **자세히 · 목록 · 작은 아이콘 · 보통 아이콘 · 큰 아이콘** 중에 고릅니다. 고른 보기는 다음에 켜도 그대로입니다.
 6. 라벨(`.btw`) 파일을 골라 **🖨 라벨 인쇄**(`Ctrl+P`)를 누르면, **큰/작은 라벨프린터**와 **수량**만 정해
    바로 인쇄합니다. 파일 이름에 `바코드`·`소형`이 있으면 작은 라벨프린터가 자동으로 골라집니다.
+   **TSC Special Edition BarTender(무료판·UltraLite)** 가 실행 중이면 자동으로 **창 열어서 인쇄** 방법을 골라,
+   라벨을 BarTender 창으로 열고 인쇄 창의 프린터·수량을 채워 인쇄합니다.
 7. 끄고 다시 켜도 탭과 마지막 폴더, 창 크기, 정렬 상태, 보기 방식이 그대로 남습니다.
 
 ## 탭 바
@@ -85,6 +87,16 @@
 - **인쇄 방식**: `bartend.exe /F="파일" /PRN="프린터" /C=수량 /P /X` 로 BarTender 에 넘깁니다.
   BarTender 프로그램은 `Program Files\Seagull\BarTender *`·`.btw` 연결 프로그램·`App Paths` 에서 자동으로 찾습니다.
   (환경변수 `FOLDER_TAB_EXPLORER_BARTENDER` 에 `bartend.exe` 경로를 넣어 직접 지정할 수도 있습니다.)
+- **TSC Special Edition · UltraLite(무료판)**: 이 판은 Seagull 공식 사양상 명령줄 인쇄(`/P`·`/PRN`·`/C`·`/PD`)를
+  지원하지 않고, 이미 실행 중이면 **종료 코드 0만 돌려주고 인쇄를 조용히 무시**합니다. 그래서
+  - 실행 파일 경로·버전 정보·실행 중인 창 제목에서 `UltraLite`·`Special Edition` 을 찾으면
+    인쇄 창의 **창 열어서 인쇄 (TSC 무료판·UltraLite용)** 이 자동으로 체크됩니다.
+  - 이 방법은 라벨을 BarTender 창에 열고 `Ctrl+P` 로 인쇄 창을 띄워, **프린터 콤보박스와 매수 칸**을
+    채우고 **인쇄 버튼**까지 눌러 줍니다(외부 패키지 없이 윈도우 API `ctypes` 만 사용).
+  - **프린터·수량만 채우고 인쇄 창 띄우기** 를 체크하면 인쇄 버튼은 누르지 않고 인쇄 창만 열어 둡니다.
+  - 프린터를 콤보박스에서 고르지 못하면 윈도우 기본 프린터를 잠시 바꿔 인쇄 창을 다시 열고, 끝나면 원래대로 되돌립니다.
+  - 일반 `/P` 인쇄가 **1초 안에 끝났는데 스풀러 작업도 창 변화도 없으면** 조용히 무시된 것으로 보고
+    실패를 알립니다(안내 창의 **창 열어서 다시 인쇄** 버튼으로 바로 다시 시도).
 - **인쇄가 안 될 때**: BarTender **Basic·Professional** 에디션은 창 없이 바로 인쇄하는 명령이 막혀 있을 수 있습니다.
   그때는 실패 안내 창의 **인쇄 창 열기** 를 누르면 프린터·수량이 미리 채워진 BarTender 인쇄 창이 열리니 인쇄 버튼만 누르면 됩니다.
   **BarTender로 열기** 로 라벨을 직접 열어 인쇄할 수도 있습니다.
@@ -102,7 +114,8 @@
 
 `settings` 안에 창 크기·정렬(`sort_column`, `sort_order`)과 함께 마지막 **보기 방식**(`view_mode`: `details` · `list` · `small_icons` · `medium_icons` · `large_icons`)이 저장됩니다.
 라벨 인쇄 설정도 같은 곳에 저장됩니다 — `large_label_printer` · `small_label_printer`(프린터 이름),
-`file_printer_prefs`(파일 경로별로 기억한 `large`/`small`).
+`file_printer_prefs`(파일 경로별로 기억한 `large`/`small`), `label_window_mode`·`label_window_auto_click`
+(UltraLite 무료판용 '창 열어서 인쇄' 기본값·자동 인쇄 버튼 여부).
 환경변수 `FOLDER_TAB_EXPLORER_HOME` 으로 저장 위치를 바꿀 수 있습니다(테스트용).
 파일을 지우면 다음 실행 때 기본 탭(바탕화면 · 문서 · 다운로드)으로 새로 시작합니다.
 
@@ -111,7 +124,7 @@
 ```bash
 pip install -r requirements.txt
 python main.py                     # 실행
-python -m pytest -q                # 자동 테스트(240개)
+python -m pytest -q                # 자동 테스트(329개)
 python tools/make_preview.py out.png   # 오프스크린 화면 캡처
 ```
 

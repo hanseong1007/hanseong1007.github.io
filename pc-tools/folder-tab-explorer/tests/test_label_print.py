@@ -46,7 +46,18 @@ class FakeDialog:
 
     instances: list["FakeDialog"] = []
 
-    def __init__(self, paths, large_printer="", small_printer="", printers=None, default_kind="large", parent=None):
+    def __init__(
+        self,
+        paths,
+        large_printer="",
+        small_printer="",
+        printers=None,
+        default_kind="large",
+        ultralite=False,
+        window_mode=False,
+        auto_click=True,
+        parent=None,
+    ):
         self.paths = list(paths)
         self.large_printer = large_printer
         self.small_printer = small_printer
@@ -57,6 +68,9 @@ class FakeDialog:
         self.kind = default_kind
         self.large_printer = large_printer or "큰프린터"
         self.small_printer = small_printer or "작은프린터"
+        self.ultralite = bool(ultralite)
+        self._window_mode = bool(window_mode or ultralite)
+        self._auto_click = bool(auto_click)
         FakeDialog.instances.append(self)
 
     def exec(self):
@@ -67,6 +81,12 @@ class FakeDialog:
 
     def chosen_printer(self) -> str:
         return self.small_printer if self.kind == "small" else self.large_printer
+
+    def window_mode(self) -> bool:
+        return self._window_mode
+
+    def auto_click(self) -> bool:
+        return self._auto_click
 
 
 def wait_print(window: MainWindow, timeout: float = 5.0) -> bool:

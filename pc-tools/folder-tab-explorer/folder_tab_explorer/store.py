@@ -26,6 +26,9 @@ DEFAULT_COLOR = "#0067C0"
 LARGE_LABEL_PRINTER_SETTING = "large_label_printer"
 SMALL_LABEL_PRINTER_SETTING = "small_label_printer"
 FILE_PRINTER_PREFS_SETTING = "file_printer_prefs"
+# UltraLite·TSC Special Edition 무료판용 '창 열어서 인쇄' 설정.
+LABEL_WINDOW_MODE_SETTING = "label_window_mode"
+LABEL_WINDOW_AUTO_CLICK_SETTING = "label_window_auto_click"
 LABEL_PRINTER_SETTINGS = {
     "large": LARGE_LABEL_PRINTER_SETTING,
     "small": SMALL_LABEL_PRINTER_SETTING,
@@ -378,3 +381,30 @@ class TabStore:
         self.settings[FILE_PRINTER_PREFS_SETTING] = prefs
         self._touch()
         return True
+
+    def get_label_window_mode(self) -> bool:
+        """'창 열어서 인쇄'(UltraLite·TSC Special Edition 무료판용)를 기본으로 쓸지."""
+        return _as_bool(self.get_setting(LABEL_WINDOW_MODE_SETTING, False), default=False)
+
+    def set_label_window_mode(self, enabled: bool) -> None:
+        self.set_setting(LABEL_WINDOW_MODE_SETTING, bool(enabled))
+
+    def get_label_window_auto_click(self) -> bool:
+        """창 모드에서 인쇄 버튼까지 자동으로 누를지(기본 True)."""
+        return _as_bool(self.get_setting(LABEL_WINDOW_AUTO_CLICK_SETTING, True), default=True)
+
+    def set_label_window_auto_click(self, enabled: bool) -> None:
+        self.set_setting(LABEL_WINDOW_AUTO_CLICK_SETTING, bool(enabled))
+
+
+def _as_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    text = str(value).strip().lower()
+    if text in {"1", "true", "yes", "y", "on"}:
+        return True
+    if text in {"0", "false", "no", "n", "off"}:
+        return False
+    return default
