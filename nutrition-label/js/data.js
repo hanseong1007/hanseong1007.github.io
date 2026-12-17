@@ -169,7 +169,10 @@
   /* 두 기기의 자료를 합친다 — 같은 제품은 더 최근 것을 쓰고, 지운 것은 지운 채로 둔다 */
   function mergeStates(a, b) {
     var A = normalizeState(a), B = normalizeState(b);
-    var tomb = Object.assign({}, A.tomb, B.tomb);
+    /* 지운 기록은 더 최근 시각을 남긴다 — 오래된 기록이 새 삭제를 덮으면 지운 제품이 되살아난다 */
+    var tomb = {};
+    Object.keys(A.tomb).forEach(function (k) { tomb[k] = A.tomb[k]; });
+    Object.keys(B.tomb).forEach(function (k) { tomb[k] = Math.max(tomb[k] || 0, B.tomb[k]); });
     var map = {};
     A.products.forEach(function (p) { map[p.id] = p; });
     B.products.forEach(function (p) {
