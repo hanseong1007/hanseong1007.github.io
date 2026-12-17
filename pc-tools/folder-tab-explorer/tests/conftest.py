@@ -96,6 +96,10 @@ def wait_search(qapp):
         deadline = time.time() + timeout
         while time.time() < deadline:
             qapp.processEvents()
+            debounce = getattr(window, "_search_debounce", None)
+            if debounce is not None and (debounce.isActive() or getattr(window, "_pending_search_text", None) is not None):
+                time.sleep(0.01)
+                continue
             if not getattr(window, "_search_in_progress", False):
                 qapp.processEvents()
                 return True

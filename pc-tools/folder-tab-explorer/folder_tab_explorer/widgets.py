@@ -28,9 +28,19 @@ from .store import Tab
 
 _ICON_PROVIDER = QFileIconProvider()
 
+# 같은 확장자의 파일은 보통 같은 아이콘이라 한 번만 셸 아이콘 공급자에게 묻는다.
+# (수백·수천 개 .btw·.pdf 항목을 채울 때 UI 스레드가 멈추지 않게)
+_ICON_CACHE: dict[tuple[bool, str], QIcon] = {}
+# 파일마다 아이콘이 따로인 종류는 캐시하지 않는다.
+_UNIQUE_ICON_SUFFIXES = {".exe", ".lnk", ".ico"}
+
 
 def icon_provider() -> QFileIconProvider:
     return _ICON_PROVIDER
+
+
+def clear_icon_cache() -> None:
+    _ICON_CACHE.clear()
 
 
 def folder_icon(path: str | Path | None = None) -> QIcon:
@@ -42,7 +52,15 @@ def folder_icon(path: str | Path | None = None) -> QIcon:
 
 
 def entry_icon(entry: Entry) -> QIcon:
-    return _ICON_PROVIDER.icon(QFileInfo(str(entry.path)))
+    suffix = "" if entry.is_dir else entry.path.suffix.lower()
+    if suffix in _UNIQUE_ICON_SUFFIXES:
+        return _ICON_PROVIDER.icon(QFileInfo(str(entry.path)))
+    key = (bool(entry.is_dir), suffix)
+    cached = _ICON_CACHE.get(key)
+    if cached is None:
+        cached = _ICON_PROVIDER.icon(QFileInfo(str(entry.path)))
+        _ICON_CACHE[key] = cached
+    return cached
 
 
 def color_dot(color: str, size: int = 8) -> QPixmap:

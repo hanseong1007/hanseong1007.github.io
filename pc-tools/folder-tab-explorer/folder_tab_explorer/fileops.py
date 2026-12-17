@@ -195,22 +195,28 @@ def search_entries(
                 continue
             try:
                 is_dir = item.is_dir(follow_symlinks=False)
-                stat = item.stat(follow_symlinks=False)
             except OSError:
                 continue
             if needle in name.lower():
-                results.append(
-                    Entry(
-                        name=name,
-                        path=Path(item.path),
-                        is_dir=is_dir,
-                        size=0 if is_dir else int(stat.st_size),
-                        mtime=float(stat.st_mtime),
-                        rel_dir=rel,
+                # 일치하는 항목만 stat 한다 — 빗나간 파일마다 stat 하면
+                # 윈도우 NTFS·네트워크(SMB) 드라이브에서 검색이 아주 느려진다.
+                try:
+                    stat = item.stat(follow_symlinks=False)
+                except OSError:
+                    stat = None
+                if stat is not None:
+                    results.append(
+                        Entry(
+                            name=name,
+                            path=Path(item.path),
+                            is_dir=is_dir,
+                            size=0 if is_dir else int(stat.st_size),
+                            mtime=float(stat.st_mtime),
+                            rel_dir=rel,
+                        )
                     )
-                )
-                if len(results) >= max_results:
-                    break
+                    if len(results) >= max_results:
+                        break
             if is_dir and not _is_link_like(item):
                 child_rel = name if not rel else rel + os.sep + name
                 subdirs.append((Path(item.path), child_rel))

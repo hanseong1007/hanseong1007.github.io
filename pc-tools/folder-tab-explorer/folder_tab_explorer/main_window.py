@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QSize, Qt, QThread, Signal
+from PySide6.QtCore import QPoint, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -34,6 +34,10 @@ from .fileops import Entry
 from .icons import make_icon
 from .store import COLOR_PRESETS, TabStore, Tab, color_name
 from .widgets import FileItem, PathBar, PreviewPane, TabBar, color_dot, folder_icon
+
+
+# 검색어를 어느 탭에 기억할지 — 생략하면 지금 보고 있는 탭.
+_AUTO_TAB = object()
 
 
 class SearchWorker(QThread):
@@ -84,6 +88,13 @@ class MainWindow(QMainWindow):
 
     searchFinished = Signal(str)
 
+    # 열 폭: 이름 열이 찌그러지지 않게 Interactive 로 두고 최소 폭을 지킨다.
+    COLUMN_WIDTHS = ((0, 280), (1, 155), (2, 95), (3, 85), (4, 180))
+    NAME_COLUMN = 0
+    NAME_COLUMN_MIN_WIDTH = 220
+    LOCATION_COLUMN = 4
+    SEARCH_DEBOUNCE_MS = 180
+
     def __init__(self, store: TabStore | None = None, start_path: str | Path | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.store = store if store is not None else TabStore()
@@ -110,6 +121,13 @@ class MainWindow(QMainWindow):
         self._search_cache: dict[str, tuple[str, str, list[Entry]]] = {}
         self._search_in_progress = False
         self._search_error = ""
+        self._pending_search_text: str | None = None
+        self._pending_search_tab: str | None = None
+        self._clamping_name_column = False
+        self._search_debounce = QTimer(self)
+        self._search_debounce.setSingleShot(True)
+        self._search_debounce.setInterval(self.SEARCH_DEBOUNCE_MS)
+        self._search_debounce.timeout.connect(self._run_pending_search)
 
         self._build_ui()
         self._restore_state()
@@ -165,7 +183,8 @@ class MainWindow(QMainWindow):
         self.search_box.setToolTip("이 탭의 폴더에서 파일 이름으로 검색 (Ctrl+F)")
         self.search_box.setClearButtonEnabled(True)
         self.search_box.setFixedWidth(200)
-        self.search_box.textChanged.connect(self.set_search)
+        self.search_box.textChanged.connect(self._on_search_text_changed)
+        self.search_box.returnPressed.connect(self._flush_search_now)
         nav_layout.addWidget(self.search_box, 0)
 
         self.preview_button = QToolButton(nav)
@@ -225,12 +244,13 @@ class MainWindow(QMainWindow):
         self.file_list.itemDoubleClicked.connect(self._on_item_double_clicked)
         self.file_list.itemSelectionChanged.connect(self._on_selection_changed)
         header = self.file_list.header()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((1, 170), (2, 130), (3, 90), (4, 200)):
+        header.setMinimumSectionSize(60)
+        header.setStretchLastSection(False)
+        for column, width in self.COLUMN_WIDTHS:
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
             self.file_list.setColumnWidth(column, width)
-        self.file_list.setColumnHidden(4, True)
-        header.setStretchLastSection(False)
+        self.file_list.setColumnHidden(self.LOCATION_COLUMN, True)
+        header.sectionResized.connect(self._on_section_resized)
         header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
         header.setSortIndicatorShown(True)
         header.sortIndicatorChanged.connect(self._on_sort_changed)
@@ -433,6 +453,7 @@ class MainWindow(QMainWindow):
         tab = self.store.get(tab_id)
         if tab is None:
             return
+        self._commit_pending_to_origin()
         self.active_tab_id = tab_id
         target = tab.path
         if not Path(target).is_dir():
@@ -597,6 +618,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"폴더를 열 수 없습니다: {path}", 5000)
             return False
         self.current_dir = target
+        self._commit_pending_to_origin()
         self.path_bar.set_path(target)
         self.setWindowTitle(f"{target}  —  폴더 탭 탐색기")
         tab_id = self._highlighted_tab()
@@ -629,6 +651,9 @@ class MainWindow(QMainWindow):
         return self._untabbed_search
 
     def _apply_tab_search(self, tab_id: str | None) -> None:
+        self._search_debounce.stop()
+        self._pending_search_text = None
+        self._pending_search_tab = None
         query = self._search_query_for(tab_id)
         self.search_text = query
         if self.search_box.text() != query:
@@ -701,6 +726,7 @@ class MainWindow(QMainWindow):
             self.navigate_to(Path.home())
 
     def refresh(self) -> None:
+        self._commit_pending_to_origin()
         self._search_cache.clear()
         self.load_dir()
         self.refresh_sidebar()
@@ -747,7 +773,27 @@ class MainWindow(QMainWindow):
         self._populate_list(entries, total=total, visible_count=total)
 
     def _set_location_column_visible(self, visible: bool) -> None:
-        self.file_list.setColumnHidden(4, not visible)
+        self.file_list.setColumnHidden(self.LOCATION_COLUMN, not visible)
+        self._ensure_name_column_width()
+
+    def _ensure_name_column_width(self) -> None:
+        """검색으로 '위치' 열을 켜도 '이름' 열이 찌그러지지 않게 최소 폭을 지킨다."""
+        if self._clamping_name_column or not hasattr(self, "file_list"):
+            return
+        if self.file_list.columnWidth(self.NAME_COLUMN) < self.NAME_COLUMN_MIN_WIDTH:
+            self._clamping_name_column = True
+            try:
+                self.file_list.setColumnWidth(self.NAME_COLUMN, self.NAME_COLUMN_MIN_WIDTH)
+            finally:
+                self._clamping_name_column = False
+
+    def _on_section_resized(self, logical_index: int, old_size: int, new_size: int) -> None:
+        if logical_index == self.NAME_COLUMN and new_size < self.NAME_COLUMN_MIN_WIDTH:
+            self._ensure_name_column_width()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._ensure_name_column_width()
 
     def _populate_list(self, entries: list[Entry], total: int, visible_count: int) -> None:
         self.file_list.setSortingEnabled(False)
@@ -847,13 +893,57 @@ class MainWindow(QMainWindow):
                     lambda w=worker: (_ORPHAN_SEARCH_WORKERS.discard(w), w.deleteLater())
                 )
 
-    def set_search(self, text: str) -> None:
+    def _on_search_text_changed(self, text: str) -> None:
+        """타이핑 중에는 잠시 기다렸다가(디바운스) 한 번만 검색한다."""
+        if not text.strip():
+            self._search_debounce.stop()
+            self._pending_search_text = None
+            self._pending_search_tab = None
+            self.set_search("")
+            return
+        self._pending_search_text = text
+        self._pending_search_tab = self._highlighted_tab()
+        self._search_debounce.start()
+
+    def _take_pending_search(self) -> tuple[str | None, str | None]:
+        if self._pending_search_text is None:
+            return None, None
+        self._search_debounce.stop()
+        text = self._pending_search_text
+        tab_id = self._pending_search_tab
+        self._pending_search_text = None
+        self._pending_search_tab = None
+        return text, tab_id
+
+    def _commit_pending_to_origin(self) -> None:
+        """아직 기다리던 검색어를 입력하던 탭에 먼저 기억시킨다(탭 바꿈·이동 전)."""
+        text, tab_id = self._take_pending_search()
+        if text is not None:
+            self._remember_search(text, tab_id)
+
+    def _run_pending_search(self) -> None:
+        text, tab_id = self._take_pending_search()
+        if text is not None:
+            self.set_search(text, tab_id)
+
+    def _flush_search_now(self) -> None:
+        """Enter 를 누르면 기다리지 않고 바로 검색한다."""
+        self._run_pending_search()
+
+    def _remember_search(self, text: str, tab_id: object = _AUTO_TAB) -> None:
         self.search_text = text or ""
-        tab_id = self._highlighted_tab()
+        if tab_id is _AUTO_TAB:
+            tab_id = self._highlighted_tab()
         if tab_id:
-            self.store.set_search_query(tab_id, self.search_text)
+            self.store.set_search_query(str(tab_id), self.search_text)
         else:
             self._untabbed_search = self.search_text
+
+    def set_search(self, text: str, tab_id: object = _AUTO_TAB) -> None:
+        self._search_debounce.stop()
+        self._pending_search_text = None
+        self._pending_search_tab = None
+        self._remember_search(text, tab_id)
         self.load_dir()
 
     def items(self) -> list[FileItem]:
