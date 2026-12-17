@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -23,17 +23,38 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QSplitter,
+    QStackedWidget,
     QToolButton,
-    QTreeWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from . import fileops
+from . import widgets
+from .config import (
+    DEFAULT_VIEW_MODE,
+    VIEW_DETAILS,
+    VIEW_MODE_SETTING,
+    VIEW_MODES,
+    normalize_view_mode,
+    view_mode_label,
+)
 from .fileops import Entry
 from .icons import make_icon
 from .store import COLOR_PRESETS, TabStore, Tab, color_name
-from .widgets import FileItem, PathBar, PreviewPane, TabBar, color_dot, folder_icon
+from .widgets import (
+    THUMBNAIL_MODES,
+    THUMBNAIL_SIZES,
+    FileItem,
+    FileListView,
+    FileTreeWidget,
+    IconFileItem,
+    PathBar,
+    PreviewPane,
+    TabBar,
+    color_dot,
+    folder_icon,
+)
 
 
 # 검색어를 어느 탭에 기억할지 — 생략하면 지금 보고 있는 탭.
@@ -83,6 +104,61 @@ class SearchWorker(QThread):
 _ORPHAN_SEARCH_WORKERS: set[SearchWorker] = set()
 
 
+class ThumbnailWorker(QThread):
+    """보통·큰 아이콘 보기의 썸네일을 배경에서 만든다(폴더 이동이 느려지지 않게).
+
+    캐시에 이미 있는 항목은 건너뛰고, 없을 때만 이미지·셸 썸네일을 꺼낸다.
+    결과는 항목 하나가 준비될 때마다 ready 신호로 알려 화면에 바로 반영한다.
+    """
+
+    ready = Signal(int, str, object)  # token, 경로, QImage
+    done = Signal(int)
+
+    def __init__(
+        self,
+        token: int,
+        entries: list[Entry],
+        size: int,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.token = token
+        self.entries = list(entries)
+        self.size = int(size)
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    def is_cancelled(self) -> bool:
+        return self._cancelled
+
+    def run(self) -> None:  # noqa: D401
+        try:
+            for entry in self.entries:
+                if self._cancelled:
+                    break
+                hit, image = widgets.cached_thumbnail(entry, self.size)
+                if hit:
+                    if image is not None and not image.isNull():
+                        self.ready.emit(self.token, str(entry.path), image)
+                    continue
+                try:
+                    image = widgets.extract_thumbnail(entry, self.size)
+                except Exception:  # pragma: no cover - 방어
+                    image = None
+                if self._cancelled:
+                    break
+                widgets.store_thumbnail(entry, self.size, image)
+                if image is not None and not image.isNull():
+                    self.ready.emit(self.token, str(entry.path), image)
+        finally:
+            self.done.emit(self.token)
+
+
+_ORPHAN_THUMB_WORKERS: set[ThumbnailWorker] = set()
+
+
 class MainWindow(QMainWindow):
     """상단 탭으로 여러 폴더를 오가는 탐색기."""
 
@@ -128,6 +204,15 @@ class MainWindow(QMainWindow):
         self._search_debounce.setSingleShot(True)
         self._search_debounce.setInterval(self.SEARCH_DEBOUNCE_MS)
         self._search_debounce.timeout.connect(self._run_pending_search)
+
+        # 보기 모드(자세히·목록·작은/보통/큰 아이콘) 상태
+        self.view_mode: str = DEFAULT_VIEW_MODE
+        self._current_entries: list[Entry] = []
+        self._thumb_token = 0
+        self._active_thumb: ThumbnailWorker | None = None
+        self._retired_thumbs: set[ThumbnailWorker] = set()
+        self._thumb_in_progress = False
+        self._sorting_refresh = False
 
         self._build_ui()
         self._restore_state()
@@ -187,6 +272,28 @@ class MainWindow(QMainWindow):
         self.search_box.returnPressed.connect(self._flush_search_now)
         nav_layout.addWidget(self.search_box, 0)
 
+        # 보기 메뉴 버튼 — 지금 고른 보기 방식을 함께 보여 준다(보기: 자세히 ▾).
+        self.view_button = QToolButton(nav)
+        self.view_button.setObjectName("viewMenuBtn")
+        self.view_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.view_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.view_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.view_button.setToolTip("파일 보기 방식 (자세히 · 목록 · 작은/보통/큰 아이콘)")
+        self.view_menu = QMenu(self.view_button)
+        self._view_action_group = QActionGroup(self.view_menu)
+        self._view_action_group.setExclusive(True)
+        self._view_actions: dict[str, QAction] = {}
+        for key, label in VIEW_MODES:
+            action = QAction(label, self.view_menu)
+            action.setCheckable(True)
+            action.setData(key)
+            action.triggered.connect(lambda _checked=False, mode=key: self.set_view_mode(mode))
+            self._view_action_group.addAction(action)
+            self.view_menu.addAction(action)
+            self._view_actions[key] = action
+        self.view_button.setMenu(self.view_menu)
+        nav_layout.addWidget(self.view_button, 0)
+
         self.preview_button = QToolButton(nav)
         self.preview_button.setObjectName("navBtn")
         self.preview_button.setText("미리 보기")
@@ -228,7 +335,7 @@ class MainWindow(QMainWindow):
         self.sidebar.setMaximumWidth(320)
         self.splitter.addWidget(self.sidebar)
 
-        self.file_list = QTreeWidget(self.splitter)
+        self.file_list = FileTreeWidget(self.splitter)
         self.file_list.setObjectName("fileList")
         self.file_list.setColumnCount(5)
         self.file_list.setHeaderLabels(["이름", "수정한 날짜", "유형", "크기", "위치"])
@@ -243,6 +350,7 @@ class MainWindow(QMainWindow):
         self.file_list.customContextMenuRequested.connect(self.show_file_menu)
         self.file_list.itemDoubleClicked.connect(self._on_item_double_clicked)
         self.file_list.itemSelectionChanged.connect(self._on_selection_changed)
+        self.file_list.enterPressed.connect(self._on_item_double_clicked)
         header = self.file_list.header()
         header.setMinimumSectionSize(60)
         header.setStretchLastSection(False)
@@ -254,7 +362,19 @@ class MainWindow(QMainWindow):
         header.setSortIndicator(0, Qt.SortOrder.AscendingOrder)
         header.setSortIndicatorShown(True)
         header.sortIndicatorChanged.connect(self._on_sort_changed)
-        self.splitter.addWidget(self.file_list)
+
+        # 목록·아이콘 보기(한 위젯을 모드에 맞춰 바꿔 쓴다)와 자세히 보기 표를 겹쳐 놓는 자리
+        self.icon_view = FileListView(self.splitter)
+        self.icon_view.customContextMenuRequested.connect(self.show_file_menu)
+        self.icon_view.itemDoubleClicked.connect(self._on_item_double_clicked)
+        self.icon_view.itemSelectionChanged.connect(self._on_selection_changed)
+        self.icon_view.enterPressed.connect(self._on_item_double_clicked)
+        self.view_stack = QStackedWidget(self.splitter)
+        self.view_stack.setObjectName("fileViewStack")
+        self.view_stack.addWidget(self.file_list)
+        self.view_stack.addWidget(self.icon_view)
+        self.view_stack.setCurrentWidget(self.file_list)
+        self.splitter.addWidget(self.view_stack)
 
         self.preview = PreviewPane(self.splitter)
         self.splitter.addWidget(self.preview)
@@ -265,6 +385,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.splitter, 1)
 
         self.setCentralWidget(central)
+        self._apply_view_mode_ui()
 
         # 4) 상태 표시줄
         self.count_label = QLabel("", self)
@@ -357,6 +478,9 @@ class MainWindow(QMainWindow):
         self._default_sort = (column, order)
         self._saved_sort = (column, order)
         self.file_list.sortByColumn(column, Qt.SortOrder(order))
+        # 마지막에 고른 보기 방식(자세히·목록·작은/보통/큰 아이콘)을 그대로 되살린다.
+        self.view_mode = normalize_view_mode(settings.get(VIEW_MODE_SETTING, DEFAULT_VIEW_MODE))
+        self._apply_view_mode_ui()
 
     def _persist_state(self) -> None:
         sizes = self.splitter.sizes()
@@ -370,6 +494,7 @@ class MainWindow(QMainWindow):
                 "sort_column": self.file_list.header().sortIndicatorSection(),
                 "sort_order": int(self.file_list.header().sortIndicatorOrder().value),
                 "active_tab_id": self.active_tab_id,
+                "view_mode": self.view_mode,
             }
         )
         self.store.save()
@@ -378,10 +503,243 @@ class MainWindow(QMainWindow):
         try:
             self._cancel_search()
             self._wait_for_search_workers()
+            self._cancel_thumbnails()
+            self._wait_for_thumbnail_workers()
             self.preview.shutdown()
             self._persist_state()
         finally:
             super().closeEvent(event)
+
+    # ------------------------------------------------------------------
+    # 보기 모드 (자세히 · 목록 · 작은/보통/큰 아이콘)
+    # ------------------------------------------------------------------
+    def active_view(self):
+        """지금 보기에 쓰이는 항목 위젯(QTreeWidget 또는 QListWidget)."""
+        if getattr(self, "view_mode", VIEW_DETAILS) == VIEW_DETAILS:
+            return self.file_list
+        return self.icon_view
+
+    def _apply_view_mode_ui(self) -> None:
+        """보기 모드에 맞게 스택 위젯·목록 배치·버튼 글자를 맞춘다."""
+        if self.view_mode == VIEW_DETAILS:
+            self.view_stack.setCurrentWidget(self.file_list)
+        else:
+            self.icon_view.set_mode(self.view_mode)
+            self.view_stack.setCurrentWidget(self.icon_view)
+        self._sync_view_controls()
+
+    def _sync_view_controls(self) -> None:
+        label = view_mode_label(self.view_mode)
+        self.view_button.setText(f"보기: {label} ▾")
+        self.view_button.setToolTip(f"지금 보기: {label} — 눌러서 보기 방식 바꾸기")
+        for key, action in self._view_actions.items():
+            action.setChecked(key == self.view_mode)
+
+    def set_view_mode(self, mode: str, persist: bool = True) -> bool:
+        """보기 방식을 바꾼다. 고른 항목·미리 보기·검색 결과는 그대로 이어진다."""
+        key = str(mode or "").strip().lower()
+        if key not in self._view_actions:
+            return False
+        if key == self.view_mode:
+            self._sync_view_controls()
+            return True
+        selected_paths, current_path = self._selected_paths_snapshot()
+        self.view_mode = key
+        self._apply_view_mode_ui()
+        if persist:
+            self.store.set_view_mode(key)
+        self._repopulate_active_view(selected_paths, current_path)
+        return True
+
+    def _selected_paths_snapshot(self) -> tuple[set[str], str | None]:
+        view = self.active_view()
+        selected = {
+            str(item.entry.path)
+            for item in view.selectedItems()
+            if getattr(item, "entry", None) is not None
+        }
+        current = view.currentItem()
+        entry = getattr(current, "entry", None) if current is not None else None
+        return selected, (str(entry.path) if entry is not None else None)
+
+    def _repopulate_active_view(
+        self, selected_paths: set[str] | None = None, current_path: str | None = None
+    ) -> None:
+        """같은 항목 목록으로 지금 보기 위젯만 다시 채운다(보기 전환·정렬 변경 때)."""
+        self._populate_active_view(selected_paths, current_path)
+        self._all_items = self.items()
+        self._refresh_thumbnails()
+        self._update_status()
+        self._on_selection_changed()
+
+    def _populate_active_view(
+        self, selected_paths: set[str] | None = None, current_path: str | None = None
+    ) -> None:
+        """현재 항목 목록(_current_entries)을 지금 보기 위젯에 채운다."""
+        view = self.active_view()
+        view.blockSignals(True)
+        try:
+            if view is self.file_list:
+                self._populate_details_items(self._current_entries)
+            else:
+                self._populate_icon_items(self._current_entries)
+            if selected_paths:
+                self._restore_selection(view, selected_paths, current_path)
+        finally:
+            view.blockSignals(False)
+
+    def _restore_selection(self, view, selected_paths: set[str], current_path: str | None) -> None:
+        current_item = None
+        for item in self._view_items(view):
+            entry = getattr(item, "entry", None)
+            if entry is None:
+                continue
+            if str(entry.path) in selected_paths:
+                item.setSelected(True)
+            if current_path is not None and str(entry.path) == current_path:
+                current_item = item
+        if current_item is not None:
+            view.setCurrentItem(current_item)
+            # setCurrentItem 이 다른 선택을 풀어 버리는 경우를 대비해 한 번 더 선택한다.
+            for item in self._view_items(view):
+                entry = getattr(item, "entry", None)
+                if entry is not None and str(entry.path) in selected_paths:
+                    item.setSelected(True)
+            view.scrollToItem(current_item)
+
+    @staticmethod
+    def _view_items(view) -> list:
+        if isinstance(view, FileTreeWidget):
+            return [view.topLevelItem(index) for index in range(view.topLevelItemCount())]
+        return [view.item(index) for index in range(view.count())]
+
+    def _populate_details_items(self, entries: list[Entry]) -> list:
+        self.file_list.setSortingEnabled(False)
+        self.file_list.clear()
+        items: list[FileItem] = []
+        for entry in entries:
+            item = FileItem(entry)
+            self.file_list.addTopLevelItem(item)
+            items.append(item)
+        self.file_list.setSortingEnabled(True)
+        column, order = self._saved_sort
+        self.file_list.sortByColumn(column, Qt.SortOrder(order))
+        return items
+
+    def _populate_icon_items(self, entries: list[Entry]) -> list[IconFileItem]:
+        view = self.icon_view
+        view.setUpdatesEnabled(False)
+        items: list[IconFileItem] = []
+        try:
+            view.clear()
+            column, order = self._saved_sort
+            ordered = widgets.sorted_entries(entries, column, order)
+            thumb_mode = self.view_mode in THUMBNAIL_MODES
+            thumb_size = THUMBNAIL_SIZES.get(self.view_mode, 0)
+            # 목록 보기는 이름이 덜 잘리도록 칸 너비를 가장 긴 이름에 맞춘다(탐색기처럼).
+            list_cell = None
+            if self.view_mode == "list":
+                metrics = view.fontMetrics()
+                longest = max((metrics.horizontalAdvance(e.name) for e in ordered), default=0)
+                cell_width = max(120, min(longest + widgets.LIST_ICON_SIZE + 26, 340))
+                row_height = max(metrics.height() + 10, 24)
+                list_cell = QSize(cell_width, row_height)
+            for entry in ordered:
+                item = IconFileItem(entry, self.view_mode)
+                if list_cell is not None:
+                    item.setSizeHint(list_cell)
+                if thumb_mode:
+                    # 이미 만들어 둔 썸네일만 곧바로 쓴다. 나머지는 배경(ThumbnailWorker)이 채운다.
+                    hit, image = widgets.cached_thumbnail(entry, thumb_size)
+                    if hit and image is not None and not image.isNull():
+                        item.setIcon(QIcon(QPixmap.fromImage(image)))
+                view.addItem(item)
+                items.append(item)
+        finally:
+            view.setUpdatesEnabled(True)
+        return items
+
+    # --- 배경 썸네일 작업 --------------------------------------------
+    def _refresh_thumbnails(self) -> None:
+        """보통·큰 아이콘 보기에서만, 아직 썸네일이 없는 항목을 배경에서 만든다."""
+        self._cancel_thumbnails()
+        if self.view_mode not in THUMBNAIL_MODES:
+            return
+        size = THUMBNAIL_SIZES.get(self.view_mode, 0)
+        if not size:
+            return
+        pending: list[Entry] = []
+        for entry in self._current_entries:
+            if entry.is_dir:
+                continue
+            hit, _image = widgets.cached_thumbnail(entry, size)
+            if not hit:
+                pending.append(entry)
+        if not pending:
+            return
+        self._thumb_token += 1
+        token = self._thumb_token
+        worker = ThumbnailWorker(token, pending, size, parent=self)
+        worker.ready.connect(self._apply_thumbnail)
+        worker.done.connect(self._on_thumbnails_done)
+        worker.finished.connect(lambda w=worker: self._on_thumb_worker_finished(w))
+        self._active_thumb = worker
+        self._thumb_in_progress = True
+        worker.start()
+
+    def _cancel_thumbnails(self) -> None:
+        self._thumb_token += 1
+        worker = self._active_thumb
+        self._active_thumb = None
+        self._thumb_in_progress = False
+        if worker is not None:
+            worker.cancel()
+            if worker.isRunning():
+                self._retired_thumbs.add(worker)
+
+    def _apply_thumbnail(self, token: int, path: str, image: object) -> None:
+        if token != self._thumb_token or self.view_mode not in THUMBNAIL_MODES:
+            return
+        if image is None or (hasattr(image, "isNull") and image.isNull()):
+            return
+        item = self.icon_view.item_for_path(path)
+        if item is None:
+            return
+        pixmap = QPixmap.fromImage(image)
+        if not pixmap.isNull():
+            item.setIcon(QIcon(pixmap))
+
+    def _on_thumbnails_done(self, token: int) -> None:
+        if token == self._thumb_token:
+            self._thumb_in_progress = False
+
+    def _on_thumb_worker_finished(self, worker: ThumbnailWorker) -> None:
+        self._retired_thumbs.discard(worker)
+        _ORPHAN_THUMB_WORKERS.discard(worker)
+        if self._active_thumb is worker:
+            self._active_thumb = None
+            self._thumb_in_progress = False
+        worker.deleteLater()
+
+    def _wait_for_thumbnail_workers(self) -> None:
+        workers = list(self._retired_thumbs)
+        if self._active_thumb is not None:
+            workers.append(self._active_thumb)
+            self._active_thumb = None
+            self._thumb_in_progress = False
+        for worker in workers:
+            worker.cancel()
+            try:
+                finished = worker.wait(3000)
+            except Exception:
+                finished = True
+            if not finished:
+                self._retired_thumbs.discard(worker)
+                worker.setParent(None)
+                _ORPHAN_THUMB_WORKERS.add(worker)
+                worker.finished.connect(
+                    lambda w=worker: (_ORPHAN_THUMB_WORKERS.discard(w), w.deleteLater())
+                )
 
     # ------------------------------------------------------------------
     # 탭
@@ -796,22 +1154,15 @@ class MainWindow(QMainWindow):
         self._ensure_name_column_width()
 
     def _populate_list(self, entries: list[Entry], total: int, visible_count: int) -> None:
-        self.file_list.setSortingEnabled(False)
-        self.file_list.clear()
-        items: list[FileItem] = []
-        for entry in entries:
-            item = FileItem(entry)
-            self.file_list.addTopLevelItem(item)
-            items.append(item)
-        self.file_list.setSortingEnabled(True)
-        column, order = self._saved_sort
-        self.file_list.sortByColumn(column, Qt.SortOrder(order))
-        self._all_items = items
+        self._current_entries = list(entries)
         self._total_count = total
         self._visible_count = visible_count
+        self._populate_active_view()
+        self._all_items = self.items()
         self._update_status()
         self.preview.clear()
         self._update_nav_buttons()
+        self._refresh_thumbnails()
         if not self.current_dir.is_dir():
             self.statusBar().showMessage("폴더를 찾을 수 없습니다.", 4000)
 
@@ -946,18 +1297,26 @@ class MainWindow(QMainWindow):
         self._remember_search(text, tab_id)
         self.load_dir()
 
-    def items(self) -> list[FileItem]:
-        return list(getattr(self, "_all_items", []))
+    def items(self) -> list:
+        """지금 보기 위젯의 항목들(QTreeWidgetItem 또는 IconFileItem)."""
+        return self._view_items(self.active_view())
 
     def visible_names(self) -> list[str]:
-        return [self.file_list.topLevelItem(index).entry.name for index in range(self.file_list.topLevelItemCount())]
+        return [
+            item.entry.name
+            for item in self._view_items(self.active_view())
+            if getattr(item, "entry", None) is not None
+        ]
 
     def select_name(self, name: str) -> bool:
-        for index in range(self.file_list.topLevelItemCount()):
-            item = self.file_list.topLevelItem(index)
-            if item.entry.name == name:
-                self.file_list.setCurrentItem(item)
+        view = self.active_view()
+        for item in self._view_items(view):
+            entry = getattr(item, "entry", None)
+            if entry is not None and entry.name == name:
+                view.setCurrentItem(item)
                 item.setSelected(True)
+                if hasattr(view, "scrollToItem"):
+                    view.scrollToItem(item)
                 return True
         return False
 
@@ -967,8 +1326,21 @@ class MainWindow(QMainWindow):
         self._sort_by_tab[self._state_key()] = pair
         self.store.set_setting("sort_column", column)
         self.store.set_setting("sort_order", int(order.value))
+        # 아이콘·목록 보기에서는 QTreeWidget 머리글을 누를 수 없으므로
+        # 정렬이 바뀌면(예: 다른 탭에서 바뀐 정렬을 되살릴 때) 직접 다시 늘어놓는다.
+        if (
+            getattr(self, "view_mode", VIEW_DETAILS) != VIEW_DETAILS
+            and not self._sorting_refresh
+            and hasattr(self, "icon_view")
+        ):
+            self._sorting_refresh = True
+            try:
+                selected_paths, current_path = self._selected_paths_snapshot()
+                self._repopulate_active_view(selected_paths, current_path)
+            finally:
+                self._sorting_refresh = False
 
-    def _on_item_double_clicked(self, item: FileItem, column: int = 0) -> None:
+    def _on_item_double_clicked(self, item, column: int = 0) -> None:
         entry = getattr(item, "entry", None)
         if entry is None:
             return
@@ -985,7 +1357,7 @@ class MainWindow(QMainWindow):
 
     def _update_status(self) -> None:
         total = getattr(self, "_total_count", 0)
-        selected = len(self.file_list.selectedItems())
+        selected = len(self.active_view().selectedItems())
         parts = [f"{total}개 항목"]
         if self.search_text.strip():
             query = self.search_text.strip()
@@ -1007,7 +1379,7 @@ class MainWindow(QMainWindow):
 
     def selected_entries(self) -> list[Entry]:
         entries: list[Entry] = []
-        for item in self.file_list.selectedItems():
+        for item in self.active_view().selectedItems():
             entry = getattr(item, "entry", None)
             if entry is not None:
                 entries.append(entry)
@@ -1195,8 +1567,10 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("경로를 복사했습니다.", 2500)
         return text
 
-    def show_file_menu(self, pos: QPoint) -> None:
+    def _build_file_menu(self) -> QMenu:
+        """파일 목록 우클릭 메뉴를 만든다(모든 보기 모드에서 같은 메뉴)."""
         menu = QMenu(self)
+        menu.setObjectName("fileContextMenu")
         selected = self.selected_entries()
         if selected:
             entry = selected[0]
@@ -1223,11 +1597,30 @@ class MainWindow(QMainWindow):
             delete_action = menu.addAction("삭제 (Del)")
             delete_action.triggered.connect(lambda: self.delete_selected())
         menu.addSeparator()
+        view_menu = menu.addMenu("보기")
+        view_menu.setObjectName("viewModeSubMenu")
+        for key, label in VIEW_MODES:
+            action = QAction(label, view_menu)
+            action.setCheckable(True)
+            action.setChecked(key == self.view_mode)
+            action.setData(key)
+            action.triggered.connect(lambda _checked=False, mode=key: self.set_view_mode(mode))
+            view_menu.addAction(action)
+        menu.addSeparator()
         new_folder = menu.addAction("새 폴더 (Ctrl+Shift+N)")
         new_folder.triggered.connect(lambda: self.new_folder())
         reload_action = menu.addAction("새로고침 (F5)")
         reload_action.triggered.connect(self.refresh)
-        menu.exec(self.file_list.viewport().mapToGlobal(pos))
+        return menu
+
+    def _popup_menu(self, menu: QMenu, global_pos: QPoint) -> None:
+        """메뉴를 띄운다(테스트에서는 이 메서드를 바꿔 끼워 modal 을 피한다)."""
+        menu.exec(global_pos)
+
+    def show_file_menu(self, pos: QPoint) -> None:
+        menu = self._build_file_menu()
+        view = self.active_view()
+        self._popup_menu(menu, view.viewport().mapToGlobal(pos))
 
     # ------------------------------------------------------------------
     def _warn(self, message: str) -> None:

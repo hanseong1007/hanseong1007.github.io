@@ -12,7 +12,12 @@ import uuid
 from pathlib import Path
 from typing import Any, Iterable
 
-from .config import config_file
+from .config import (
+    DEFAULT_VIEW_MODE,
+    VIEW_MODE_SETTING,
+    config_file,
+    normalize_view_mode,
+)
 
 DEFAULT_COLOR = "#0067C0"
 
@@ -287,3 +292,14 @@ class TabStore:
     def set_setting(self, key: str, value: Any) -> None:
         self.settings[key] = value
         self._touch()
+
+    # --- 보기 모드 ----------------------------------------------------
+    def get_view_mode(self) -> str:
+        """저장된 파일 보기 방식(자세히·목록·작은/보통/큰 아이콘)."""
+        return normalize_view_mode(self.get_setting(VIEW_MODE_SETTING, DEFAULT_VIEW_MODE))
+
+    def set_view_mode(self, mode: str) -> str:
+        """보기 방식을 저장한다. 모르는 값은 '자세히'로 돌린다."""
+        normalized = normalize_view_mode(mode)
+        self.set_setting(VIEW_MODE_SETTING, normalized)
+        return normalized

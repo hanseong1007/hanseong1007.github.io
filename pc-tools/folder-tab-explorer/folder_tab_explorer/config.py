@@ -14,6 +14,38 @@ APP_NAME = "FolderTabExplorer"
 ENV_HOME = "FOLDER_TAB_EXPLORER_HOME"
 ENV_CONFIG = "FOLDER_TAB_EXPLORER_CONFIG"
 
+# 파일 보기 방식(윈도우 탐색기의 보기 메뉴와 같은 다섯 가지).
+VIEW_DETAILS = "details"
+VIEW_LIST = "list"
+VIEW_SMALL_ICONS = "small_icons"
+VIEW_MEDIUM_ICONS = "medium_icons"
+VIEW_LARGE_ICONS = "large_icons"
+VIEW_MODES: tuple[tuple[str, str], ...] = (
+    (VIEW_DETAILS, "자세히"),
+    (VIEW_LIST, "목록"),
+    (VIEW_SMALL_ICONS, "작은 아이콘"),
+    (VIEW_MEDIUM_ICONS, "보통 아이콘"),
+    (VIEW_LARGE_ICONS, "큰 아이콘"),
+)
+DEFAULT_VIEW_MODE = VIEW_DETAILS
+VIEW_MODE_SETTING = "view_mode"
+_VIEW_KEYS = {key for key, _ in VIEW_MODES}
+
+
+def normalize_view_mode(mode: object) -> str:
+    """모르는 값이면 기본값(자세히)으로 돌린다."""
+    text = str(mode or "").strip().lower()
+    return text if text in _VIEW_KEYS else DEFAULT_VIEW_MODE
+
+
+def view_mode_label(mode: object) -> str:
+    """보기 모드의 한글 이름(자세히 · 목록 · 작은/보통/큰 아이콘)."""
+    key = normalize_view_mode(mode)
+    for value, label in VIEW_MODES:
+        if value == key:
+            return label
+    return VIEW_MODES[0][1]
+
 
 def config_dir() -> Path:
     env = os.environ.get(ENV_CONFIG)

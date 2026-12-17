@@ -177,6 +177,40 @@ QTreeWidget#fileList::item:selected {{
     background: #E5F1FB;
     color: #005A9E;
 }}
+QToolButton#viewMenuBtn {{
+    background: #FFFFFF;
+    border: 1px solid #D7D7D7;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 13px;
+    color: #1B1B1B;
+}}
+QToolButton#viewMenuBtn:hover {{
+    background: #F7F7F7;
+    border-color: #B9B9B9;
+}}
+QToolButton#viewMenuBtn::menu-indicator {{
+    image: none;
+    width: 0px;
+}}
+QListWidget#iconFileList {{
+    background: #FFFFFF;
+    border: none;
+    outline: none;
+}}
+QListWidget#iconFileList::item {{
+    padding: 3px 2px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+}}
+QListWidget#iconFileList::item:hover {{
+    background: #F5F5F5;
+}}
+QListWidget#iconFileList::item:selected {{
+    background: #E5F1FB;
+    color: #005A9E;
+    border: 1px solid #B7DCF4;
+}}
 QHeaderView::section {{
     background: #FFFFFF;
     border: none;

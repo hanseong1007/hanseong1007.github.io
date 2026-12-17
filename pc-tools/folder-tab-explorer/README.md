@@ -13,7 +13,9 @@
 3. 지금 보고 있는 폴더를 탭으로 만들려면 **현재 폴더 등록** 버튼을 누릅니다.
    다른 폴더를 고르려면 **탭 추가** 버튼을 누릅니다.
 4. 탭을 **오른쪽 클릭**하면 이름 바꾸기 · 폴더 경로 변경 · 색상 변경 · 순서 이동 · 새 창/탐색기에서 열기 · 탭 삭제를 할 수 있습니다.
-5. 끄고 다시 켜도 탭과 마지막 폴더, 창 크기, 정렬 상태가 그대로 남습니다.
+5. 파일 목록을 보는 방식은 툴바의 **보기** 버튼(`보기: 자세히 ▾`)이나 목록 빈 곳 **우클릭 → 보기** 에서
+   **자세히 · 목록 · 작은 아이콘 · 보통 아이콘 · 큰 아이콘** 중에 고릅니다. 고른 보기는 다음에 켜도 그대로입니다.
+6. 끄고 다시 켜도 탭과 마지막 폴더, 창 크기, 정렬 상태, 보기 방식이 그대로 남습니다.
 
 ## 탭 바
 
@@ -31,6 +33,14 @@
 - **내비게이션**: `←` 뒤로, `→` 앞으로, `↑` 상위 폴더, `↻` 새로고침, `🏠` 등록 폴더로
 - **경로**: 클릭 가능한 경로(빵가루)와 직접 입력(✏️ 버튼 또는 `Ctrl+L`)
 - **검색**: 오른쪽 위 검색창에서 파일 이름으로 바로 걸러 보기 — **하위 폴더까지 재귀 검색**하고(배경 스레드에서 돌아 큰 폴더·네트워크 드라이브에서도 화면이 멈추지 않음 · 타이핑을 잠시 멈추면 한 번에 검색), **탭마다 검색어와 결과를 따로 기억**합니다. 검색 결과에는 **위치** 열로 상대 폴더 경로가 보이고, 두 번 클릭하면 파일은 열리고 폴더는 그 안으로 들어갑니다.
+- **보기**: 툴바의 `보기: 자세히 ▾` 버튼(또는 목록 빈 곳 우클릭 → **보기**)으로 윈도우 탐색기처럼 보기 방식을 바꿉니다.
+  - **자세히**(기본): 이름 · 수정한 날짜 · 유형 · 크기 열 표(검색 시 **위치** 열 추가)
+  - **목록**: 작은 아이콘 + 이름이 위에서 아래로, 한 칸이 차면 옆 칸으로 이어지는 다단 목록
+  - **작은 아이콘**(24px) · **보통 아이콘**(48px) · **큰 아이콘**(96px): 격자 보기
+  - 보통·큰 아이콘 보기에서는 이미지 파일은 실제 그림(썸네일)으로, 윈도우에서는 `.btw` 라벨·PDF·오피스 문서 등도
+    셸 썸네일이 있으면 그림으로 보여 주고, 없으면 확장자 아이콘을 씁니다. 썸네일은 배경에서 만들어
+    폴더를 옮기거나 검색할 때 화면이 멈추지 않습니다.
+  - 보기를 바꿔도 고른 항목, 미리 보기, 검색 결과, 더블클릭/`Enter` 열기, 우클릭 메뉴, `F2`·`Del` 단축키가 그대로 이어집니다.
 - **목록**: 이름 · 수정한 날짜 · 유형 · 크기 열 정렬(탭마다 따로 기억), 윈도우 기본 아이콘
 - **왼쪽 사이드바**: 고정 탭 목록 + 내 PC 드라이브
 - **미리 보기(오른쪽)**: 이미지 썸네일(PNG/JPG/BMP/GIF/WEBP), 텍스트(TXT/CSV/JSON/LOG/MD …), 파일 정보
@@ -43,6 +53,7 @@
 
 | 키 | 하는 일 |
 | --- | --- |
+| `Enter` | 선택한 폴더 열기 / 파일 열기 (모든 보기 모드) |
 | `F2` | 이름 바꾸기 |
 | `Del` | 휴지통으로 보내기 |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | 복사 / 잘라내기 / 붙여넣기 |
@@ -65,6 +76,7 @@
 
 (리눅스·맥에서는 `~/.config/FolderTabExplorer/tabs.json`, `~/Library/Application Support/FolderTabExplorer/tabs.json`)
 
+`settings` 안에 창 크기·정렬(`sort_column`, `sort_order`)과 함께 마지막 **보기 방식**(`view_mode`: `details` · `list` · `small_icons` · `medium_icons` · `large_icons`)이 저장됩니다.
 환경변수 `FOLDER_TAB_EXPLORER_HOME` 으로 저장 위치를 바꿀 수 있습니다(테스트용).
 파일을 지우면 다음 실행 때 기본 탭(바탕화면 · 문서 · 다운로드)으로 새로 시작합니다.
 
@@ -73,7 +85,7 @@
 ```bash
 pip install -r requirements.txt
 python main.py                     # 실행
-python -m pytest -q                # 자동 테스트(126개)
+python -m pytest -q                # 자동 테스트(175개)
 python tools/make_preview.py out.png   # 오프스크린 화면 캡처
 ```
 
@@ -90,15 +102,14 @@ python tools/make_preview.py out.png   # 오프스크린 화면 캡처
 
 ```bash
 pip install pyinstaller
-pyinstaller --noconfirm --clean --onefile --windowed --name 폴더탭탐색기 main.py
+pyinstaller --noconfirm --clean --onedir --windowed --name 폴더탭탐색기 main.py
 ```
+
+`dist\폴더탭탐색기\` 폴더 안에 `폴더탭탐색기.exe` 와 `_internal\` 이 함께 만들어집니다.
+이 폴더를 통째로 압축해 옮기면 설치 없이 어느 PC 에서나 실행됩니다.
 
 ### 3) GitHub Actions 로 자동 빌드
 
-워크플로 파일은 `build\build-folder-explorer.workflow.yml` 에 있습니다.
-GitHub 저장소의 **Add file → Create new file** 에서 파일 이름을
-`.github/workflows/build-folder-explorer.yml` 로 하고 내용을 그대로 붙여 넣은 뒤 커밋하면,
-**Actions → Build Folder Tab Explorer → Run workflow** 로 윈도우에서 빌드해 `.exe` 를 내려받을 수 있습니다.
-
-> 연결된 GitHub 앱에 워크플로 작성 권한이 없어 이 파일만은 자동으로 올리지 못했습니다.
-> 권한을 켜거나 위 방법으로 파일을 한 번 올려 두면 이후에는 자동으로 빌드됩니다.
+저장소의 `.github/workflows/build-folder-explorer.yml` 워크플로가 `pc-tools/folder-tab-explorer/` 가 바뀔 때마다
+`windows-latest` 에서 테스트를 돌린 뒤 `--onedir` 포터블 폴더를 빌드해 **`folder-tab-explorer-portable`** 아티팩트로 올립니다.
+**Actions → Build Folder Tab Explorer (Windows exe) → 실행 기록 → Artifacts → folder-tab-explorer-portable** 에서 내려받을 수 있습니다.

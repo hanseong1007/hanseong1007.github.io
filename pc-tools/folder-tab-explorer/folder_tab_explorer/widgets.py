@@ -1,21 +1,27 @@
 """탭 바 · 경로 표시줄 · 미리 보기 창 같은 화면 부품."""
 from __future__ import annotations
 
+from functools import cmp_to_key
 from pathlib import Path
 
 from PySide6.QtCore import QFileInfo, QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFileIconProvider,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListView,
+    QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QToolButton,
+    QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -61,6 +67,111 @@ def entry_icon(entry: Entry) -> QIcon:
         cached = _ICON_PROVIDER.icon(QFileInfo(str(entry.path)))
         _ICON_CACHE[key] = cached
     return cached
+
+
+LIST_ICON_SIZE = 20
+# 보기 모드별 아이콘 크기와 칸(grid) 크기 — 윈도우 탐색기의 작은/보통/큰 아이콘에 맞춘다.
+ICON_VIEW_SETTINGS: dict[str, dict[str, object]] = {
+    "small_icons": {"icon": 24, "grid": (112, 52), "wrap": False},
+    "medium_icons": {"icon": 48, "grid": (124, 78), "wrap": True},
+    "large_icons": {"icon": 96, "grid": (140, 148), "wrap": True},
+}
+# 썸네일은 보통·큰 아이콘 보기에서만 쓴다. 생성 해상도는 표시 크기의 2배(고해상도 화면 대비).
+THUMBNAIL_MODES = ("medium_icons", "large_icons")
+THUMBNAIL_SIZES = {"medium_icons": 96, "large_icons": 192}
+_SHELL_THUMBNAIL_SKIP_EXTS = fileops.TEXT_EXTS | {".exe", ".lnk", ".ico", ".url", ".sys", ".dll"}
+
+# 썸네일 캐시: (경로, 수정시각, 크기) → QImage 또는 None(썸네일 없음)
+_THUMB_CACHE: dict[tuple[str, float, int], QImage | None] = {}
+_THUMB_CACHE_LIMIT = 1500
+
+
+def thumbnail_cache_key(entry: Entry, size: int) -> tuple[str, float, int]:
+    return (str(entry.path), float(entry.mtime), int(size))
+
+
+def cached_thumbnail(entry: Entry, size: int) -> tuple[bool, QImage | None]:
+    """(캐시에 있는지, 썸네일 이미지) — 캐시에 있으면 다시 만들지 않는다."""
+    key = thumbnail_cache_key(entry, size)
+    if key in _THUMB_CACHE:
+        return True, _THUMB_CACHE[key]
+    return False, None
+
+
+def store_thumbnail(entry: Entry, size: int, image: QImage | None) -> None:
+    if len(_THUMB_CACHE) >= _THUMB_CACHE_LIMIT:
+        _THUMB_CACHE.clear()
+    _THUMB_CACHE[thumbnail_cache_key(entry, size)] = image
+
+
+def clear_thumbnail_cache() -> None:
+    _THUMB_CACHE.clear()
+
+
+def extract_thumbnail(entry: Entry, size: int) -> QImage | None:
+    """보통·큰 아이콘 보기에 쓸 썸네일을 만든다. 없으면 None.
+
+    * 일반 이미지 파일: QImageReader 로 줄여서 읽는다(원본을 다 펼치지 않음).
+    * 그 밖의 파일: 윈도우에서는 셸 썸네일 공급자(win_preview.get_shell_thumbnail).
+      결과는 캐시하므로 같은 파일을 다시 묻지 않는다. 배경 스레드에서만 부른다.
+    """
+    if entry.is_dir:
+        return None
+    if entry.is_image:
+        if entry.size > fileops.MAX_IMAGE_BYTES:
+            return None
+        try:
+            reader = QImageReader(str(entry.path))
+            reader.setAutoTransform(True)
+            source = reader.size()
+            if source.isValid() and not source.isEmpty():
+                reader.setScaledSize(
+                    source.scaled(QSize(size, size), Qt.AspectRatioMode.KeepAspectRatio)
+                )
+            image = reader.read()
+        except Exception:
+            return None
+        if image is not None and not image.isNull():
+            return image
+        return None
+    suffix = entry.path.suffix.lower()
+    if suffix in _SHELL_THUMBNAIL_SKIP_EXTS:
+        return None
+    if win_preview.is_windows():
+        try:
+            image = win_preview.get_shell_thumbnail(entry.path, size)
+        except Exception:
+            return None
+        if image is not None and not image.isNull():
+            return image
+    return None
+
+
+def compare_entries(a: Entry, b: Entry, column: int = 0) -> int:
+    """FileItem.__lt__(자세히 보기 정렬)와 같은 기준으로 두 항목을 비교한다."""
+    if column == 1:
+        return (a.mtime > b.mtime) - (a.mtime < b.mtime)
+    if column == 2:
+        left, right = a.type_name.lower(), b.type_name.lower()
+        return (left > right) - (left < right)
+    if column == 3:
+        return (a.size > b.size) - (a.size < b.size)
+    if column == 4:
+        left = (a.rel_dir, a.name.lower())
+        right = (b.rel_dir, b.name.lower())
+        return (left > right) - (left < right)
+    if a.is_dir != b.is_dir:
+        return -1 if a.is_dir else 1
+    left, right = a.name.lower(), b.name.lower()
+    return (left > right) - (left < right)
+
+
+def sorted_entries(entries: list[Entry], column: int = 0, order: int = 0) -> list[Entry]:
+    """아이콘·목록 보기 항목을 현재 정렬 기준(열, 오름/내림차순)으로 늘어놓는다."""
+    ordered = sorted(entries, key=cmp_to_key(lambda a, b: compare_entries(a, b, column)))
+    if int(order) == int(Qt.SortOrder.DescendingOrder.value):
+        ordered.reverse()
+    return ordered
 
 
 def color_dot(color: str, size: int = 8) -> QPixmap:
@@ -623,6 +734,120 @@ def _escape(text: str) -> str:
         .replace("<", "&lt;")
         .replace(">", "&gt;")
     )
+
+
+class FileTreeWidget(QTreeWidget):
+    """자세히 보기 표(QTreeWidget). Enter 를 누르면 현재 항목을 연다."""
+
+    enterPressed = Signal(object)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            item = self.currentItem()
+            if item is not None:
+                self.enterPressed.emit(item)
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+
+class IconFileItem(QListWidgetItem):
+    """목록·아이콘 보기의 한 칸. QTreeWidgetItem 처럼 .entry 를 들고 있다."""
+
+    def __init__(self, entry: Entry, mode: str = "small_icons") -> None:
+        super().__init__(entry.name)
+        self.entry = entry
+        self.setIcon(entry_icon(entry))
+        tooltip = f"{entry.name}\n{entry.path}"
+        if entry.rel_dir:
+            tooltip += f"\n위치: {entry.rel_dir}"
+        self.setToolTip(tooltip)
+        conf = ICON_VIEW_SETTINGS.get(mode)
+        if conf is not None:
+            self.setSizeHint(QSize(*conf["grid"]))  # type: ignore[misc]
+            self.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        else:
+            self.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+
+
+class FileListView(QListWidget):
+    """목록·작은/보통/큰 아이콘 보기를 모두 맡는 한 개의 목록 위젯."""
+
+    enterPressed = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("iconFileList")
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setMovement(QListView.Movement.Static)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.NoDragDrop)
+        self.setWrapping(True)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setUniformItemSizes(True)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._mode = "list"
+        self.set_mode("list")
+
+    def set_mode(self, mode: str) -> None:
+        """목록·아이콘 보기의 배치를 맞춘다."""
+        if mode not in ("list", "small_icons", "medium_icons", "large_icons"):
+            mode = "list"
+        self._mode = mode
+        self.setUpdatesEnabled(False)
+        try:
+            if mode == "list":
+                # 윈도우 탐색기 '목록' 처럼 작은 아이콘 + 이름이 위에서 아래로,
+                # 한 칸이 차면 옆 칸으로 이어지는 다단 목록.
+                self.setViewMode(QListView.ViewMode.ListMode)
+                self.setFlow(QListView.Flow.TopToBottom)
+                self.setGridSize(QSize())
+                self.setIconSize(QSize(LIST_ICON_SIZE, LIST_ICON_SIZE))
+                self.setWordWrap(False)
+                self.setSpacing(2)
+            else:
+                conf = ICON_VIEW_SETTINGS[mode]
+                self.setViewMode(QListView.ViewMode.IconMode)
+                self.setFlow(QListView.Flow.LeftToRight)
+                self.setGridSize(QSize(*conf["grid"]))  # type: ignore[misc]
+                icon_size = int(conf["icon"])  # type: ignore[arg-type]
+                self.setIconSize(QSize(icon_size, icon_size))
+                self.setWordWrap(bool(conf["wrap"]))
+                self.setSpacing(2)
+            if hasattr(self, "doItemsLayout"):
+                try:
+                    self.doItemsLayout()
+                except Exception:
+                    pass
+        finally:
+            self.setUpdatesEnabled(True)
+
+    def mode(self) -> str:
+        return self._mode
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            item = self.currentItem()
+            if item is not None:
+                self.enterPressed.emit(item)
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    def items(self) -> list[IconFileItem]:
+        return [self.item(index) for index in range(self.count())]
+
+    def item_for_path(self, path: str | Path) -> IconFileItem | None:
+        target = str(path)
+        for index in range(self.count()):
+            item = self.item(index)
+            if str(item.entry.path) == target:
+                return item
+        return None
 
 
 class FileItem(QTreeWidgetItem):
