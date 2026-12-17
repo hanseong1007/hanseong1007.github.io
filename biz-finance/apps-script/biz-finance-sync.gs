@@ -37,8 +37,8 @@ function handle_(body) {
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(LOCK_MS);
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (!ss) throw new Error('이 스크립트를 시트에 붙인 프로젝트에서 배포해 주세요');
+    var ss = openSheet_();
+    if (!ss) throw new Error('이 스크립트를 시트에 붙인 프로젝트에서 배포하거나, 스크립트 속성 sheet_id 에 시트 ID를 넣어 주세요');
     if (action === 'ping') {
       var cur = readDoc_(tab_(ss), norm_(body.doc));
       out = { ok: true, at: Date.now(), rev: cur ? cur.rev : 0 };
@@ -57,6 +57,15 @@ function handle_(body) {
   out.action = action;
   out.serverTime = Date.now();
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* 시트 열기 — 시트에 붙인 프로젝트면 그 시트, 아니면 스크립트 속성 sheet_id */
+function openSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) return ss;
+  var id = '';
+  try { id = String(PropertiesService.getScriptProperties().getProperty('sheet_id') || '').trim(); } catch (e) { id = ''; }
+  return id ? SpreadsheetApp.openById(id) : null;
 }
 
 /* ─────────── 시트 준비 ─────────── */
