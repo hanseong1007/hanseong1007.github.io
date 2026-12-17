@@ -1,0 +1,824 @@
+/* ============================================================
+   제품영양성분 — ui.js
+   화면 그리기 · 입력 · 라벨 미리보기 · 내려받기 · 인쇄
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var C = global.NL, D = C.Data, L = C.Label, S = C.Sync, Store = C.Store;
+  var $ = C.$, $$ = C.$$;
+
+  var UI = {
+    view: 'list',
+    curId: null,
+    draft: null,
+    selId: null,
+    lang: 'ko',
+    basis: 'serving',
+    search: '',
+    print: { cols: 2, rows: 4, qty: 8, gap: 3, cut: true, lang: 'ko', id: null, auto: true },
+    _saveTimer: null
+  };
+
+  /* ─────────── 작은 도구 ─────────── */
+  function toast(msg, ms) {
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(t._t);
+    t._t = setTimeout(function () { t.classList.remove('on'); }, ms || 2200);
+  }
+  function confirmBox(title, msg, okLabel, danger) {
+    return new Promise(function (resolve) {
+      var root = $('#modalRoot');
+      root.innerHTML = '<div class="modal-bg"><div class="modal"><h3>' + C.esc(title) + '</h3><p>' + msg +
+        '</p><div class="row"><button class="btn" id="mNo">취소</button><button class="btn ' +
+        (danger ? 'danger' : 'primary') + '" id="mYes">' + C.esc(okLabel || '확인') + '</button></div></div></div>';
+      function close(v) { root.innerHTML = ''; resolve(v); }
+      $('#mNo').onclick = function () { close(false); };
+      $('#mYes').onclick = function () { close(true); };
+      root.querySelector('.modal-bg').addEventListener('click', function (e) {
+        if (e.target === e.currentTarget) close(false);
+      });
+    });
+  }
+  function productName(p) { return (p.koName || p.enName || '(이름 없음)'); }
+  function safeName(s) { return String(s || 'label').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40); }
+  function byId(id) {
+    return (Store.state.products || []).filter(function (p) { return p.id === id; })[0] || null;
+  }
+  function sorted() {
+    return (Store.state.products || []).slice().sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+  }
+
+  /* ─────────── 화면 전환 ─────────── */
+  function go(view) {
+    UI.view = view;
+    $$('.view').forEach(function (v) { v.hidden = (v.id !== 'v-' + view); });
+    $$('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.go === view || (view === 'edit' && b.dataset.go === 'list')); });
+    var ui = C.readJSON(C.LS.ui, null) || {};
+    ui.view = view; ui.selId = UI.selId; ui.lang = UI.lang; ui.basis = UI.basis;
+    C.writeJSON(C.LS.ui, ui);
+    if (view === 'list') renderList();
+    if (view === 'label') renderLabel();
+    if (view === 'print') renderPrint();
+    if (view === 'set') renderSettings();
+    window.scrollTo(0, 0);
+  }
+
+  /* ─────────── 제품 목록 ─────────── */
+  function renderList() {
+    var list = sorted();
+    var q = UI.search.trim().toLowerCase();
+    if (q) {
+      list = list.filter(function (p) {
+        return (p.koName + ' ' + p.enName + ' ' + p.category).toLowerCase().indexOf(q) >= 0;
+      });
+    }
+    var box = $('#prodList');
+    box.innerHTML = list.map(function (p) {
+      var v = D.valuesAt(p, 'total').values;
+      var meta = [];
+      meta.push('총 ' + L.fmtVal(p.total, p.unit));
+      if (p.serving > 0) meta.push('1회 ' + L.fmtVal(p.serving, p.unit));
+      meta.push('열량 ' + C.fmtInt(v.kcal) + ' kcal');
+      var initial = (p.koName || p.enName || '?').slice(0, 1);
+      return '<div class="prod" data-open="' + p.id + '">' +
+        '<div class="ico">' + C.esc(initial) + '</div>' +
+        '<div class="body">' +
+        '<div class="nm">' + C.esc(productName(p)) + '</div>' +
+        (p.enName ? '<div class="en">' + C.esc(p.enName) + '</div>' : '') +
+        '<div class="meta">' + meta.map(function (m) { return '<i>' + C.esc(m) + '</i>'; }).join('') + '</div>' +
+        '</div>' +
+        '<div class="acts">' +
+        '<button class="icon-btn" data-copy="' + p.id + '" title="복사">⧉</button>' +
+        '<button class="icon-btn" data-del="' + p.id + '" title="삭제">🗑</button>' +
+        '</div></div>';
+    }).join('');
+    $('#listEmpty').hidden = !(sorted().length === 0);
+    if (q && list.length === 0) {
+      $('#prodList').innerHTML = '<p class="hint center">“' + C.esc(UI.search) + '” 로 찾은 제품이 없어요.</p>';
+    }
+  }
+
+  function newProduct() {
+    var p = D.normalizeProduct({
+      koName: '', enName: '', category: '',
+      total: 100, unit: 'g', serving: 0, basis: '100g',
+      n: { kcal: 0, sodium: 0, carb: 0, sugar: 0, addedSugar: 0, fat: 0, transFat: 0, satFat: 0, cholesterol: 0, protein: 0 },
+      custom: [], optional: [],
+      style: { layout: 'vertical', scale: 1, bg: 'white', border: 2, showName: true }
+    });
+    p.id = C.uid('p');
+    p.updatedAt = Date.now();
+    Store.state.products.unshift(p);
+    Store.save();
+    openEditor(p.id);
+    setTimeout(function () { $('#fKoName').focus(); }, 120);
+  }
+
+  function copyProduct(id) {
+    var src = byId(id);
+    if (!src) return;
+    var p = JSON.parse(JSON.stringify(src));
+    p.id = C.uid('p');
+    p.koName = src.koName ? src.koName + ' 사본' : '';
+    p.enName = src.enName ? src.enName + ' copy' : '';
+    p.updatedAt = Date.now();
+    Store.state.products.unshift(p);
+    Store.save();
+    S.schedule();
+    renderList();
+    toast('복사했어요');
+  }
+
+  async function deleteProduct(id) {
+    var p = byId(id);
+    if (!p) return;
+    var ok = await confirmBox('제품을 지울까요?', '<b>' + C.esc(productName(p)) + '</b> 을(를) 지웁니다. 되돌릴 수 없어요.',
+      '지우기', true);
+    if (!ok) return;
+    Store.state.products = Store.state.products.filter(function (x) { return x.id !== id; });
+    Store.state.tomb[id] = Date.now();
+    if (UI.curId === id) UI.curId = null;
+    if (UI.selId === id) UI.selId = null;
+    await Store.saveNow();
+    S.schedule();
+    renderList();
+    toast('지웠어요');
+  }
+
+  /* ─────────── 편집 ─────────── */
+  var FIELDS = {
+    fKoName: 'koName', fEnName: 'enName', fCat: 'category',
+    fIngKo: 'ingredientsKo', fIngEn: 'ingredientsEn',
+    fAllKo: 'allergenKo', fAllEn: 'allergenEn',
+    fStoKo: 'storageKo', fStoEn: 'storageEn',
+    fMakKo: 'makerKo', fMakEn: 'makerEn'
+  };
+
+  function openEditor(id) {
+    var p = byId(id);
+    if (!p) return;
+    UI.curId = id;
+    UI.draft = JSON.parse(JSON.stringify(p));
+    go('edit');
+    fillEditor();
+  }
+
+  function fillEditor() {
+    var d = UI.draft;
+    if (!d) return;
+    Object.keys(FIELDS).forEach(function (fid) { $('#' + fid).value = d[FIELDS[fid]] || ''; });
+    $('#fTotal').value = d.total || '';
+    $('#fUnit').value = d.unit;
+    $('#fServing').value = d.serving > 0 ? d.serving : '';
+    $$('#basisSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.basis === d.basis); });
+    $('#basisTag').textContent = d.basis === '100g' ? ('100 ' + d.unit + '/ml 당') : '총 내용량 기준';
+    $('#fShowName').checked = d.style.showName !== false;
+    $$('#scaleSeg button').forEach(function (b) { b.classList.toggle('on', Number(b.dataset.scale) === d.style.scale); });
+    $$('#bgSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.bg === d.style.bg); });
+    $$('#borderSeg button').forEach(function (b) { b.classList.toggle('on', Number(b.dataset.border) === d.style.border); });
+    renderLayoutGrid();
+    renderNutInputs();
+    updateHints();
+    updateMini();
+    setSaveState('저장됨');
+  }
+
+  function renderLayoutGrid() {
+    var d = UI.draft;
+    $('#layoutGrid').innerHTML = Object.keys(D.LAYOUTS).map(function (k) {
+      var l = D.LAYOUTS[k];
+      return '<div class="lay' + (d.style.layout === k ? ' on' : '') + '" data-lay="' + k + '">' +
+        '<div class="bar"></div><div class="nm">' + C.esc(l.name) + '</div><div class="ds">' + C.esc(l.desc) + '</div></div>';
+    }).join('');
+  }
+
+  function renderNutInputs() {
+    var d = UI.draft;
+    $('#nutInputs').innerHTML = D.INPUT_KEYS.map(function (k) {
+      var n = D.N[k];
+      return '<div class="nut"><div class="lb"><span>' + C.esc(n.ko) + '</span><em>' + C.esc(n.unit) + '</em></div>' +
+        '<input data-nut="' + k + '" inputmode="decimal" value="' + (d.n[k] != null ? C.fmt1(d.n[k]) : '') + '" placeholder="0"></div>';
+    }).join('');
+
+    var rows = [];
+    (d.optional || []).forEach(function (k) {
+      var n = D.N[k];
+      if (!n) return;
+      rows.push('<div class="opt-row"><span class="nm">' + C.esc(n.ko) + ' <em style="font-style:normal;color:#5d6f66;font-weight:500">(' + C.esc(n.unit) + ')</em></span>' +
+        '<input data-opt="' + k + '" inputmode="decimal" value="' + (d.n[k] != null ? C.fmt1(d.n[k]) : '') + '" placeholder="0">' +
+        '<button class="del" data-delopt="' + k + '" title="빼기">✕</button></div>');
+    });
+    (d.custom || []).forEach(function (c) {
+      rows.push('<div class="opt-row"><span class="nm">' + C.esc(c.ko || c.en) + ' <em style="font-style:normal;color:#5d6f66;font-weight:500">(' + C.esc(c.unit) + ')</em></span>' +
+        '<input data-cust="' + c.id + '" inputmode="decimal" value="' + (d.n['c_' + c.id] != null ? C.fmt1(d.n['c_' + c.id]) : '') + '" placeholder="0">' +
+        '<button class="del" data-delcust="' + c.id + '" title="빼기">✕</button></div>');
+    });
+    $('#optBox').innerHTML = rows.join('');
+  }
+
+  function updateHints() {
+    var d = UI.draft;
+    var fs = D.servingsOf(d);
+    $('#hintServing').innerHTML = d.serving > 0 && fs > 0
+      ? '총 <b>' + C.fmt1(Math.round(fs * 10) / 10) + '회</b> 제공 · 1회 제공량 ' + L.fmtVal(d.serving, d.unit)
+      : '1회 제공량을 비우면 라벨은 <b>총 내용량</b> 기준으로 표시돼요.';
+
+    var v = D.valuesAt(d, 'total').values;
+    var per = D.valuesAt(d, '100g').values;
+    var srv = fs > 0 ? D.valuesAt(d, 'serving').values : null;
+    var basics = ['kcal', 'sodium', 'carb', 'fat', 'protein'];
+    var lines = basics.map(function (k) {
+      var u = D.N[k].unit;
+      if (fs > 0) return D.N[k].ko + ' ' + L.fmtVal(per[k], u) + ' → 1회 ' + L.fmtVal(srv[k], u);
+      return D.N[k].ko + ' ' + L.fmtVal(per[k], u) + ' → 총 ' + L.fmtVal(v[k], u);
+    });
+    $('#hintConvert').innerHTML = (d.basis === '100g'
+      ? '<b>100 ' + d.unit + ' 당</b> 값이에요. '
+      : '<b>총 내용량(' + C.fmt1(d.total) + ' ' + d.unit + ')</b> 값이에요. ') + lines.slice(0, 4).join(' · ');
+  }
+
+  function setSaveState(txt) { $('#saveState').textContent = txt; }
+
+  function readEditor(soft) {
+    var d = UI.draft;
+    if (!d) return;
+    Object.keys(FIELDS).forEach(function (fid) {
+      var el = $('#' + fid);
+      if (el) d[FIELDS[fid]] = el.value;
+    });
+    d.total = C.num($('#fTotal').value) || 0;
+    d.unit = $('#fUnit').value === 'ml' ? 'ml' : 'g';
+    d.serving = C.num($('#fServing').value) || 0;
+    d.style.showName = $('#fShowName').checked;
+    $$('#nutInputs input[data-nut]').forEach(function (el) { d.n[el.dataset.nut] = C.num(el.value); });
+    $$('#optBox input[data-opt]').forEach(function (el) { d.n[el.dataset.opt] = C.num(el.value); });
+    $$('#optBox input[data-cust]').forEach(function (el) { d.n['c_' + el.dataset.cust] = C.num(el.value); });
+    d.updatedAt = Date.now();
+    if (soft === 'name') { /* 이름은 그대로 */ }
+  }
+
+  function touch() {
+    readEditor();
+    var d = UI.draft;
+    var p = byId(d.id);
+    if (!p) return;
+    var idx = Store.state.products.indexOf(p);
+    Store.state.products[idx] = JSON.parse(JSON.stringify(d));
+    setSaveState('저장 중…');
+    Store.save();
+    S.schedule(1500);
+    clearTimeout(UI._saveTimer);
+    UI._saveTimer = setTimeout(function () {
+      Store.saveNow().then(function () { setSaveState('저장됨'); });
+    }, 600);
+    updateHints();
+    updateMini();
+  }
+
+  function updateMini() {
+    var d = UI.draft;
+    if (!d) return;
+    var box = $('#editPreview');
+    if (!box) return;
+    var opt = labelOpt(d, UI.lang);
+    box.className = 'mini-sheet' + (opt.bg === 'transparent' ? ' transparent' : '');
+    box.style.width = (opt.layout === 'horizontal' ? 230 : opt.layout === 'compact' ? 150 : 150) + 'px';
+    box.innerHTML = L.previewSvg(d, opt);
+  }
+
+  function setBasis(basis) {
+    var d = UI.draft;
+    if (!d || d.basis === basis) return;
+    Object.keys(D.N).forEach(function (k) {
+      if (d.n[k] == null) return;
+      d.n[k] = Math.round(D.convert(d.n[k], d.basis, basis, d.total) * 100) / 100;
+    });
+    (d.custom || []).forEach(function (c) {
+      var key = 'c_' + c.id;
+      if (d.n[key] == null) return;
+      d.n[key] = Math.round(D.convert(d.n[key], d.basis, basis, d.total) * 100) / 100;
+    });
+    d.basis = basis;
+    $$('#basisSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.basis === basis); });
+    $('#basisTag').textContent = basis === '100g' ? ('100 ' + d.unit + '/ml 당') : '총 내용량 기준';
+    renderNutInputs();
+    touch();
+  }
+
+  /* ─────────── 선택 영양소 추가 ─────────── */
+  function openAddNutrient() {
+    var d = UI.draft;
+    var free = D.OPTIONAL_KEYS.filter(function (k) { return (d.optional || []).indexOf(k) < 0; });
+    var root = $('#modalRoot');
+    root.innerHTML = '<div class="modal-bg"><div class="modal"><h3>선택 영양소 추가</h3>' +
+      '<p>값이 있는 영양소만 라벨에 표시돼요.</p>' +
+      '<div class="presets" id="pickNut">' + free.map(function (k) {
+        return '<button data-pick="' + k + '">' + C.esc(D.N[k].ko) + '</button>';
+      }).join('') + '<button data-pick="__custom">＋ 직접 입력</button></div>' +
+      '<div id="customForm" hidden>' +
+      '<div class="grid2"><div><label>국문 이름</label><input id="cKo" class="in" placeholder="예) 오메가3"></div>' +
+      '<div><label>영문 이름</label><input id="cEn" class="in" placeholder="e.g. Omega-3"></div></div>' +
+      '<div class="grid3"><div><label>단위</label><input id="cUnit" class="in" value="mg"></div>' +
+      '<div><label>국문 기준치</label><input id="cKoDv" class="in num" placeholder="0"></div>' +
+      '<div><label>영문 기준치</label><input id="cEnDv" class="in num" placeholder="0"></div></div>' +
+      '<button class="btn primary wide" id="cAdd" style="margin-top:10px">추가</button></div>' +
+      '<div class="row"><button class="btn wide" id="mClose">닫기</button></div></div></div>';
+
+    function close() { root.innerHTML = ''; }
+    $('#mClose').onclick = close;
+    root.querySelector('.modal-bg').addEventListener('click', function (e) { if (e.target === e.currentTarget) close(); });
+    $('#pickNut').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pick]');
+      if (!b) return;
+      if (b.dataset.pick === '__custom') { $('#customForm').hidden = false; return; }
+      d.optional = (d.optional || []).concat([b.dataset.pick]);
+      close(); renderNutInputs(); touch();
+    });
+    $('#cAdd').onclick = function () {
+      var c = {
+        id: C.uid('c'), ko: $('#cKo').value.trim(), en: $('#cEn').value.trim(),
+        unit: $('#cUnit').value.trim() || 'g', koDv: C.num($('#cKoDv').value), enDv: C.num($('#cEnDv').value)
+      };
+      if (!c.ko && !c.en) { toast('이름을 넣어 주세요'); return; }
+      d.custom = (d.custom || []).concat([c]);
+      close(); renderNutInputs(); touch();
+    };
+  }
+
+  /* ─────────── 라벨 옵션 ─────────── */
+  function labelOpt(p, lang) {
+    var st = (p && p.style) || {};
+    return {
+      lang: lang || UI.lang,
+      layout: st.layout || 'vertical',
+      scale: st.scale || 1,
+      bg: st.bg || 'white',
+      border: st.border == null ? 2 : st.border,
+      basis: UI.basis,
+      showName: st.showName !== false
+    };
+  }
+
+  function currentForLabel() {
+    var p = byId(UI.selId) || sorted()[0] || null;
+    if (p && !UI.selId) UI.selId = p.id;
+    return p;
+  }
+
+  /* ─────────── 라벨 화면 ─────────── */
+  function renderLabel() {
+    var list = sorted();
+    var sel = $('#selProduct');
+    sel.innerHTML = list.length
+      ? list.map(function (p) { return '<option value="' + p.id + '">' + C.esc(productName(p)) + (p.enName ? ' · ' + C.esc(p.enName) : '') + '</option>'; }).join('')
+      : '<option value="">제품이 없어요</option>';
+    var p = currentForLabel();
+    if (!p) {
+      $('#labelPreview').innerHTML = '<p class="hint center" style="padding:36px 10px">먼저 <b>제품</b> 탭에서 제품을 만들어 주세요.</p>';
+      $('#labelMeta').textContent = '';
+      return;
+    }
+    sel.value = p.id;
+    $$('#langSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.lang === UI.lang); });
+    var opt = labelOpt(p, UI.lang);
+    var stage = $('#labelPreview');
+    stage.className = 'sheet' + (opt.bg === 'transparent' ? ' transparent' : '');
+    stage.style.maxWidth = (opt.w || 0) + 'px';
+    stage.innerHTML = L.previewSvg(p, opt);
+    var b = L.build(p, opt);
+    stage.style.maxWidth = Math.min(520, Math.round(b.w * 4.6)) + 'px';
+
+    var fs = D.servingsOf(p);
+    var meta = [];
+    meta.push(D.LAYOUTS[opt.layout].name);
+    meta.push('국문 ' + p.total + ' ' + p.unit);
+    if (fs > 0) meta.push('1회 ' + p.serving + ' ' + p.unit + ' · ' + C.fmt1(Math.round(fs * 10) / 10) + '회');
+    meta.push(UI.basis === 'serving' && fs > 0 ? '1회 제공량 기준' : UI.basis === '100g' ? '100 ' + p.unit + ' 기준' : '총 내용량 기준');
+    $('#labelMeta').textContent = meta.join(' · ');
+    $('#pngBg').value = opt.bg;
+    $('#selBasis').value = UI.basis;
+  }
+
+  /* ─────────── 내려받기 ─────────── */
+  function triggerDownload(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename; a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+  }
+
+  function svgDataUrl(svgStr) {
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+  }
+
+  function exportPng() {
+    var p = byId(UI.selId);
+    if (!p) { toast('제품을 먼저 골라 주세요'); return; }
+    var mult = Number($('#pngScale').value) || 3;
+    var bg = $('#pngBg').value;
+    var opt = Object.assign(labelOpt(p, UI.lang), { bg: bg });
+    var box = L.build(p, opt);
+    var pxPerMm = (96 / 25.4) * mult;
+    var W = Math.round(box.w * pxPerMm), H = Math.round(box.h * pxPerMm);
+    var svgStr = L.svg(p, opt, pxPerMm);
+    var img = new Image();
+    img.onload = function () {
+      var cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      var ctx = cv.getContext('2d');
+      if (bg !== 'transparent') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); }
+      ctx.drawImage(img, 0, 0, W, H);
+      cv.toBlob(function (blob) {
+        if (!blob) { toast('PNG를 만들지 못했어요'); return; }
+        triggerDownload(blob, safeName(productName(p)) + '_' + (UI.lang === 'both' ? '국영문' : UI.lang === 'en' ? '영문' : '국문') + '_' + W + 'x' + H + '.png');
+        toast('PNG를 저장했어요 · ' + W + '×' + H);
+      }, 'image/png');
+    };
+    img.onerror = function () { toast('PNG를 만들지 못했어요'); };
+    img.src = svgDataUrl(svgStr);
+  }
+
+  function exportSvg() {
+    var p = byId(UI.selId);
+    if (!p) { toast('제품을 먼저 골라 주세요'); return; }
+    var opt = labelOpt(p, UI.lang);
+    var box = L.build(p, opt);
+    var svgStr = L.svg(p, opt, 0).replace('<svg ', '<svg width="' + C.fmt1(Math.round(box.w * 10) / 10) + 'mm" height="' + C.fmt1(Math.round(box.h * 10) / 10) + 'mm" ');
+    var blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    triggerDownload(blob, safeName(productName(p)) + '_' + (UI.lang === 'both' ? '국영문' : UI.lang === 'en' ? '영문' : '국문') + '.svg');
+    toast('SVG를 저장했어요');
+  }
+
+  function exportJson() {
+    var data = { app: 'nutrition-label', v: 1, exportedAt: new Date().toISOString(), products: Store.state.products };
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    triggerDownload(blob, '제품영양성분_백업_' + new Date().toISOString().slice(0, 10) + '.json');
+    toast('백업 파일을 저장했어요');
+  }
+
+  async function importJson(file) {
+    if (!file) return;
+    try {
+      var txt = await file.text();
+      var j = JSON.parse(txt);
+      var arr = Array.isArray(j) ? j : (j.products || []);
+      if (!arr.length) { toast('불러올 제품이 없어요'); return; }
+      var ok = await confirmBox('불러올까요?', '제품 <b>' + arr.length + '개</b>를 지금 목록에 합칩니다. 같은 제품은 더 최근 것이 남아요.', '불러오기');
+      if (!ok) return;
+      var inc = { v: 1, products: arr.map(function (x) { return D.normalizeProduct(x); }), tomb: {}, updatedAt: Date.now() };
+      /* 파일에서 불러온 제품은 지운 기록(tomb)보다 우선한다 — 백업 복원이 지워지지 않게 */
+      inc.products.forEach(function (x) { delete Store.state.tomb[x.id]; });
+      var merged = D.mergeStates(Store.state, inc);
+      Store.state.products = merged.products;
+      Store.state.tomb = merged.tomb;
+      await Store.saveNow();
+      S.schedule();
+      renderList();
+      toast(arr.length + '개 제품을 불러왔어요');
+    } catch (e) { toast('파일을 읽지 못했어요'); }
+  }
+
+  /* ─────────── 인쇄 ─────────── */
+  function printCfg() { return UI.print; }
+
+  function pagesHtml(p, opt, cols, rows, qty, gap, cut) {
+    var box = L.build(p, opt);
+    var per = Math.max(1, cols * rows);
+    var pages = Math.max(1, Math.ceil(qty / per));
+    var svgStr = L.svg(p, opt, 0);
+    var html = '';
+    var made = 0;
+    for (var pg = 0; pg < pages; pg++) {
+      var cells = '';
+      for (var i = 0; i < per && made < qty; i++, made++) {
+        cells += '<div class="cell' + (cut ? ' cut' : '') + '" style="width:' + box.w + 'mm;height:' + box.h + 'mm">' + svgStr + '</div>';
+      }
+      html += '<div class="sheet-page" style="grid-template-columns:repeat(' + cols + ',' + box.w + 'mm);grid-auto-rows:' + box.h + 'mm;gap:' + gap + 'mm;padding:0">' + cells + '</div>';
+    }
+    return { html: html, box: box, pages: pages };
+  }
+
+  function renderPrint() {
+    var list = sorted();
+    var sel = $('#prProduct');
+    sel.innerHTML = list.length
+      ? list.map(function (p) { return '<option value="' + p.id + '">' + C.esc(productName(p)) + '</option>'; }).join('')
+      : '<option value="">제품이 없어요</option>';
+    var p = byId(UI.print.id) || currentForLabel();
+    if (!p) {
+      $('#printPreview').innerHTML = '<p class="hint center">먼저 제품을 만들어 주세요.</p>';
+      $('#printInfo').textContent = '';
+      return;
+    }
+    UI.print.id = p.id;
+    sel.value = p.id;
+    $$('#prLang button').forEach(function (b) { b.classList.toggle('on', b.dataset.lang === UI.print.lang); });
+    var opt = labelOpt(p, UI.print.lang);
+    if (UI.print.auto) {
+      var f = fitCount(p, opt);
+      UI.print.cols = f.cols; UI.print.rows = f.rows; UI.print.qty = f.cols * f.rows;
+    }
+    $('#prCols').value = UI.print.cols;
+    $('#prRows').value = UI.print.rows;
+    $('#prQty').value = UI.print.qty;
+    $('#prGap').value = UI.print.gap;
+    $('#prCut').checked = UI.print.cut;
+    var r = pagesHtml(p, opt, UI.print.cols, UI.print.rows, UI.print.qty, UI.print.gap, UI.print.cut);
+    var contW = $('#printPreview').clientWidth || 340;
+    var pageW = 194 * 96 / 25.4, pageH = 281 * 96 / 25.4;
+    var k = Math.min(1, (contW - 4) / pageW);
+    $('#printPreview').innerHTML = '<div class="pp-page" style="width:' + Math.round(pageW * k) + 'px;height:' + Math.round(pageH * k) + 'px">' +
+      '<div class="pp-inner" style="width:' + Math.round(pageW) + 'px;height:' + Math.round(pageH) + 'px;transform:scale(' + k + ')">' + r.html + '</div></div>';
+    var perPage = UI.print.cols * UI.print.rows;
+    var fits = r.box.w * UI.print.cols + UI.print.gap * (UI.print.cols - 1) <= 194 && r.box.h * UI.print.rows + UI.print.gap * (UI.print.rows - 1) <= 281;
+    $('#printInfo').innerHTML = 'A4 한 장에 <b>' + perPage + '개</b> · 총 <b>' + r.pages + '장</b> (' + UI.print.qty + '개)' +
+      (fits ? '' : '<br><span style="color:#b3261e">라벨이 A4보다 커서 잘릴 수 있어요. 개수를 줄이거나 ‘A4 맞춤’을 눌러 주세요.</span>');
+    $$('#prPresets button').forEach(function (b) { b.classList.toggle('on', b.dataset.preset === UI.print.cols + ',' + UI.print.rows); });
+  }
+
+  function doPrint() {
+    var p = byId(UI.print.id);
+    if (!p) { toast('제품을 먼저 골라 주세요'); return; }
+    readPrintCfg();
+    var opt = labelOpt(p, UI.print.lang);
+    if (UI.print.auto) {
+      var f = fitCount(p, opt);
+      UI.print.cols = f.cols; UI.print.rows = f.rows; UI.print.qty = f.cols * f.rows;
+    }
+    var r = pagesHtml(p, opt, UI.print.cols, UI.print.rows, UI.print.qty, UI.print.gap, UI.print.cut);
+    $('#printRoot').innerHTML = r.html;
+    setTimeout(function () { window.print(); }, 120);
+  }
+
+  /** A4(194×281mm)에 들어가는 최대 개수 */
+  function fitCount(p, opt) {
+    var box = L.build(p, opt), gap = UI.print.gap;
+    var cols = Math.max(1, Math.min(6, Math.floor((194 + gap) / (box.w + gap))));
+    var rows = Math.max(1, Math.min(12, Math.floor((281 + gap) / (box.h + gap))));
+    return { cols: cols, rows: rows };
+  }
+
+  function readPrintCfg() {
+    UI.print.auto = false;
+    UI.print.cols = Math.min(6, Math.max(1, Math.round(C.num($('#prCols').value) || 1)));
+    UI.print.rows = Math.min(12, Math.max(1, Math.round(C.num($('#prRows').value) || 1)));
+    UI.print.qty = Math.min(200, Math.max(1, Math.round(C.num($('#prQty').value) || 1)));
+    UI.print.gap = Math.max(0, Math.min(20, C.num($('#prGap').value)));
+    UI.print.cut = $('#prCut').checked;
+    renderPrint();
+  }
+
+  function applyPreset(preset) {
+    var p = byId(UI.print.id);
+    if (!p) return;
+    var opt = labelOpt(p, UI.print.lang);
+    var box = L.build(p, opt);
+    if (preset === 'fit') {
+      var gap = UI.print.gap;
+      var cols = Math.max(1, Math.floor((194 + gap) / (box.w + gap)));
+      var rows = Math.max(1, Math.floor((281 + gap) / (box.h + gap)));
+      UI.print.cols = cols; UI.print.rows = rows; UI.print.qty = cols * rows;
+      UI.print.auto = true;
+    } else {
+      var parts = preset.split(',');
+      UI.print.cols = Number(parts[0]); UI.print.rows = Number(parts[1]);
+      UI.print.qty = UI.print.cols * UI.print.rows;
+      UI.print.auto = false;
+    }
+    renderPrint();
+  }
+
+  /* ─────────── 설정 ─────────── */
+  function renderSettings() {
+    var inf = S.info();
+    var on = S.isOn();
+    $('#syncTag').textContent = on ? '연결됨' : '꺼짐';
+    $('#setUrl').value = inf.url || '';
+    $('#setPw').value = '';
+    $('#setPw').placeholder = on ? '바꿀 때만 입력' : '기본: ' + S.defaultPw();
+    var st = [];
+    st.push(on ? '구글 시트와 연결돼 있어요.' : '아직 연결되지 않았어요.');
+    if (inf.at) st.push('마지막 동기화 ' + new Date(inf.at).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }));
+    if (inf.rev) st.push('판 ' + inf.rev);
+    st.push('제품 ' + Store.state.products.length + '개');
+    $('#syncState').textContent = st.join(' · ');
+  }
+
+  async function doConnect() {
+    var url = $('#setUrl').value.trim() || S.defaultUrl();
+    var pw = $('#setPw').value.trim() || S.defaultPw();
+    $('#syncMsg').textContent = '연결하는 중…';
+    try {
+      await S.connect(url, pw);
+      var r = await S.syncNow();
+      $('#syncMsg').textContent = '연결됐어요 · 제품 ' + r.products + '개';
+      S.setDot('ok', r.at);
+      renderSettings(); renderList();
+      toast('구글 시트에 연결했어요');
+    } catch (e) {
+      $('#syncMsg').textContent = e.message || '연결하지 못했어요';
+      S.setDot('off');
+    }
+  }
+
+  async function doSyncNow() {
+    $('#syncMsg').textContent = '동기화하는 중…';
+    try {
+      var r = await S.syncNow();
+      $('#syncMsg').textContent = '동기화 완료 · 제품 ' + r.products + '개';
+      S.setDot('ok', r.at);
+      renderSettings(); renderList(); if (UI.view === 'label') renderLabel();
+      toast('동기화했어요');
+    } catch (e) {
+      $('#syncMsg').textContent = e.message || '동기화하지 못했어요';
+      S.setDot('off');
+    }
+  }
+
+  /* ─────────── 동기화 후 ─────────── */
+  function onSynced() {
+    if (UI.view === 'list') renderList();
+    if (UI.view === 'set') renderSettings();
+    if (UI.view === 'label') renderLabel();
+  }
+
+  /* ─────────── 연결 ─────────── */
+  function bind() {
+    $$('#tabs button').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.go); }); });
+
+    /* 목록 */
+    $('#btnNew').addEventListener('click', newProduct);
+    $('#fSearch').addEventListener('input', function () { UI.search = this.value; renderList(); });
+    $('#prodList').addEventListener('click', function (e) {
+      var del = e.target.closest('[data-del]');
+      if (del) { e.stopPropagation(); deleteProduct(del.dataset.del); return; }
+      var cp = e.target.closest('[data-copy]');
+      if (cp) { e.stopPropagation(); copyProduct(cp.dataset.copy); return; }
+      var open = e.target.closest('[data-open]');
+      if (open) openEditor(open.dataset.open);
+    });
+
+    /* 편집 */
+    $('#btnBackList').addEventListener('click', function () { go('list'); });
+    $('#v-edit').addEventListener('input', function (e) {
+      var t = e.target;
+      if (t.matches('input[data-nut],input[data-opt],input[data-cust],input.num,#fShowName')) { touch(); return; }
+      if (t.matches('#fKoName')) { readEditor(); touch(); return; }
+      touch();
+    });
+    $('#v-edit').addEventListener('change', function (e) {
+      if (e.target.id === 'fUnit') { touch(); renderNutInputs(); return; }
+      touch();
+    });
+    $('#basisSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-basis]');
+      if (b) setBasis(b.dataset.basis);
+    });
+    $('#layoutGrid').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lay]');
+      if (!b) return;
+      UI.draft.style.layout = b.dataset.lay;
+      renderLayoutGrid(); touch();
+    });
+    $('#scaleSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-scale]');
+      if (!b) return;
+      UI.draft.style.scale = Number(b.dataset.scale);
+      $$('#scaleSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      touch();
+    });
+    $('#bgSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-bg]');
+      if (!b) return;
+      UI.draft.style.bg = b.dataset.bg;
+      $$('#bgSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      touch();
+    });
+    $('#borderSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-border]');
+      if (!b) return;
+      UI.draft.style.border = Number(b.dataset.border);
+      $$('#borderSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      touch();
+    });
+    $('#fShowName').addEventListener('change', function () { touch(); });
+    $('#optBox').addEventListener('click', function (e) {
+      var d = e.target.closest('[data-delopt]');
+      if (d) {
+        var k = d.dataset.delopt;
+        UI.draft.optional = (UI.draft.optional || []).filter(function (x) { return x !== k; });
+        delete UI.draft.n[k];
+        renderNutInputs(); touch(); return;
+      }
+      var c = e.target.closest('[data-delcust]');
+      if (c) {
+        var id = c.dataset.delcust;
+        UI.draft.custom = (UI.draft.custom || []).filter(function (x) { return x.id !== id; });
+        delete UI.draft.n['c_' + id];
+        renderNutInputs(); touch();
+      }
+    });
+    $('#btnAddOpt').addEventListener('click', openAddNutrient);
+    $('#btnPreview').addEventListener('click', function () {
+      readEditor(); UI.selId = UI.draft.id; go('label');
+    });
+
+    /* 라벨 */
+    $('#selProduct').addEventListener('change', function () { UI.selId = this.value; renderLabel(); });
+    $('#langSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lang]');
+      if (!b) return;
+      UI.lang = b.dataset.lang; renderLabel();
+    });
+    $('#selBasis').addEventListener('change', function () { UI.basis = this.value; renderLabel(); });
+    $('#btnPng').addEventListener('click', exportPng);
+    $('#btnSvg').addEventListener('click', exportSvg);
+    $('#btnGoPrint').addEventListener('click', function () {
+      UI.print.id = UI.selId; UI.print.lang = UI.lang === 'both' ? 'both' : UI.lang; go('print');
+    });
+
+    /* 인쇄 */
+    $('#prProduct').addEventListener('change', function () { UI.print.id = this.value; renderPrint(); });
+    $('#prLang').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lang]');
+      if (!b) return;
+      UI.print.lang = b.dataset.lang; renderPrint();
+    });
+    ['prCols', 'prRows', 'prQty', 'prGap', 'prCut'].forEach(function (id) {
+      $('#' + id).addEventListener('change', function () { readPrintCfg(); });
+    });
+    $('#prPresets').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-preset]');
+      if (b) applyPreset(b.dataset.preset);
+    });
+    $('#btnDoPrint').addEventListener('click', doPrint);
+
+    /* 설정 */
+    $('#btnConnect').addEventListener('click', doConnect);
+    $('#btnSyncNow').addEventListener('click', doSyncNow);
+    $('#btnDisconnect').addEventListener('click', async function () {
+      var ok = await confirmBox('동기화를 끊을까요?', '이 기기에서만 끊깁니다. 시트의 자료는 그대로 남아요.', '끊기', true);
+      if (!ok) return;
+      S.disconnect(); S.setDot(''); renderSettings(); toast('동기화를 끊었어요');
+    });
+    $('#btnExportJson').addEventListener('click', exportJson);
+    $('#btnImportJson').addEventListener('click', function () { $('#fileJson').click(); });
+    $('#fileJson').addEventListener('change', function () { importJson(this.files[0]); this.value = ''; });
+    $('#btnWipe').addEventListener('click', async function () {
+      var ok = await confirmBox('모든 제품을 지울까요?', '이 기기의 제품 ' + Store.state.products.length + '개가 지워집니다. 되돌릴 수 없어요.', '모두 지우기', true);
+      if (!ok) return;
+      Store.state.products.forEach(function (p) { Store.state.tomb[p.id] = Date.now(); });
+      Store.state.products = [];
+      await Store.saveNow();
+      S.schedule(500);
+      renderList(); toast('모두 지웠어요');
+    });
+
+    window.addEventListener('resize', C.debounce(function () {
+      if (UI.view === 'print') renderPrint();
+    }, 250));
+  }
+
+  /* ─────────── 시작 ─────────── */
+  async function boot() {
+    await Store.init();
+    if (!Store.state.products.length) {
+      /* 처음 열면 수산·건어물 예시 3종을 넣어 둔다 */
+      Store.state.products = D.normalizeState({ products: D.seedProducts() }).products;
+      await Store.saveNow();
+    }
+    var ui = C.readJSON(C.LS.ui, null) || {};
+    UI.lang = ui.lang === 'en' || ui.lang === 'both' ? ui.lang : 'ko';
+    UI.basis = ['serving', 'total', '100g'].indexOf(ui.basis) >= 0 ? ui.basis : 'serving';
+    UI.selId = ui.selId || null;
+    $('#app').hidden = false;
+    bind();
+    go(ui.view && ['list', 'label', 'print', 'set'].indexOf(ui.view) >= 0 ? ui.view : 'list');
+
+    S.setDot(S.isOn() ? 'ok' : '');
+    if (!S.isOn()) { await S.ensure(); }
+    S.setDot(S.isOn() ? 'ok' : '');
+    if (S.isOn()) {
+      S.syncNow().then(function (r) { renderList(); S.setDot('ok', r.at); if (UI.view !== 'list') onSynced(); })
+        .catch(function () { S.setDot('off'); });
+    }
+    /* 60초마다 조용히 — 토스트 없이 상태 점만 */
+    setInterval(function () {
+      if (document.hidden || !S.isOn()) return;
+      S.syncNow().then(function (r) { S.setDot('ok', r.at); onSynced(); }).catch(function () { S.setDot('off'); });
+    }, 60000);
+
+    if ('serviceWorker' in navigator) {
+      try { navigator.serviceWorker.register('sw.js'); } catch (e) {}
+    }
+  }
+
+  UI.go = go; UI.renderList = renderList; UI.renderLabel = renderLabel; UI.onSynced = onSynced;
+  UI.openEditor = openEditor; UI.toast = toast; UI.confirmBox = confirmBox;
+  global.NL.UI = UI;
+  global.NL.boot = boot;
+})(window);

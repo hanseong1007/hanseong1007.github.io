@@ -1,0 +1,17 @@
+{
+  "name": "제품영양성분 — 국문·영문 라벨",
+  "short_name": "제품영양성분",
+  "description": "제품영양성분 라벨을 국문(식약처)·영문(FDA)으로 만들고 인쇄·내려받기",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f6f4",
+  "theme_color": "#0e6b4f",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
