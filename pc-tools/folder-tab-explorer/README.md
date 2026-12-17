@@ -111,7 +111,7 @@
 ```bash
 pip install -r requirements.txt
 python main.py                     # 실행
-python -m pytest -q                # 자동 테스트(239개)
+python -m pytest -q                # 자동 테스트(240개)
 python tools/make_preview.py out.png   # 오프스크린 화면 캡처
 ```
 
