@@ -106,7 +106,8 @@
 
   /* ---------- 국문 라벨 ---------- */
   function koLabel(p, opt) {
-    var L = D.LAYOUTS[opt.layout], W = L.w, H = L.h;
+    var L = D.LAYOUTS[opt.layout];
+    var W = (opt.size && opt.size.w) || L.w, H = (opt.size && opt.size.h) || L.h;
     var pad = opt.layout === 'compact' ? 2.6 : 3.4;
     var innerW = W - pad * 2;
     var av = D.valuesAt(p, opt.basis);
@@ -204,7 +205,8 @@
 
   /* ---------- 영문 라벨 (FDA Nutrition Facts) ---------- */
   function enLabel(p, opt) {
-    var L = D.LAYOUTS[opt.layout], W = L.w, H = L.h;
+    var L = D.LAYOUTS[opt.layout];
+    var W = (opt.size && opt.size.w) || L.w, H = (opt.size && opt.size.h) || L.h;
     var pad = opt.layout === 'compact' ? 2.6 : 3.4;
     var innerW = W - pad * 2;
     var av = D.valuesAt(p, opt.basis === '100g' ? '100g' : (D.servingsOf(p) > 0 ? 'serving' : 'total'));

@@ -15,7 +15,8 @@
     lang: 'ko',
     basis: 'serving',
     search: '',
-    print: { cols: 2, rows: 4, qty: 8, gap: 3, cut: true, lang: 'ko', id: null, auto: true },
+    print: { cols: 2, rows: 4, qty: 8, gap: 3, cut: true, lang: 'ko', id: null, auto: true,
+             paper: 'a4', mx: 3.5, my: 3, lqty: 1 },
     _saveTimer: null
   };
 
@@ -454,6 +455,31 @@
     toast('SVG를 저장했어요');
   }
 
+  function exportXlsx() {
+    var p = byId(UI.selId) || currentForLabel();
+    if (!p) { toast('제품을 먼저 골라 주세요'); return; }
+    var scope = $('#xlsxScope').value === 'all' ? sorted() : [p];
+    var basis = $('#xlsxBasis').value || 'serving';
+    try {
+      var blob = NL.Export.xlsxBlob(scope, basis);
+      var name = scope.length === 1 ? safeName(productName(p)) : '제품영양성분_전체';
+      triggerDownload(blob, name + '_영양성분_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+      toast('엑셀 파일을 저장했어요 · ' + scope.length + '개 제품');
+    } catch (e) {
+      console.error(e);
+      toast('엑셀 파일을 만들지 못했어요');
+    }
+  }
+
+  function exportTxt() {
+    var p = byId(UI.selId) || currentForLabel();
+    if (!p) { toast('제품을 먼저 골라 주세요'); return; }
+    var opt = labelOpt(p, UI.lang);
+    var blob = NL.Export.textBlob(p, opt);
+    triggerDownload(blob, safeName(productName(p)) + '_' + (UI.lang === 'both' ? '국영문' : UI.lang === 'en' ? '영문' : '국문') + '_영양성분.txt');
+    toast('텍스트 파일을 저장했어요');
+  }
+
   function exportJson() {
     var data = { app: 'nutrition-label', v: 1, exportedAt: new Date().toISOString(), products: Store.state.products };
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -484,8 +510,13 @@
   }
 
   /* ─────────── 인쇄 ─────────── */
-  function printCfg() { return UI.print; }
+  var PAPERS = {
+    a4: { name: 'A4 시트', w: 210, h: 297, areaW: 194, areaH: 281, multi: true },
+    label73: { name: '라벨 73×90mm', w: 73, h: 90, multi: false },
+    label100: { name: '100×150mm', w: 100, h: 150, multi: false }
+  };
 
+  /** A4 여러 칸 */
   function pagesHtml(p, opt, cols, rows, qty, gap, cut) {
     var box = L.build(p, opt);
     var per = Math.max(1, cols * rows);
@@ -500,7 +531,32 @@
       }
       html += '<div class="sheet-page" style="grid-template-columns:repeat(' + cols + ',' + box.w + 'mm);grid-auto-rows:' + box.h + 'mm;gap:' + gap + 'mm;padding:0">' + cells + '</div>';
     }
-    return { html: html, box: box, pages: pages };
+    return { html: html, box: box, pages: pages, perPage: per };
+  }
+
+  /** 라벨 프린터 한 장(73×90 등) — 여백 안쪽에 맞춰 다시 그린다 */
+  function paperPage(p, opt, paper, mx, my, qty) {
+    var pa = PAPERS[paper];
+    var availW = Math.max(10, pa.w - mx * 2), availH = Math.max(10, pa.h - my * 2);
+    var box = L.build(p, opt);
+    var useOpt = opt, w, h, offX, offY;
+    if (opt.layout === 'vertical') {
+      /* 세로형은 여백 안쪽에 꽉 차게 다시 그린다(글자도 그만큼 커진다) */
+      useOpt = Object.assign({}, opt, { size: { w: availW, h: availH } });
+      var b2 = L.build(p, useOpt);
+      w = b2.w; h = b2.h; offX = mx; offY = my;
+    } else {
+      /* 가로형·콤팩트형은 비율 그대로 가운데 */
+      var k = Math.min(availW / box.w, availH / box.h, 3);
+      w = box.w * k; h = box.h * k;
+      offX = mx + (availW - w) / 2; offY = my + (availH - h) / 2;
+    }
+    var svgStr = L.svg(p, useOpt, 0);
+    var one = '<div class="paper-page" style="width:' + pa.w + 'mm;height:' + pa.h + 'mm">' +
+      '<div class="paper-label" style="left:' + C.fmt1(Math.round(offX * 100) / 100) + 'mm;top:' + C.fmt1(Math.round(offY * 100) / 100) +
+      'mm;width:' + C.fmt1(Math.round(w * 100) / 100) + 'mm;height:' + C.fmt1(Math.round(h * 100) / 100) + 'mm">' + svgStr + '</div></div>';
+    var n = Math.max(1, Math.min(100, qty || 1));
+    return { html: new Array(n + 1).join(one), pages: n, perPage: 1, box: { w: w, h: h }, paper: pa, offX: offX, offY: offY };
   }
 
   function renderPrint() {
@@ -518,27 +574,49 @@
     UI.print.id = p.id;
     sel.value = p.id;
     $$('#prLang button').forEach(function (b) { b.classList.toggle('on', b.dataset.lang === UI.print.lang); });
+    $$('#paperSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.paper === UI.print.paper); });
+    var isA4 = UI.print.paper === 'a4';
+    $('#a4Opts').hidden = !isA4;
+    $('#lpOpts').hidden = isA4;
+    $('#lpMx').value = UI.print.mx;
+    $('#lpMy').value = UI.print.my;
+    $('#lpQty').value = UI.print.lqty;
+
     var opt = labelOpt(p, UI.print.lang);
-    if (UI.print.auto) {
-      var f = fitCount(p, opt);
-      UI.print.cols = f.cols; UI.print.rows = f.rows; UI.print.qty = f.cols * f.rows;
+    var r, pageW, pageH, info;
+
+    if (isA4) {
+      if (UI.print.auto) {
+        var f = fitCount(p, opt);
+        UI.print.cols = f.cols; UI.print.rows = f.rows; UI.print.qty = f.cols * f.rows;
+      }
+      $('#prCols').value = UI.print.cols;
+      $('#prRows').value = UI.print.rows;
+      $('#prQty').value = UI.print.qty;
+      $('#prGap').value = UI.print.gap;
+      $('#prCut').checked = UI.print.cut;
+      r = pagesHtml(p, opt, UI.print.cols, UI.print.rows, UI.print.qty, UI.print.gap, UI.print.cut);
+      pageW = 194 * 96 / 25.4; pageH = 281 * 96 / 25.4;
+      var fits = r.box.w * UI.print.cols + UI.print.gap * (UI.print.cols - 1) <= 194 && r.box.h * UI.print.rows + UI.print.gap * (UI.print.rows - 1) <= 281;
+      info = 'A4 한 장에 <b>' + r.perPage + '개</b> · 총 <b>' + r.pages + '장</b> (' + UI.print.qty + '개)' +
+        (fits ? '' : '<br><span style="color:#b3261e">라벨이 A4보다 커서 잘릴 수 있어요. 개수를 줄이거나 ‘A4 맞춤’을 눌러 주세요.</span>');
+      $$('#prPresets button').forEach(function (b) { b.classList.toggle('on', b.dataset.preset === UI.print.cols + ',' + UI.print.rows); });
+    } else {
+      r = paperPage(p, opt, UI.print.paper, UI.print.mx, UI.print.my, UI.print.lqty);
+      pageW = r.paper.w * 96 / 25.4; pageH = r.paper.h * 96 / 25.4;
+      var ratio = r.box.w / (L.build(p, opt).w || 1);
+      info = r.paper.name + ' · <b>' + r.pages + '장</b> · 라벨 <b>' + C.fmt1(Math.round(r.box.w * 10) / 10) + '×' + C.fmt1(Math.round(r.box.h * 10) / 10) + 'mm</b>' +
+        ' (여백 ' + C.fmt1(UI.print.mx) + '/' + C.fmt1(UI.print.my) + 'mm)' +
+        (opt.layout !== 'vertical' && ratio < 0.85
+          ? '<br><span style="color:#b9761a">가로형·병기 라벨은 이 용지에 맞추느라 ' + Math.round(ratio * 100) + '%로 줄어요. 세로형을 쓰면 꽉 차게 나옵니다.</span>'
+          : '');
     }
-    $('#prCols').value = UI.print.cols;
-    $('#prRows').value = UI.print.rows;
-    $('#prQty').value = UI.print.qty;
-    $('#prGap').value = UI.print.gap;
-    $('#prCut').checked = UI.print.cut;
-    var r = pagesHtml(p, opt, UI.print.cols, UI.print.rows, UI.print.qty, UI.print.gap, UI.print.cut);
+
     var contW = $('#printPreview').clientWidth || 340;
-    var pageW = 194 * 96 / 25.4, pageH = 281 * 96 / 25.4;
     var k = Math.min(1, (contW - 4) / pageW);
     $('#printPreview').innerHTML = '<div class="pp-page" style="width:' + Math.round(pageW * k) + 'px;height:' + Math.round(pageH * k) + 'px">' +
       '<div class="pp-inner" style="width:' + Math.round(pageW) + 'px;height:' + Math.round(pageH) + 'px;transform:scale(' + k + ')">' + r.html + '</div></div>';
-    var perPage = UI.print.cols * UI.print.rows;
-    var fits = r.box.w * UI.print.cols + UI.print.gap * (UI.print.cols - 1) <= 194 && r.box.h * UI.print.rows + UI.print.gap * (UI.print.rows - 1) <= 281;
-    $('#printInfo').innerHTML = 'A4 한 장에 <b>' + perPage + '개</b> · 총 <b>' + r.pages + '장</b> (' + UI.print.qty + '개)' +
-      (fits ? '' : '<br><span style="color:#b3261e">라벨이 A4보다 커서 잘릴 수 있어요. 개수를 줄이거나 ‘A4 맞춤’을 눌러 주세요.</span>');
-    $$('#prPresets button').forEach(function (b) { b.classList.toggle('on', b.dataset.preset === UI.print.cols + ',' + UI.print.rows); });
+    $('#printInfo').innerHTML = info;
   }
 
   function doPrint() {
@@ -546,13 +624,20 @@
     if (!p) { toast('제품을 먼저 골라 주세요'); return; }
     readPrintCfg();
     var opt = labelOpt(p, UI.print.lang);
-    if (UI.print.auto) {
-      var f = fitCount(p, opt);
-      UI.print.cols = f.cols; UI.print.rows = f.rows; UI.print.qty = f.cols * f.rows;
+    var r, style = '';
+    if (UI.print.paper === 'a4') {
+      if (UI.print.auto) {
+        var f = fitCount(p, opt);
+        UI.print.cols = f.cols; UI.print.rows = f.rows; UI.print.qty = f.cols * f.rows;
+      }
+      r = pagesHtml(p, opt, UI.print.cols, UI.print.rows, UI.print.qty, UI.print.gap, UI.print.cut);
+    } else {
+      r = paperPage(p, opt, UI.print.paper, UI.print.mx, UI.print.my, UI.print.lqty);
+      var pa = r.paper;
+      style = '<style>@media print{@page{size:' + pa.w + 'mm ' + pa.h + 'mm;margin:0}}</style>';
     }
-    var r = pagesHtml(p, opt, UI.print.cols, UI.print.rows, UI.print.qty, UI.print.gap, UI.print.cut);
-    $('#printRoot').innerHTML = r.html;
-    setTimeout(function () { window.print(); }, 120);
+    $('#printRoot').innerHTML = style + r.html;
+    setTimeout(function () { window.print(); }, 140);
   }
 
   /** A4(194×281mm)에 들어가는 최대 개수 */
@@ -563,32 +648,36 @@
     return { cols: cols, rows: rows };
   }
 
-  function readPrintCfg() {
-    UI.print.auto = false;
-    UI.print.cols = Math.min(6, Math.max(1, Math.round(C.num($('#prCols').value) || 1)));
-    UI.print.rows = Math.min(12, Math.max(1, Math.round(C.num($('#prRows').value) || 1)));
-    UI.print.qty = Math.min(200, Math.max(1, Math.round(C.num($('#prQty').value) || 1)));
-    UI.print.gap = Math.max(0, Math.min(20, C.num($('#prGap').value)));
-    UI.print.cut = $('#prCut').checked;
-    renderPrint();
-  }
-
   function applyPreset(preset) {
-    var p = byId(UI.print.id);
+    var p = byId(UI.print.id) || currentForLabel();
     if (!p) return;
     var opt = labelOpt(p, UI.print.lang);
-    var box = L.build(p, opt);
+    UI.print.paper = 'a4';
     if (preset === 'fit') {
-      var gap = UI.print.gap;
-      var cols = Math.max(1, Math.floor((194 + gap) / (box.w + gap)));
-      var rows = Math.max(1, Math.floor((281 + gap) / (box.h + gap)));
-      UI.print.cols = cols; UI.print.rows = rows; UI.print.qty = cols * rows;
+      var f = fitCount(p, opt);
+      UI.print.cols = f.cols; UI.print.rows = f.rows; UI.print.qty = f.cols * f.rows;
       UI.print.auto = true;
     } else {
       var parts = preset.split(',');
       UI.print.cols = Number(parts[0]); UI.print.rows = Number(parts[1]);
       UI.print.qty = UI.print.cols * UI.print.rows;
       UI.print.auto = false;
+    }
+    renderPrint();
+  }
+
+  function readPrintCfg() {
+    UI.print.auto = false;
+    UI.print.paper = UI.print.paper || 'a4';
+    UI.print.mx = Math.max(0, Math.min(20, C.num($('#lpMx').value)));
+    UI.print.my = Math.max(0, Math.min(20, C.num($('#lpMy').value)));
+    UI.print.lqty = Math.min(100, Math.max(1, Math.round(C.num($('#lpQty').value) || 1)));
+    if (UI.print.paper === 'a4') {
+      UI.print.cols = Math.min(6, Math.max(1, Math.round(C.num($('#prCols').value) || 1)));
+      UI.print.rows = Math.min(12, Math.max(1, Math.round(C.num($('#prRows').value) || 1)));
+      UI.print.qty = Math.min(200, Math.max(1, Math.round(C.num($('#prQty').value) || 1)));
+      UI.print.gap = Math.max(0, Math.min(20, C.num($('#prGap').value)));
+      UI.print.cut = $('#prCut').checked;
     }
     renderPrint();
   }
@@ -738,6 +827,8 @@
     $('#selBasis').addEventListener('change', function () { UI.basis = this.value; renderLabel(); });
     $('#btnPng').addEventListener('click', exportPng);
     $('#btnSvg').addEventListener('click', exportSvg);
+    $('#btnXlsx').addEventListener('click', exportXlsx);
+    $('#btnTxt').addEventListener('click', exportTxt);
     $('#btnGoPrint').addEventListener('click', function () {
       UI.print.id = UI.selId; UI.print.lang = UI.lang === 'both' ? 'both' : UI.lang; go('print');
     });
@@ -749,8 +840,14 @@
       if (!b) return;
       UI.print.lang = b.dataset.lang; renderPrint();
     });
-    ['prCols', 'prRows', 'prQty', 'prGap', 'prCut'].forEach(function (id) {
+    ['prCols', 'prRows', 'prQty', 'prGap', 'prCut', 'lpMx', 'lpMy', 'lpQty'].forEach(function (id) {
       $('#' + id).addEventListener('change', function () { readPrintCfg(); });
+    });
+    $('#paperSeg').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-paper]');
+      if (!b) return;
+      UI.print.paper = b.dataset.paper;
+      renderPrint();
     });
     $('#prPresets').addEventListener('click', function (e) {
       var b = e.target.closest('[data-preset]');
