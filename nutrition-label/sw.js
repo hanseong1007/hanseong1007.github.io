@@ -1,5 +1,5 @@
 /* 제품영양성분 — 오프라인 캐시 (앱 화면만, 자료는 기기 저장소에 암호로) */
-var VERSION = 'nl-v4';
+var VERSION = 'nl-v5';
 var CORE = [
   './', './index.html', './app.css?v=3',
   './js/core.js?v=2', './js/data.js?v=4', './js/label.js?v=2', './js/export.js?v=1',
