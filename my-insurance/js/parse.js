@@ -72,11 +72,22 @@
     /대중교통\s*이용\s*중?\s*\d*\s*%?\s*이상\s*후유장해/,   /* 교통수단 이용 중만 보장 — 3~100% 기둥과 다름 */
     /적립부분|해지\s*환급금|만기\s*환급금/
   ];
+  /* 이름이 긴 담보는 기둥 키워드보다 먼저 정확히 잡는다(상해사망후유장해처럼 두 기둥이 겹치는 이름) */
+  var NAMED = [
+    { re: /상해\s*사망\s*후유장해/, key: 'death_injury' },
+    { re: /질병\s*사망\s*\d*\s*%?\s*이상\s*후유장해/, key: 'death_disease' },
+    { re: /상해\s*\d*\s*%?\s*이상\s*후유장해/, key: 'disability_i' }
+  ];
   function pickCover(line) {
     var l = norm(line);
     if (!l || l.length > 90) return null;
     if (/^(합계|총액|소계|구분|담보명|보장내용|지급사유|가입금액|보험료)/.test(l)) return null;
     for (var s = 0; s < SKIP.length; s++) if (SKIP[s].test(l)) return null;
+    for (var n = 0; n < NAMED.length; n++) {
+      if (!NAMED[n].re.test(l)) continue;
+      var na = amountOf(l);
+      if (na) return { key: NAMED[n].key, amount: na, line: l };
+    }
     for (var i = 0; i < ORDER_PILLARS.length; i++) {
       var p = ORDER_PILLARS[i];
       for (var j = 0; j < p.kw.length; j++) {
@@ -105,6 +116,7 @@
 
   function findInsurer(text) {
     var t = norm(text);
+    if (/프로미라이프|idbins|i\s*DB/.test(t)) return 'DB손해보험';   /* DB손해보험 다이렉트 브랜드 */
     for (var i = 0; i < INSURERS.length; i++) {
       if (t.indexOf(INSURERS[i]) >= 0) return INSURERS[i];
     }
@@ -118,7 +130,7 @@
     for (i = 0; i < lines.length; i++) {
       l = lines[i];
       var m = /(?:상품명|보험종목|종목명)\s*[:]?\s*(.+)$/.exec(l);
-      if (m && m[1].length >= 3) return m[1].slice(0, 60);
+      if (m && m[1].length >= 3) return m[1].replace(/\s*(?:증권\s*번호|계약\s*번호|보험\s*기간).*$/, '').replace(/\s+/g, ' ').trim().slice(0, 60);
     }
     for (i = 0; i < lines.length; i++) {
       l = lines[i];
@@ -152,7 +164,7 @@
   }
 
   function findPolicyNo(text) {
-    var m = /(?:증권번호|계약번호)\s*[:]?\s*([A-Za-z0-9\-]{6,24})/.exec(norm(text).replace(/\n/g, ' '));
+    var m = /(?:증권번호|계약번호)\s*[:]?\s*([A-Za-z0-9\-*]{6,24})/.exec(norm(text).replace(/\n/g, ' '));
     return m ? m[1] : '';
   }
 
