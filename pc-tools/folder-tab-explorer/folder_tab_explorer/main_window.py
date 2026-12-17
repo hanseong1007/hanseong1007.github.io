@@ -1783,7 +1783,12 @@ class MainWindow(QMainWindow):
         box.setText(f"{len(failures)}개 파일을 인쇄하지 못했습니다.")
         box.setInformativeText(informative)
         retry_button = None
-        if any(win_print.is_label_file(result.path) for result in failures):
+        # BarTender 를 아예 못 찾았으면 인쇄 창(/PD)도 열 수 없으니 버튼을 내지 않는다.
+        can_retry = any(
+            win_print.is_label_file(result.path) and result.reason != "no_bartender"
+            for result in failures
+        )
+        if can_retry:
             retry_button = box.addButton("인쇄 창 열기", QMessageBox.ButtonRole.ActionRole)
             retry_button.setToolTip("프린터·수량이 채워진 BarTender 인쇄 창을 열어 인쇄 버튼만 누르면 됩니다")
             retry_button.clicked.connect(lambda: self.retry_print_with_dialog())

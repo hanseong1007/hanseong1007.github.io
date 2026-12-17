@@ -750,6 +750,27 @@ def test_print_failure_shows_guidance(window, tree, monkeypatch):
     box.close()
 
 
+def test_print_failure_without_bartender_hides_retry(window, tree, monkeypatch):
+    label = make_label(tree, "호두.btw")
+    window.refresh()
+    select(window, label)
+    monkeypatch.setattr("folder_tab_explorer.widgets.LabelPrintDialog", FakeDialog)
+    monkeypatch.setattr(
+        win_print,
+        "print_path",
+        lambda path, printer, copies=1, **kwargs: win_print.PrintResult(
+            path=str(path), reason="no_bartender"
+        ),
+    )
+    window.print_selected_labels()
+    assert wait_print(window) is True
+    # 인쇄 창(/PD)도 bartend.exe 가 필요하므로 '인쇄 창 열기'는 내지 않는다.
+    assert window._print_failure_buttons["retry"] is None
+    assert window._print_failure_buttons["open"] is not None
+    assert "BarTender" in window._last_print_failure_box.informativeText()
+    window._last_print_failure_box.close()
+
+
 def test_retry_uses_print_dialog_mode(window, tree, monkeypatch):
     label = make_label(tree, "호두.btw")
     window.refresh()
