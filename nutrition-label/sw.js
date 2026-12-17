@@ -3,7 +3,7 @@ var VERSION = 'nl-v4';
 var CORE = [
   './', './index.html', './app.css?v=3',
   './js/core.js?v=2', './js/data.js?v=4', './js/label.js?v=2', './js/export.js?v=1',
-  './js/sync.js?v=3', './js/ui.js?v=5', './js/app.js?v=2',
+  './js/sync.js?v=4', './js/ui.js?v=7', './js/app.js?v=2',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'
 ];
 self.addEventListener('install', function (e) {

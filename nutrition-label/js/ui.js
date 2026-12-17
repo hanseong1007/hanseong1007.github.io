@@ -17,7 +17,9 @@
     search: '',
     print: { cols: 2, rows: 4, qty: 8, gap: 3, cut: true, lang: 'ko', id: null, auto: true,
              paper: 'a4', mx: 3.5, my: 3, lqty: 1 },
-    _saveTimer: null
+    _saveTimer: null,
+    draftBase: 0,     /* 편집을 시작한 시점의 updatedAt */
+    dirty: false      /* 사용자가 고친 뒤 아직 저장 전 */
   };
 
   /* ─────────── 작은 도구 ─────────── */
@@ -163,6 +165,8 @@
     if (!p) return;
     UI.curId = id;
     UI.draft = JSON.parse(JSON.stringify(p));
+    UI.draftBase = p.updatedAt;
+    UI.dirty = false;
     go('edit');
     fillEditor();
   }
@@ -262,12 +266,24 @@
   }
 
   function touch() {
+    var d0 = UI.draft;
+    var p0 = d0 ? byId(d0.id) : null;
+    /* 다른 기기에서 더 최근에 고친 내용이 있는데 내가 아직 안 고쳤다면 — 내 오래된 화면으로 덮지 않는다 */
+    if (p0 && p0.updatedAt > UI.draftBase && !UI.dirty) {
+      UI.draft = JSON.parse(JSON.stringify(p0));
+      UI.draftBase = p0.updatedAt;
+      fillEditor();
+      return;
+    }
+    UI.dirty = true;
     readEditor();
     var d = UI.draft;
     var p = byId(d.id);
     if (!p) return;
     var idx = Store.state.products.indexOf(p);
     Store.state.products[idx] = JSON.parse(JSON.stringify(d));
+    UI.draftBase = d.updatedAt;
+    UI.dirty = false;
     setSaveState('저장 중…');
     Store.save();
     S.schedule(1500);
@@ -734,6 +750,16 @@
     if (UI.view === 'list') renderList();
     if (UI.view === 'set') renderSettings();
     if (UI.view === 'label') renderLabel();
+    if (UI.view === 'edit' && UI.curId) {
+      /* 편집 중에 다른 기기에서 고친 내용이 내려오면 — 내가 아직 안 고쳤을 때만 바꿔 끼운다 */
+      var p = byId(UI.curId);
+      if (!p) { UI.curId = null; go('list'); toast('다른 기기에서 이 제품을 지웠어요'); return; }
+      if (p.updatedAt > UI.draftBase && !UI.dirty) {
+        UI.draft = JSON.parse(JSON.stringify(p));
+        UI.draftBase = p.updatedAt;
+        fillEditor();
+      }
+    }
   }
 
   /* ─────────── 연결 ─────────── */

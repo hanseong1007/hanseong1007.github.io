@@ -137,6 +137,7 @@
       var now = info();
       now.rev = Number(res.rev) || 0; now.at = Date.now();
       saveInfo(now);
+      if (global.NL.UI && NL.UI.onSynced) { try { NL.UI.onSynced(); } catch (e) {} }
       return { rev: now.rev, products: merged.products.length, at: now.at };
     })();
     try { return await busy; } finally { busy = null; }
