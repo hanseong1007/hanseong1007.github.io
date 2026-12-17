@@ -10,7 +10,7 @@
   var C = global.NL, D = C.Data, LS = C.LS;
 
   /* 처음부터 채워 두는 동기화 주소 — 사용자는 암호만 정하면 된다 */
-  var DEFAULT_URL = '__SYNC_URL__';
+  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbyBB_4aKBC2Hhb1Wip0K8_13hQBZOm95J9vqUUe-I6ZGjXl9dg4z8PnDmvHRbK4PT0G/exec';
   /* 아무 것도 정하지 않았을 때 바로 연결되는 기본 암호 (설정에서 바꿀 수 있음) */
   var DEFAULT_PW = '영양성분2026';
 
