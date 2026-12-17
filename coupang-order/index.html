@@ -3267,6 +3267,10 @@ function cp41Row(o, names, seq){
   r[10]=o.item||'';
   r[11]=o.option||'';
   r[12]=names||'';
+  /* 노출상품ID·옵션ID(=vendorItemId) — 쿠팡 윙 발송처리 업로드는 이 두 칸이 없으면
+     전 행을 `vendorItemId.required`로 거절한다(12-17 제보) */
+  r[13]=o.itemNo||'';
+  r[14]=o.optionId||'';
   r[15]=(o.item||'')+(o.option?' '+o.option:'');
   r[19]='유료';
   r[22]=o.qty||'1';
@@ -3501,40 +3505,112 @@ function exportWingInvoices(){
   toast((rows.length-1)+'건 '+(ok?'엑셀':'CSV')+'을 내려받았습니다');
   window.__cp_lastInvoiceRows=rows;
 }
+/* 원본 주문서 여러 개를 한 장으로 이어 붙인다 — 파일마다의 원본 41열 줄을 열 이름으로 맞춰
+   그대로 옮기고, 운송장번호·택배사만 채운다. 옵션ID(vendorItemId)·노출상품ID·결제액 같은
+   원본 값이 하나도 빠지지 않는다(12-17: 예전에는 41열을 새로 만들어 옵션ID가 빈 채로 나갔다). */
+function mergeSourceRows(groups, keys){
+  /* ① 머리글 — 첫 주문서의 열 순서를 기준으로 하고, 다른 주문서에만 있는 열은 뒤에 붙인다 */
+  var master=[], mIdx={};
+  keys.forEach(function(k){
+    (groups[k].src.headerRow||[]).forEach(function(h){
+      var name=String(h==null?'':h).trim();
+      if(!name) return;
+      var n=normHead(name);
+      if(mIdx[n]!=null) return;
+      mIdx[n]=master.length; master.push(name);
+    });
+  });
+  var out=[master.slice()], filled=0, couriered=0, skipped=0;
+  var numIdx=(mIdx[normHead('번호')]==null?-1:mIdx[normHead('번호')]);
+  var invHead=(mIdx[normHead('운송장번호')]==null?-1:mIdx[normHead('운송장번호')]);
+  var couHead=(mIdx[normHead('택배사')]==null?-1:mIdx[normHead('택배사')]);
+  keys.forEach(function(k){
+    var g=groups[k], src=g.src;
+    /* 원본 열 번호 → 합친 머리글 열 번호 */
+    var colMap={};
+    (src.headerRow||[]).forEach(function(h,i){
+      var name=String(h==null?'':h).trim();
+      if(!name) return;
+      var t=mIdx[normHead(name)];
+      if(t!=null) colMap[i]=t;
+    });
+    var invT=(src.invCol!=null&&colMap[src.invCol]!=null)?colMap[src.invCol]:invHead;
+    var couT=(src.courierCol!=null&&colMap[src.courierCol]!=null)?colMap[src.courierCol]:couHead;
+    var hi=(src.headIdx==null?0:src.headIdx), done={};
+    g.list.forEach(function(o){
+      var ri=o.srcRow;
+      if(ri==null||ri<=hi||!src.rows[ri]||done[ri]) return;
+      var sr=src.rows[ri], tr=new Array(master.length);
+      for(var i=0;i<tr.length;i++) tr[i]='';
+      Object.keys(colMap).forEach(function(ci){ tr[colMap[ci]]=sr[ci]; });
+      if(invT>=0) tr[invT]=String(o.invoice);
+      var ship=o.courier||'롯데택배';
+      if(couT>=0 && String(tr[couT]==null?'':tr[couT]).trim()!==ship){ tr[couT]=ship; couriered++; }
+      done[ri]=1;
+      out.push(tr); filled++;
+    });
+    /* 운송장이 안 붙은 줄은 보내지 않는다 — 같은 주문서를 여러 번 내려받아 겹친 주문이
+       두 줄로 나가면 쿠팡 윙이 중복으로 처리한다 */
+    skipped+=Math.max(0,(src.rows.length-hi-1)-Object.keys(done).length);
+  });
+  /* 번호 열은 이어 붙인 순서대로 다시 매긴다 */
+  if(numIdx>=0) for(var j=1;j<out.length;j++) out[j][numIdx]=String(j);
+  return { rows:out, sheet:(groups[keys[0]].src.sheetName||'Delivery'),
+    filled:filled, couriered:couriered, skipped:skipped, sources:keys.length };
+}
+
 /* 쿠팡 주문의 운송장을 1단계에서 올린 주문서에 채워 돌려준다.
-   파일 하나에 모두 담기면 그 41열 원본 그대로, 여러 파일이거나 원본이 없으면 41열 순서로 다시 담는다. */
+   원본 주문서가 하나면 그 파일의 모든 줄에 운송장만 채워 그대로 돌려주고,
+   여러 개면 파일마다의 원본 41열 줄을 이어 붙인 한 장으로 만든다.
+   (원본이 아예 없을 때만 41열을 새로 만든다) */
 function exportWingFull(){
   var list=S.orders.filter(function(o){ return mallOf(o)==='coupang'&&o.invoice; });
   if(!list.length){ toast('쿠팡 주문에 채울 운송장번호가 없습니다','warn'); return 0; }
-  var keys={};
-  list.forEach(function(o){ if(o.srcKey&&S.sources[o.srcKey]) keys[o.srcKey]=1; });
-  var ks=Object.keys(keys);
-  if(ks.length===1){
-    var src=S.sources[ks[0]];
-    if(src&&src.invCol!=null){
-      var rows=src.rows.map(function(r){ return (r||[]).slice(); });
-      var filled=0, couriered=0;
-      list.forEach(function(o){
-        if(o.srcKey!==ks[0]) return;
-        var r=(o.srcRow!=null)?rows[o.srcRow]:null;
-        if(!r) return;
-        r[src.invCol]=String(o.invoice);
-        filled++;
-        if(src.courierCol!=null){
-          var cur=String(r[src.courierCol]==null?'':r[src.courierCol]).trim();
-          if(cur!==(o.courier||'롯데택배')){ r[src.courierCol]=o.courier||'롯데택배'; couriered++; }
-        }
-      });
-      if(filled){
-        var ok=saveTable(rows,src.sheetName||'Delivery','쿠팡윙_업로드용_운송장채운_'+stamp()+'.xlsx');
-        log('쿠팡 업로드용 엑셀 · 원본 주문서 41열에 운송장 '+filled+'건'+(couriered?' · 택배사 '+couriered+'건':'')+' 채움','wing');
-        toast(filled+'건 운송장을 채운 쿠팡 업로드용 '+(ok?'엑셀':'CSV')+'을 내려받았습니다');
-        window.__cp_lastWingFull={rows:rows, invCol:src.invCol, courierCol:(src.courierCol==null?null:src.courierCol), filled:filled, source:true};
-        return filled;
+  var groups={}, keys=[], lone=[];
+  list.forEach(function(o){
+    var src=(o.srcKey?S.sources[o.srcKey]:null);
+    var good=!!(src&&src.rows&&src.headerRow&&src.headerRow.length&&o.srcRow!=null&&src.rows[o.srcRow]);
+    if(!good){ lone.push(o); return; }
+    if(!groups[o.srcKey]){ groups[o.srcKey]={ src:src, list:[] }; keys.push(o.srcKey); }
+    groups[o.srcKey].list.push(o);
+  });
+  /* 원본 주문서 한 개 — 예전과 같이 그 파일의 줄 전부에 운송장만 채운다 */
+  if(keys.length===1 && !lone.length && groups[keys[0]].src.invCol!=null){
+    var src1=groups[keys[0]].src;
+    var rows=src1.rows.map(function(r){ return (r||[]).slice(); });
+    var filled=0, couriered=0;
+    groups[keys[0]].list.forEach(function(o){
+      var r=(o.srcRow!=null)?rows[o.srcRow]:null;
+      if(!r) return;
+      r[src1.invCol]=String(o.invoice);
+      filled++;
+      if(src1.courierCol!=null){
+        var cur=String(r[src1.courierCol]==null?'':r[src1.courierCol]).trim();
+        if(cur!==(o.courier||'롯데택배')){ r[src1.courierCol]=o.courier||'롯데택배'; couriered++; }
       }
+    });
+    if(filled){
+      var ok=saveTable(rows,src1.sheetName||'Delivery','쿠팡윙_업로드용_운송장채운_'+stamp()+'.xlsx');
+      log('쿠팡 업로드용 엑셀 · 원본 주문서 41열에 운송장 '+filled+'건'+(couriered?' · 택배사 '+couriered+'건':'')+' 채움','wing');
+      toast(filled+'건 운송장을 채운 쿠팡 업로드용 '+(ok?'엑셀':'CSV')+'을 내려받았습니다');
+      window.__cp_lastWingFull={rows:rows, invCol:src1.invCol, courierCol:(src1.courierCol==null?null:src1.courierCol), filled:filled, source:true, sources:1};
+      return filled;
     }
   }
-  /* 여러 주문서·원본 없음 — 주문마다 한 줄씩 41열 순서로 */
+  /* 원본 주문서가 여러 개 — 파일마다의 원본 41열 줄을 이어 붙인 한 장 */
+  if(keys.length){
+    var m=mergeSourceRows(groups,keys);
+    /* 원본 주문서에 없는 주문(붙여넣기 등)은 41열로 뒤에 덧붙인다 */
+    lone.forEach(function(o){ var r=cp41Row(o,qtyLabel(itemText(o),o.qty),m.rows.length); r[4]=String(o.invoice); m.rows.push(r); });
+    var ok3=saveTable(m.rows,m.sheet||'Delivery','쿠팡윙_업로드용_운송장채운_'+stamp()+'.xlsx');
+    log('쿠팡 업로드용 엑셀 · 원본 주문서 '+m.sources+'개 41열 그대로 운송장 '+m.filled+'줄'+
+      (m.couriered?' · 택배사 '+m.couriered+'줄':'')+(m.skipped?' · 운송장 없는 '+m.skipped+'줄 뺌':'')+
+      (lone.length?' · 원본 없는 주문 '+lone.length+'줄 덧붙임':''),'wing');
+    toast(m.filled+'줄 운송장을 채운 쿠팡 업로드용 '+(ok3?'엑셀':'CSV')+'을 내려받았습니다'+(lone.length?' (원본 없는 주문 '+lone.length+'줄 포함)':''));
+    window.__cp_lastWingFull={rows:m.rows, filled:m.filled, couriered:m.couriered, source:true, sources:m.sources};
+    return m.filled;
+  }
+  /* 원본 없음 — 주문마다 한 줄씩 41열 순서로 */
   var out=[CP41_HEAD.slice()], n=0;
   list.forEach(function(o,i){ var r=cp41Row(o,qtyLabel(itemText(o),o.qty),i+1); r[4]=String(o.invoice); out.push(r); n++; });
   var ok2=saveTable(out,'Delivery','쿠팡윙_업로드용_운송장채운_'+stamp()+'.xlsx');
@@ -3547,7 +3623,9 @@ function exportWingFull(){
 function exportCoupangUpload(){
   var coup=S.orders.filter(function(o){ return mallOf(o)==='coupang'&&o.invoice; });
   if(!coup.length){ toast('쿠팡 주문에 등록할 운송장이 없습니다','warn'); return 0; }
-  if(S.srcSheet && S.srcSheet.invCol!=null) return exportWingFull();
+  /* 원본 주문서에 운송장을 채울 수 있으면 41열 그대로(파일이 여러 개여도 된다) */
+  var hasSrc=coup.some(function(o){ return o.srcKey&&S.sources[o.srcKey]&&S.sources[o.srcKey].rows; });
+  if(hasSrc && (!S.srcSheet || S.srcSheet.invCol!=null)) return exportWingFull();
   return exportWingInvoices();
 }
 function exportTemplate(){
