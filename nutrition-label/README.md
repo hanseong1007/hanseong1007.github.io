@@ -1,0 +1,115 @@
+# 🥗 제품영양성분 — 국문·영문 라벨 · 인쇄 · 내려받기
+
+제품 하나의 영양성분을 한 번만 입력하면 **국문(식약처) 라벨과 영문(FDA Nutrition Facts) 라벨**을 동시에 만들고,
+PNG·SVG 로 내려받거나 A4 라벨 시트로 여러 장 인쇄할 수 있는 웹앱입니다.
+제품 목록은 이 기기에 **AES-256-GCM 암호문**으로만 저장되고, 연결하면 **암호문만** 구글 시트에 올라갑니다.
+
+| 항목 | 값 |
+|---|---|
+| 주소(Cloudflare) | https://kdw-portal.pages.dev/nutrition-label/ |
+| 주소(GitHub Pages) | https://hanseong1007.github.io/nutrition-label/ |
+| 전용 앱(APK) | `downloads/제품영양성분.apk` (`com.suho.nutrition`, 시작 주소는 Cloudflare) |
+| 동기화 시트 | 구글 시트 `제품영양성분 동기화` (`1D0CZUa1ief0pLvaSl2gxgm9zZf3zfpZMHKTQ9zanUXA`) |
+| 동기화 서버 | Apps Script 프로젝트 `제품영양성분 동기화` (웹앱 `/exec`) — `js/sync.js` 의 `DEFAULT_URL` |
+| 동기화 암호 | 기본 `영양성분2026` (앱 설정에서 바꿀 수 있음, 시트에는 암호문만 저장) |
+
+## 화면
+
+- **제품** — 저장된 제품 목록(검색·복사·삭제), ＋ 새 제품. 수산·건어물 예시 3종(재래김·볶음멸치·진미채)이 기본으로 들어 있습니다.
+- **라벨** — 제품·언어(국문/영문/병기)·기준(1회 제공량/총 내용량/100 g)을 골라 미리보기, PNG(2·3·4배)·SVG 저장.
+- **인쇄** — A4 한 장에 들어가는 개수를 자동으로 계산해 다단 배치(2×4·3×6·2×5·3×7·A4 맞춤), 재단선 표시, 브라우저/안드로이드 인쇄.
+- **설정** — 구글 시트 동기화(연결·해제·지금 동기화), JSON 백업·복원, 기준치 안내, 전체 삭제.
+
+## 영양성분 입력
+
+| 구분 | 내용 |
+|---|---|
+| 기본 | 열량(kcal) · 나트륨(mg) · 탄수화물(g) · 당류(g) · 지방(g) · 트랜스지방(g) · 포화지방(g) · 콜레스테롤(mg) · 단백질(g) |
+| 선택 | 식이섬유 · 칼슘 · 철 · 칼륨 · 비타민 A/C/D · 아연 · 마그네슘 · 인 + 직접 입력(이름·단위·기준치) |
+| 환산 | `100 g/ml 당` ↔ `총 내용량 기준` 토글 — 값을 자동으로 환산하고, 화면 아래에 `1회 제공량` 기준 값도 함께 보여 줍니다 |
+
+`%` 는 **1일 영양성분 기준치 대비 비율**로 자동 계산합니다.
+
+- 국문(식약처): 나트륨 2,000mg · 탄수화물 324g · 당류 100g · 지방 54g · 포화지방 15g · 콜레스테롤 300mg · 단백질 55g · 식이섬유 25g · 칼슘 700mg · 철 12mg · 칼륨 3,500mg
+- 영문(FDA): 나트륨 2,300mg · 탄수화물 275g · 식이섬유 28g · 지방 78g · 포화지방 20g · 콜레스테롤 300mg · 단백질 50g · 첨가당 50g · 칼슘 1,300mg · 철 18mg · 칼륨 4,700mg
+
+## 라벨 3가지 모양
+
+| 모양 | 크기 | 쓰임 |
+|---|---|---|
+| 세로 표준형 | 60 × 90 mm | 봉투·박스 뒷면 |
+| 가로형 | 92 × 56 mm | 납작한 파우치·라벨 (국문은 왼쪽 안내 + 오른쪽 표) |
+| 콤팩트형 | 64 × 46 mm | 소형 스티커 (영문은 두 칸 배치, 이름을 줄여 씀) |
+
+- 글자 크기(작게/보통/크게), 배경(흰색/투명), 테두리(없음~굵게), 제품명 표시 여부를 제품마다 저장합니다.
+- 병기 모드는 두 라벨을 나란히 붙여 한 장으로 만듭니다(예: 세로형 124 mm 폭).
+- 라벨은 모두 **SVG 로 그립니다** — 미리보기·PNG·SVG·인쇄가 같은 그림이고, 벡터라 확대해도 깨지지 않습니다.
+
+## 내려받기 · 인쇄
+
+- **PNG** 2배(약 192dpi) · 3배(288dpi) · 4배(384dpi), 배경 흰색 또는 투명 — BarTender·포토샵에 그대로 얹을 수 있습니다.
+- **SVG** — mm 단위(width="60mm")로 저장되어 인쇄 크기가 그대로 유지됩니다.
+- **JSON** — 전체 제품 백업/복원 (다른 기기에서 불러오면 합쳐집니다. 불러온 제품은 지운 기록보다 우선).
+- **A4 인쇄** — 라벨 수·간격·재단선을 정하고 인쇄. A4(194×281mm)에 들어가는 최대 개수를 자동 계산합니다.
+
+## 구글 시트 동기화 (무음 · 암호문만)
+
+- 시트 `제품영양성분 동기화` — `동기화`(meta/chunk 암호문), `기록`(rev 로그), `사용안내` 탭
+- 암호: PBKDF2-SHA256(`'nutrition-label|' + 주소`, 150,000회) → AES-256-GCM. 시트에는 `{iv, ct}`만 저장
+- 자동 동기화: 값이 바뀌면 1.5초 뒤, 앱을 열 때, 60초마다 — **조용히**(토스트 없음, 상단 상태 점만)
+- 합치기: 제품별 `updatedAt` 이 더 최근인 것, 지운 제품은 `tomb`(지운 시각)으로 남겨 다른 기기에서도 지워짐
+- 처음 열면 기본 주소·기본 암호로 자동 연결됩니다. 설정에서 암호를 바꾸면 다른 기기도 같은 암호로 연결해야 합니다.
+- 서버 코드: `apps-script/nutrition-label-sync.gs` (시트를 직접 만들고 ID 를 스크립트 속성에 저장)
+
+## 파일 구조
+
+```
+nutrition-label/
+├── index.html                 화면 뼈대(제품·편집·라벨·인쇄·설정)
+├── app.css                    스타일(폰 세로 우선, PC 가운데, A4 인쇄 규칙)
+├── js/core.js                 암호 저장소(AES-256-GCM)·도구
+├── js/data.js                 영양소 정의·기준치·예시 제품·환산·병합
+├── js/label.js                라벨 SVG 생성(국문/영문/병기, 3가지 모양)
+├── js/sync.js                 구글 시트 동기화(암호문만), 조용한 자동 동기화
+├── js/ui.js                   화면·입력·미리보기·내려받기·인쇄
+├── js/app.js                  시작
+├── apps-script/nutrition-label-sync.gs   구글 시트 동기화 서버
+├── tools/make_icons.py        웹/안드로이드 아이콘 생성
+└── icons/, manifest.webmanifest, sw.js
+```
+
+## 배포
+
+```bash
+# GitHub Pages
+cd work/repos/hanseong1007.github.io
+git add nutrition-label && git commit -m "제품영양성분 수정" && git pull --rebase origin main && git push origin HEAD:main
+
+# Cloudflare Pages (Functions 유지 — 반드시 배포 폴더 안에서 실행)
+D=/workspace/tmp/cf-nutrition; rm -rf $D; mkdir -p $D
+git -C work/repos/hanseong1007.github.io archive origin/main | tar -x -C $D
+cp -r work/repos/hanseong1007.github.io/cf/functions $D/functions
+cd $D && CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" \
+  /workspace/tmp/cf/node_modules/.bin/wrangler pages deploy . --project-name=kdw-portal --branch=main --commit-dirty=true
+# 로그에 "Compiled Worker successfully" · "Uploading Functions bundle" 가 보여야 Functions 가 살아 있습니다
+```
+
+## 확인
+
+```bash
+# 동기화 서버
+curl -s -L 'https://script.google.com/macros/s/AKfycbyBB_4aKBC2Hhb1Wip0K8_13hQBZOm95J9vqUUe-I6ZGjXl9dg4z8PnDmvHRbK4PT0G/exec'
+
+# 검증 스크립트(핸드오프 폴더: work/nutrition-test/)
+#   test_local.py    로컬 59항목(제품 CRUD·환산·라벨·겹침 검사·PNG/SVG·인쇄·JSON·암호 저장)
+#   test_sync.py     실제 시트 왕복 13항목(자동 연결·두 기기 병합·삭제 전파·다른 암호 차단)
+#   test_live.py     두 주소 라이브 30항목
+#   report/          보고용 스크린샷
+```
+
+2026-12-18 확인: 로컬 59/59 · 동기화 13/13 · 라이브(CF·GH) 30/30 통과, 콘솔 오류 0건.
+
+## 참고
+
+- 표시 형식은 실무 참고용입니다. 실제 표시·광고 기준은 「식품등의 표시기준」과 수입국 규정을 확인해 주세요.
+- 영문 콤팩트형은 좁아서 일부 이름을 줄여 씁니다(Total Carb. · Added Sug. · Chol. 등).
