@@ -11,6 +11,7 @@ from PySide6.QtGui import QAction, QActionGroup, QIcon, QKeySequence, QPixmap, Q
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QHeaderView,
@@ -31,6 +32,7 @@ from PySide6.QtWidgets import (
 
 from . import fileops
 from . import widgets
+from . import win_print
 from .config import (
     DEFAULT_VIEW_MODE,
     VIEW_DETAILS,
@@ -102,6 +104,50 @@ class SearchWorker(QThread):
 # 창을 닫을 때 3초 안에 끝나지 않은 검색 스레드(끊긴 네트워크 드라이브 등)를
 # 부모 위젯보다 오래 살려 두기 위한 보관함.
 _ORPHAN_SEARCH_WORKERS: set[SearchWorker] = set()
+
+# 인쇄 스레드도 창을 닫을 때 끝나지 않았으면 여기에 옮겨 살려 둔다.
+_ORPHAN_PRINT_WORKERS: set["LabelPrintWorker"] = set()
+
+
+class LabelPrintWorker(QThread):
+    """고른 라벨 파일들을 배경에서 하나씩 인쇄한다(인쇄하는 동안 화면이 안 멈추게)."""
+
+    done = Signal(object)  # list[win_print.PrintResult]
+
+    def __init__(
+        self,
+        paths: list[str | Path],
+        printer: str,
+        copies: int = 1,
+        show_dialog: bool = False,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.paths = [Path(str(path)) for path in paths]
+        self.printer = str(printer or "")
+        self.copies = max(1, int(copies or 1))
+        self.show_dialog = bool(show_dialog)
+
+    def run(self) -> None:  # noqa: D401
+        results: list[win_print.PrintResult] = []
+        for path in self.paths:
+            try:
+                results.append(
+                    win_print.print_path(
+                        path, self.printer, self.copies, show_dialog=self.show_dialog
+                    )
+                )
+            except Exception as exc:  # pragma: no cover - 방어
+                results.append(
+                    win_print.PrintResult(
+                        path=str(path),
+                        printer=self.printer,
+                        copies=self.copies,
+                        reason="error",
+                        detail=str(exc),
+                    )
+                )
+        self.done.emit(results)
 
 
 class ThumbnailWorker(QThread):
@@ -214,6 +260,15 @@ class MainWindow(QMainWindow):
         self._thumb_in_progress = False
         self._sorting_refresh = False
 
+        # 라벨 인쇄(큰/작은 라벨프린터 · 수량 · 파일별 기억)
+        self._print_worker: LabelPrintWorker | None = None
+        self._print_workers: list[LabelPrintWorker] = []
+        self.last_print_request: dict = {}
+        self.last_print_results: list = []
+        self.last_print_failures: list = []
+        self.last_print_dialog = None
+        self._print_meta: dict = {}
+
         self._build_ui()
         self._restore_state()
 
@@ -305,6 +360,16 @@ class MainWindow(QMainWindow):
         self.preview_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.preview_button.toggled.connect(self.toggle_preview)
         nav_layout.addWidget(self.preview_button, 0)
+
+        # 라벨 인쇄 — 고른 파일을 큰/작은 라벨프린터로 바로 인쇄한다(Ctrl+P).
+        self.print_button = QToolButton(nav)
+        self.print_button.setObjectName("printLabelBtn")
+        self.print_button.setText("🖨 라벨 인쇄")
+        self.print_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.print_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.print_button.setToolTip("고른 라벨 파일을 수량만 넣고 바로 인쇄 (Ctrl+P)")
+        self.print_button.clicked.connect(lambda: self.print_selected_labels())
+        nav_layout.addWidget(self.print_button, 0)
         layout.addWidget(nav)
 
         # 3) 본문 (사이드바 | 파일 목록 | 미리 보기)
@@ -424,7 +489,7 @@ class MainWindow(QMainWindow):
             ("Ctrl+L", lambda: self.path_bar.begin_edit()),
             ("Ctrl+T", lambda: self.add_tab()),
             ("Ctrl+W", lambda: self.close_current_tab()),
-            ("Alt+Left", self.go_back),
+            ("Ctrl+P", lambda: self.print_selected_labels()),            ("Alt+Left", self.go_back),
             ("Alt+Right", self.go_forward),
             ("Alt+Up", self.go_up),
             ("Backspace", self.go_up),
@@ -505,6 +570,7 @@ class MainWindow(QMainWindow):
             self._wait_for_search_workers()
             self._cancel_thumbnails()
             self._wait_for_thumbnail_workers()
+            self._wait_for_print_worker()
             self.preview.shutdown()
             self._persist_state()
         finally:
@@ -740,6 +806,21 @@ class MainWindow(QMainWindow):
                 worker.finished.connect(
                     lambda w=worker: (_ORPHAN_THUMB_WORKERS.discard(w), w.deleteLater())
                 )
+
+    def _wait_for_print_worker(self) -> None:
+        """창을 닫을 때 인쇄 중인 스레드가 있으면 잠시 기다린다(끝나면 보관)."""
+        worker = self._print_worker
+        if worker is None:
+            return
+        try:
+            finished = worker.wait(5000)
+        except Exception:
+            finished = True
+        self._print_worker = None
+        if not finished:
+            worker.setParent(None)
+            _ORPHAN_PRINT_WORKERS.add(worker)
+            worker.finished.connect(lambda w=worker: _ORPHAN_PRINT_WORKERS.discard(w))
 
     # ------------------------------------------------------------------
     # 탭
@@ -1567,6 +1648,185 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("경로를 복사했습니다.", 2500)
         return text
 
+    # ------------------------------------------------------------------
+    # 라벨 인쇄 (큰/작은 라벨프린터 · 수량 · 파일별 기억)
+    # ------------------------------------------------------------------
+    def printable_paths(self) -> list[Path]:
+        """지금 고른 항목 중 인쇄할 수 있는 파일들(폴더는 뺀다)."""
+        return [Path(str(entry.path)) for entry in self.selected_entries() if not entry.is_dir]
+
+    def _default_print_kind(self, paths: list[Path]) -> str:
+        """고른 파일들에 기억된 프린터가 많으면 그것으로, 아니면 이름 규칙으로."""
+        prefs = self.store.file_printer_prefs()
+        kinds = [win_print.choose_printer_kind(path, prefs) for path in paths]
+        if not kinds:
+            return win_print.LARGE
+        small = kinds.count(win_print.SMALL)
+        if small > len(kinds) / 2:
+            return win_print.SMALL
+        if small * 2 == len(kinds):
+            return kinds[0]
+        return win_print.LARGE
+
+    def print_selected_labels(self) -> bool:
+        """Ctrl+P·툴바·우클릭 — 라벨 인쇄 창을 열고 고른 파일을 인쇄한다."""
+        paths = self.printable_paths()
+        if not paths:
+            self._warn("라벨로 인쇄할 파일을 먼저 고르세요.\n폴더는 인쇄할 수 없습니다.")
+            return False
+        if self._print_worker is not None:
+            self.statusBar().showMessage("이미 인쇄 중입니다. 끝난 뒤에 다시 눌러 주세요.", 4000)
+            return False
+        dialog = widgets.LabelPrintDialog(
+            paths,
+            large_printer=self.store.get_label_printer(win_print.LARGE),
+            small_printer=self.store.get_label_printer(win_print.SMALL),
+            printers=win_print.list_printers(),
+            default_kind=self._default_print_kind(paths),
+            parent=self,
+        )
+        self.last_print_dialog = dialog
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        self.store.set_label_printer(win_print.LARGE, dialog.large_printer)
+        self.store.set_label_printer(win_print.SMALL, dialog.small_printer)
+        kind = dialog.selected_kind()
+        printer = dialog.chosen_printer()
+        copies = dialog.copy_count
+        self.last_print_request = {
+            "paths": [str(path) for path in paths],
+            "kind": kind,
+            "printer": printer,
+            "copies": copies,
+        }
+        return self.start_label_print(paths, printer, copies, kind)
+
+    def start_label_print(
+        self,
+        paths: list[str | Path],
+        printer: str,
+        copies: int = 1,
+        kind: str = win_print.LARGE,
+        show_dialog: bool = False,
+    ) -> bool:
+        """인쇄를 배경 스레드로 넘긴다(끝나면 상태줄·실패 안내)."""
+        if self._print_worker is not None:
+            return False
+        files = [Path(str(path)) for path in paths]
+        if not files:
+            return False
+        worker = LabelPrintWorker(files, printer, copies, show_dialog=show_dialog, parent=self)
+        self._print_meta = {"kind": kind, "printer": printer, "copies": copies}
+        worker.done.connect(self._on_label_print_done)
+        worker.finished.connect(self._on_print_worker_finished)
+        self._print_worker = worker
+        self._print_workers.append(worker)
+        # 끝난 스레드는 참조만 놓아 준다(스레드가 완전히 끝나기 전에 객체가 지워지지 않게 최근 것만 남긴다).
+        if len(self._print_workers) > 20:
+            self._print_workers = self._print_workers[-20:]
+        self.statusBar().showMessage(
+            f"{len(files)}개 라벨을 '{printer}'로 {max(1, int(copies or 1))}장씩 인쇄 중…", 0
+        )
+        worker.start()
+        return True
+
+    def _on_label_print_done(self, results: list) -> None:
+        """인쇄 스레드가 끝나면(메인 스레드에서) 결과를 받는다."""
+        meta = getattr(self, "_print_meta", {}) or {}
+        self._on_label_print_finished(
+            results,
+            meta.get("kind", win_print.LARGE),
+            meta.get("printer", ""),
+            meta.get("copies", 1),
+        )
+
+    def _on_print_worker_finished(self) -> None:
+        """인쇄 스레드가 끝나면 다시 Ctrl+P 를 받을 수 있게 표시를 지운다."""
+        worker = self._print_worker
+        if worker is not None and not worker.isRunning():
+            self._print_worker = None
+
+    def _on_label_print_finished(
+        self, results: list, kind: str = win_print.LARGE, printer: str = "", copies: int = 1
+    ) -> None:
+        """인쇄 결과 — 성공한 파일만 프린터를 기억하고, 실패는 안내 창으로."""
+        self._print_worker = None
+        self.last_print_results = list(results or [])
+        printed = [result for result in self.last_print_results if result.ok]
+        for result in printed:
+            self.store.set_file_printer(result.path, kind)
+        if printed:
+            where = printer or printed[0].printer
+            self.statusBar().showMessage(
+                f"라벨 {len(printed)}개를 '{where}'로 {max(1, int(copies or 1))}장씩 인쇄했습니다.",
+                6000,
+            )
+        else:
+            self.statusBar().showMessage("라벨을 인쇄하지 못했습니다.", 6000)
+        failed = [result for result in self.last_print_results if not result.ok]
+        if failed:
+            self._show_print_failure(failed, printer, copies)
+
+    def _show_print_failure(self, failures: list, printer: str = "", copies: int = 1) -> None:
+        """인쇄 실패 안내 — 인쇄 창 열기(/PD) · BarTender로 열기 버튼을 함께 보여 준다."""
+        self.last_print_failures = list(failures)
+        lines = [f"• {result.name}: {result.message}" for result in failures[:8]]
+        if len(failures) > 8:
+            lines.append(f"• … 외 {len(failures) - 8}개")
+        hint = win_print.failure_hint(failures)
+        informative = "\n".join(lines)
+        if hint:
+            informative += "\n\n" + hint
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("라벨 인쇄")
+        box.setText(f"{len(failures)}개 파일을 인쇄하지 못했습니다.")
+        box.setInformativeText(informative)
+        retry_button = None
+        if any(win_print.is_label_file(result.path) for result in failures):
+            retry_button = box.addButton("인쇄 창 열기", QMessageBox.ButtonRole.ActionRole)
+            retry_button.setToolTip("프린터·수량이 채워진 BarTender 인쇄 창을 열어 인쇄 버튼만 누르면 됩니다")
+            retry_button.clicked.connect(lambda: self.retry_print_with_dialog())
+        open_button = box.addButton("BarTender로 열기", QMessageBox.ButtonRole.ActionRole)
+        open_button.setToolTip("BarTender 프로그램에서 이 라벨을 열어 직접 인쇄합니다")
+        open_button.clicked.connect(lambda: self.open_failed_in_bartender())
+        box.addButton("닫기", QMessageBox.ButtonRole.RejectRole)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        box.open()
+        self._last_message_box = box
+        self._last_print_failure_box = box
+        self._print_failure_buttons = {"retry": retry_button, "open": open_button}
+
+    def retry_print_with_dialog(self) -> bool:
+        """실패한 라벨을 프린터·수량이 채워진 인쇄 창(/PD)으로 다시 연다."""
+        failures = list(self.last_print_failures)
+        files = [result.path for result in failures if win_print.is_label_file(result.path)]
+        if not files:
+            return False
+        request = self.last_print_request or {}
+        printer = request.get("printer") or (failures[0].printer if failures else "")
+        copies = request.get("copies") or (failures[0].copies if failures else 1)
+        kind = request.get("kind") or win_print.LARGE
+        return self.start_label_print([Path(path) for path in files], printer, copies, kind, show_dialog=True)
+
+    def open_failed_in_bartender(self) -> bool:
+        """실패한 라벨을 BarTender(또는 기본 프로그램)로 열어 직접 인쇄하게 한다."""
+        failures = list(self.last_print_failures)
+        if not failures:
+            return False
+        targets = [result.path for result in failures if win_print.is_label_file(result.path)]
+        if not targets:
+            targets = [result.path for result in failures]
+        target = targets[0]
+        if win_print.is_label_file(target):
+            opened = win_print.open_in_bartender(target)
+        else:
+            opened = win_print.open_in_default_app(target)
+        if not opened:
+            self._warn(f"파일을 열지 못했습니다.\n{Path(target).name}")
+            return False
+        return True
+
     def _build_file_menu(self) -> QMenu:
         """파일 목록 우클릭 메뉴를 만든다(모든 보기 모드에서 같은 메뉴)."""
         menu = QMenu(self)
@@ -1580,6 +1840,8 @@ class MainWindow(QMainWindow):
             new_window.triggered.connect(lambda: self.open_new_window(entry.path if entry.is_dir else entry.path.parent))
             explorer = menu.addAction("윈도우 탐색기에서 열기")
             explorer.triggered.connect(lambda: self.open_in_explorer(entry.path))
+            print_action = menu.addAction("🖨  라벨 인쇄 (Ctrl+P)")
+            print_action.triggered.connect(lambda: self.print_selected_labels())
             copy_path = menu.addAction("경로 복사")
             copy_path.triggered.connect(self.copy_selected_path)
             menu.addSeparator()

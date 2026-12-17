@@ -1,6 +1,6 @@
 """폴더 탭 탐색기 — 윈도우용 폴더 탭 탐색기 패키지."""
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 __all__ = ["MainWindow", "TabStore", "Tab", "__version__"]
 
 

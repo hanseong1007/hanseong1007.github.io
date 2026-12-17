@@ -16,10 +16,22 @@ from .config import (
     DEFAULT_VIEW_MODE,
     VIEW_MODE_SETTING,
     config_file,
+    normalize_path_key,
     normalize_view_mode,
 )
 
 DEFAULT_COLOR = "#0067C0"
+
+# 라벨 인쇄 설정 — 큰/작은 라벨프린터 이름과 파일별로 기억한 프린터.
+LARGE_LABEL_PRINTER_SETTING = "large_label_printer"
+SMALL_LABEL_PRINTER_SETTING = "small_label_printer"
+FILE_PRINTER_PREFS_SETTING = "file_printer_prefs"
+LABEL_PRINTER_SETTINGS = {
+    "large": LARGE_LABEL_PRINTER_SETTING,
+    "small": SMALL_LABEL_PRINTER_SETTING,
+}
+# 파일별 프린터 기억은 이만큼만 남긴다(설정 파일이 끝없이 커지지 않게).
+MAX_FILE_PRINTER_PREFS = 1000
 
 # 탭 색상 태그 선택지 (이름, 색)
 COLOR_PRESETS: list[tuple[str, str]] = [
@@ -303,3 +315,66 @@ class TabStore:
         normalized = normalize_view_mode(mode)
         self.set_setting(VIEW_MODE_SETTING, normalized)
         return normalized
+
+    # --- 라벨 인쇄 ----------------------------------------------------
+    def get_label_printer(self, kind: str) -> str:
+        """큰(large)·작은(small) 라벨프린터로 지정해 둔 프린터 이름."""
+        key = LABEL_PRINTER_SETTINGS.get(str(kind or "").strip().lower())
+        if key is None:
+            return ""
+        return str(self.get_setting(key, "") or "")
+
+    def set_label_printer(self, kind: str, name: str) -> bool:
+        """큰/작은 라벨프린터를 지정한다(빈 글자를 주면 지정을 해제)."""
+        key = LABEL_PRINTER_SETTINGS.get(str(kind or "").strip().lower())
+        if key is None:
+            return False
+        text = str(name or "").strip()
+        self.settings[key] = text
+        self._touch()
+        return True
+
+    def file_printer_prefs(self) -> dict[str, str]:
+        """파일 경로별로 기억해 둔 프린터('large'/'small') 사전(사본)."""
+        stored = self.settings.get(FILE_PRINTER_PREFS_SETTING)
+        if not isinstance(stored, dict):
+            return {}
+        return {
+            str(key): str(value)
+            for key, value in stored.items()
+            if isinstance(key, str) and str(value) in LABEL_PRINTER_SETTINGS
+        }
+
+    def get_file_printer(self, path: str | os.PathLike[str]) -> str:
+        """이 파일에 기억해 둔 프린터('large'/'small'). 없으면 빈 글자."""
+        key = normalize_path_key(path)
+        if not key:
+            return ""
+        return self.file_printer_prefs().get(key, "")
+
+    def set_file_printer(self, path: str | os.PathLike[str], kind: str) -> bool:
+        """이 파일은 이 프린터로 인쇄한다고 기억한다."""
+        key = normalize_path_key(path)
+        normalized = str(kind or "").strip().lower()
+        if not key or normalized not in LABEL_PRINTER_SETTINGS:
+            return False
+        prefs = self.file_printer_prefs()
+        prefs[key] = normalized
+        # 오래된 기억부터 지워 정해진 개수만 남긴다.
+        if len(prefs) > MAX_FILE_PRINTER_PREFS:
+            for stale in list(prefs)[: len(prefs) - MAX_FILE_PRINTER_PREFS]:
+                prefs.pop(stale, None)
+        self.settings[FILE_PRINTER_PREFS_SETTING] = prefs
+        self._touch()
+        return True
+
+    def forget_file_printer(self, path: str | os.PathLike[str]) -> bool:
+        """이 파일에 기억해 둔 프린터를 지운다(다시 이름 규칙으로 고르게)."""
+        key = normalize_path_key(path)
+        prefs = self.file_printer_prefs()
+        if not key or key not in prefs:
+            return False
+        prefs.pop(key, None)
+        self.settings[FILE_PRINTER_PREFS_SETTING] = prefs
+        self._touch()
+        return True

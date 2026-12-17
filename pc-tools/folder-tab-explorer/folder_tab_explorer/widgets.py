@@ -4,12 +4,17 @@ from __future__ import annotations
 from functools import cmp_to_key
 from pathlib import Path
 
-from PySide6.QtCore import QFileInfo, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QFileInfo, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileIconProvider,
     QFrame,
+    QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -17,8 +22,10 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPlainTextEdit,
+    QRadioButton,
     QScrollArea,
     QSizePolicy,
+    QSpinBox,
     QStackedWidget,
     QToolButton,
     QTreeWidget,
@@ -27,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import fileops, win_preview
+from . import fileops, win_preview, win_print
 from .fileops import Entry
 from .icons import make_icon
 from .store import Tab
@@ -888,3 +895,272 @@ class FileItem(QTreeWidgetItem):
         if mine.is_dir != theirs.is_dir:
             return mine.is_dir
         return mine.name.lower() < theirs.name.lower()
+
+
+class LabelPrintDialog(QDialog):
+    """라벨 인쇄 창 — 큰/작은 라벨프린터와 수량만 고르고 Enter 로 인쇄한다.
+
+    창이 열리면 **수량 칸에 커서가 가고 숫자가 전체 선택**되어 있어, 숫자만 치고
+    ``Enter`` 를 누르면 바로 인쇄된다. 라벨프린터 이름을 아직 저장하지 않았으면
+    아래 '프린터 설정'에서 골라 두면 다음부터 그 프린터를 그대로 쓴다.
+    """
+
+    MAX_LISTED_FILES = 6
+
+    def __init__(
+        self,
+        paths,
+        large_printer: str = "",
+        small_printer: str = "",
+        printers=None,
+        default_kind: str = win_print.LARGE,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.paths = [Path(str(path)) for path in (paths or [])]
+        self._printers: list[str] = [str(name) for name in (printers or []) if str(name).strip()]
+        self.default_kind = win_print.normalize_kind(default_kind)
+        self.setWindowTitle("라벨 인쇄")
+        self.setModal(True)
+        self.setMinimumWidth(460)
+        self.setObjectName("labelPrintDialog")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 12)
+        layout.setSpacing(10)
+
+        title = QLabel("🖨  라벨 인쇄", self)
+        title.setObjectName("labelPrintTitle")
+        title.setStyleSheet("font-size: 15px; font-weight: 600;")
+        layout.addWidget(title)
+
+        self.files_label = QLabel(self._selection_text(), self)
+        self.files_label.setObjectName("labelPrintFiles")
+        self.files_label.setWordWrap(True)
+        layout.addWidget(self.files_label)
+
+        printer_box = QGroupBox("프린터", self)
+        printer_box.setObjectName("labelPrinterGroup")
+        printer_layout = QVBoxLayout(printer_box)
+        printer_layout.setContentsMargins(12, 10, 12, 10)
+        printer_layout.setSpacing(8)
+
+        self.large_radio = QRadioButton(self)
+        self.large_radio.setObjectName("largePrinterRadio")
+        self.small_radio = QRadioButton(self)
+        self.small_radio.setObjectName("smallPrinterRadio")
+        printer_layout.addWidget(self.large_radio)
+        printer_layout.addWidget(self.small_radio)
+
+        settings = QGridLayout()
+        settings.setContentsMargins(18, 2, 0, 0)
+        settings.setHorizontalSpacing(8)
+        settings.setVerticalSpacing(6)
+        settings.addWidget(QLabel("큰 라벨프린터", self), 0, 0)
+        self.large_combo = self._printer_combo(large_printer, "largePrinterCombo")
+        settings.addWidget(self.large_combo, 0, 1)
+        settings.addWidget(QLabel("작은 라벨프린터", self), 1, 0)
+        self.small_combo = self._printer_combo(small_printer, "smallPrinterCombo")
+        settings.addWidget(self.small_combo, 1, 1)
+        self.refresh_button = QToolButton(self)
+        self.refresh_button.setObjectName("printPrinterRefresh")
+        self.refresh_button.setText("🔄 프린터 목록 새로 고침")
+        self.refresh_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.refresh_button.setToolTip("윈도우에 설치된 프린터 목록을 다시 읽습니다")
+        self.refresh_button.clicked.connect(self.reload_printers)
+        settings.addWidget(self.refresh_button, 2, 0, 1, 2)
+        settings.setColumnStretch(1, 1)
+        printer_layout.addLayout(settings)
+
+        self.printer_hint = QLabel(self._printer_hint_text(), self)
+        self.printer_hint.setObjectName("labelPrinterHint")
+        self.printer_hint.setWordWrap(True)
+        self.printer_hint.setStyleSheet("color: #616161; font-size: 12px;")
+        printer_layout.addWidget(self.printer_hint)
+        layout.addWidget(printer_box)
+
+        copies_row = QHBoxLayout()
+        copies_row.setSpacing(8)
+        copies_label = QLabel("수량", self)
+        copies_label.setObjectName("labelCopiesLabel")
+        self.copies_spin = QSpinBox(self)
+        self.copies_spin.setObjectName("labelCopiesSpin")
+        self.copies_spin.setRange(1, 9999)
+        self.copies_spin.setValue(1)
+        self.copies_spin.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.copies_spin.setToolTip("인쇄할 매수 — 숫자만 치고 Enter 를 누르면 바로 인쇄합니다")
+        self.copies_spin.setMinimumWidth(110)
+        copies_row.addWidget(copies_label)
+        copies_row.addWidget(self.copies_spin)
+        copies_unit = QLabel("장", self)
+        copies_row.addWidget(copies_unit)
+        self.copies_hint = QLabel("숫자만 치고 Enter 를 누르면 바로 인쇄됩니다", self)
+        self.copies_hint.setStyleSheet("color: #616161; font-size: 12px;")
+        copies_row.addWidget(self.copies_hint)
+        copies_row.addStretch(1)
+        layout.addLayout(copies_row)
+
+        self.error_label = QLabel("", self)
+        self.error_label.setObjectName("labelPrintError")
+        self.error_label.setWordWrap(True)
+        self.error_label.setStyleSheet("color: #C42B1C; font-size: 12px;")
+        self.error_label.setVisible(False)
+        layout.addWidget(self.error_label)
+
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
+        )
+        self.print_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.print_button.setText("인쇄 (Enter)")
+        self.print_button.setDefault(True)
+        self.cancel_button = self.buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        self.cancel_button.setText("취소")
+        self.buttons.accepted.connect(self.accept_print)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+
+        # 수량 칸에서 Enter → 바로 인쇄
+        line_edit = self.copies_spin.lineEdit()
+        if line_edit is not None:
+            line_edit.returnPressed.connect(self.accept_print)
+
+        self._select_default_kind()
+        self.large_combo.currentTextChanged.connect(self._sync_printer_labels)
+        self.small_combo.currentTextChanged.connect(self._sync_printer_labels)
+        self._sync_printer_labels()
+
+    # --- 만든 뒤 상태 ----------------------------------------------------
+    def _selection_text(self) -> str:
+        if not self.paths:
+            return "인쇄할 파일이 없습니다."
+        if len(self.paths) == 1:
+            return f"파일: {self.paths[0].name}"
+        listed = [f"· {path.name}" for path in self.paths[: self.MAX_LISTED_FILES]]
+        rest = len(self.paths) - len(listed)
+        if rest > 0:
+            listed.append(f"· … 외 {rest}개")
+        return f"{len(self.paths)}개 파일:\n" + "\n".join(listed)
+
+    def _printer_hint_text(self) -> str:
+        text = (
+            "파일 이름에 '바코드'·'소형'이 들어 있으면 작은 라벨프린터로 자동 선택됩니다. "
+            "인쇄한 파일은 그 프린터를 기억합니다."
+        )
+        if not self._printers:
+            text += (
+                "\n설치된 프린터 목록을 읽지 못했습니다. 칸에 프린터 이름을 직접 입력해도 됩니다."
+            )
+        return text
+
+    def _printer_combo(self, current: str, name: str) -> QComboBox:
+        combo = QComboBox(self)
+        combo.setObjectName(name)
+        combo.setEditable(True)
+        combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        combo.addItems(self._printers)
+        if current:
+            index = combo.findText(current)
+            if index >= 0:
+                combo.setCurrentIndex(index)
+            else:
+                combo.setEditText(current)
+        else:
+            combo.setCurrentIndex(-1)
+            combo.setEditText("")
+        line_edit = combo.lineEdit()
+        if line_edit is not None:
+            line_edit.setPlaceholderText("프린터를 고르거나 이름을 입력")
+        combo.setToolTip("인쇄에 쓸 프린터를 고르거나 이름을 직접 입력하세요")
+        return combo
+
+    def _select_default_kind(self) -> None:
+        if self.default_kind == win_print.SMALL:
+            self.small_radio.setChecked(True)
+        else:
+            self.large_radio.setChecked(True)
+
+    def _sync_printer_labels(self) -> None:
+        large = self.large_printer
+        small = self.small_printer
+        self.large_radio.setText(
+            "큰 라벨프린터 — " + (large if large else "아래에서 고르세요(미지정)")
+        )
+        self.small_radio.setText(
+            "작은 라벨프린터 — " + (small if small else "아래에서 고르세요(미지정)")
+        )
+
+    # --- 값 ---------------------------------------------------------------
+    @property
+    def large_printer(self) -> str:
+        return self.large_combo.currentText().strip()
+
+    @property
+    def small_printer(self) -> str:
+        return self.small_combo.currentText().strip()
+
+    @property
+    def copy_count(self) -> int:
+        return int(self.copies_spin.value())
+
+    def selected_kind(self) -> str:
+        return win_print.SMALL if self.small_radio.isChecked() else win_print.LARGE
+
+    def printer_for(self, kind: str) -> str:
+        return self.small_printer if win_print.normalize_kind(kind) == win_print.SMALL else self.large_printer
+
+    def chosen_printer(self) -> str:
+        return self.printer_for(self.selected_kind())
+
+    def set_printers(self, printers) -> None:
+        """프린터 목록을 갈아 끼운다(지금 고른 이름은 그대로 둔다)."""
+        self._printers = [str(name) for name in (printers or []) if str(name).strip()]
+        for combo, current in ((self.large_combo, self.large_printer), (self.small_combo, self.small_printer)):
+            blocked = combo.blockSignals(True)
+            combo.clear()
+            combo.addItems(self._printers)
+            index = combo.findText(current)
+            if index >= 0:
+                combo.setCurrentIndex(index)
+            else:
+                combo.setCurrentIndex(-1)
+                combo.setEditText(current)
+            combo.blockSignals(blocked)
+        self.printer_hint.setText(self._printer_hint_text())
+        self._sync_printer_labels()
+
+    def reload_printers(self) -> list[str]:
+        """설치된 프린터 목록을 다시 읽는다(테스트에서 바꿔 끼울 수 있게 메서드로)."""
+        self.set_printers(win_print.list_printers())
+        return list(self._printers)
+
+    def set_error(self, message: str) -> None:
+        self.error_label.setText(message)
+        self.error_label.setVisible(bool(message))
+
+    # --- 인쇄 / focus -----------------------------------------------------
+    def accept_print(self) -> None:
+        printer = self.chosen_printer()
+        kind = self.selected_kind()
+        if not printer:
+            self.set_error(
+                f"{win_print.printer_kind_label(kind)}가 비어 있습니다. "
+                "아래 '프린터 설정'에서 프린터를 고르거나 이름을 입력해 주세요."
+            )
+            if kind == win_print.LARGE:
+                self.large_combo.setFocus()
+            else:
+                self.small_combo.setFocus()
+            return
+        self.set_error("")
+        super().accept()
+
+    def focus_copies(self) -> None:
+        """수량 칸에 커서를 두고 숫자를 전체 선택한다(숫자만 치면 바로 인쇄)."""
+        self.copies_spin.setFocus(Qt.FocusReason.OtherFocusReason)
+        line_edit = self.copies_spin.lineEdit()
+        if line_edit is not None:
+            line_edit.selectAll()
+
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt 이름
+        super().showEvent(event)
+        QTimer.singleShot(0, self.focus_copies)

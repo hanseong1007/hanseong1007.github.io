@@ -47,6 +47,22 @@ def view_mode_label(mode: object) -> str:
     return VIEW_MODES[0][1]
 
 
+def normalize_path_key(path: object) -> str:
+    """파일 경로를 설정에 저장할 키로 바꾼다.
+
+    같은 파일을 상대 경로·다른 대소문자로 골라도 같은 키가 되게 절대 경로로
+    펴고, 윈도우에서는 대소문자를 무시한다(``file_printer_prefs`` 등).
+    """
+    text = str(path or "").strip()
+    if not text:
+        return ""
+    try:
+        widened = os.path.abspath(os.path.expanduser(text))
+    except (OSError, ValueError):  # pragma: no cover - 방어
+        return text
+    return os.path.normcase(widened)
+
+
 def config_dir() -> Path:
     env = os.environ.get(ENV_CONFIG)
     if env:
