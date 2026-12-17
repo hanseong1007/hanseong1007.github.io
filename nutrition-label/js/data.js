@@ -50,9 +50,11 @@
   function nz(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   function s(v, max) { return String(v == null ? '' : v).slice(0, max || 300); }
 
-  /* ---------- 예시 제품 ---------- */
+  /* ---------- 예시 제품 ----------
+     시각은 고정값을 쓴다. 기기를 새로 열 때마다 지금 시각으로 다시 만들면
+     지운 예시 제품이 '더 최근 자료'로 되살아난다. */
+  var SEED_AT = Date.UTC(2026, 0, 1, 0, 0, 0);
   function seedProducts() {
-    var now = Date.now();
     return [
       {
         id: 'seed-laver', koName: '재래김', enName: 'Roasted Laver', category: '건어물',
@@ -64,7 +66,7 @@
         storageKo: '직사광선을 피해 서늘한 곳에 보관하십시오.', storageEn: 'Store in a cool, dry place away from direct sunlight.',
         makerKo: '(주)경덕농수산', makerEn: 'Kyungdeok Fisheries Co., Ltd.',
         style: { layout: 'vertical', scale: 1, bg: 'white', border: 2, showName: true },
-        updatedAt: now - 3000
+        updatedAt: SEED_AT + 3
       },
       {
         id: 'seed-anchovy', koName: '볶음멸치', enName: 'Roasted Anchovy', category: '건어물',
@@ -76,7 +78,7 @@
         storageKo: '냉동 보관하거나 서늘한 곳에 밀봉 보관하십시오.', storageEn: 'Keep frozen or sealed in a cool place.',
         makerKo: '(주)경덕농수산', makerEn: 'Kyungdeok Fisheries Co., Ltd.',
         style: { layout: 'vertical', scale: 1, bg: 'white', border: 2, showName: true },
-        updatedAt: now - 2000
+        updatedAt: SEED_AT + 2
       },
       {
         id: 'seed-squid', koName: '진미채', enName: 'Seasoned Dried Squid', category: '건어물',
@@ -88,7 +90,7 @@
         storageKo: '개봉 후 냉동 보관하십시오.', storageEn: 'Refrigerate or freeze after opening.',
         makerKo: '(주)경덕농수산', makerEn: 'Kyungdeok Fisheries Co., Ltd.',
         style: { layout: 'horizontal', scale: 1, bg: 'white', border: 2, showName: true },
-        updatedAt: now - 1000
+        updatedAt: SEED_AT + 1
       }
     ];
   }

@@ -788,8 +788,10 @@
   async function boot() {
     await Store.init();
     if (!Store.state.products.length) {
-      /* 처음 열면 수산·건어물 예시 3종을 넣어 둔다 */
-      Store.state.products = D.normalizeState({ products: D.seedProducts() }).products;
+      /* 처음 열면 수산·건어물 예시 3종을 넣어 둔다 — 지운 기록(tomb)이 있으면 넣지 않는다 */
+      var seeded = D.mergeStates(Store.state, { v: 1, products: D.seedProducts(), tomb: {}, updatedAt: 0 });
+      Store.state.products = seeded.products;
+      Store.state.tomb = seeded.tomb;
       await Store.saveNow();
     }
     var ui = C.readJSON(C.LS.ui, null) || {};
