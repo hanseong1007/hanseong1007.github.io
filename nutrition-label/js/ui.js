@@ -141,8 +141,9 @@
     Store.state.tomb[id] = Date.now();
     if (UI.curId === id) UI.curId = null;
     if (UI.selId === id) UI.selId = null;
+    S.cancel();                       /* 예약된 자동 동기화를 먼저 멈춘다(지우기 전 상태가 올라가지 않게) */
     await Store.saveNow();
-    S.schedule();
+    S.schedule(800);
     renderList();
     toast('지웠어요');
   }

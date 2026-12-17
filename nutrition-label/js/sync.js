@@ -100,7 +100,9 @@
 
   var busy = null;
   async function syncNow() {
-    if (busy) return busy;
+    /* 앞선 동기화가 아직 돌고 있으면 끝날 때까지 기다린 뒤 새로 한다 —
+       오래된 상태로 늦게 올라가 다른 기기의 변경을 덮어쓰지 않게 */
+    if (busy) { try { await busy; } catch (e) {} }
     var inf = info();
     if (!inf.url || !inf.key) throw new Error('먼저 구글 시트 동기화를 연결해 주세요.');
     var key = await C.aesKey(C.fromB64(inf.key));
@@ -140,6 +142,10 @@
     try { return await busy; } finally { busy = null; }
   }
 
+  function cancel() {
+    clearTimeout(autoTimer);
+  }
+
   /* 자료가 바뀌면 조용히 한 번 더 — 화면에는 작은 상태 점만 */
   var autoTimer = null;
   function schedule(delayMs) {
@@ -173,7 +179,7 @@
   global.NL.Sync = {
     info: info, isOn: isOn, connect: connect, disconnect: disconnect, syncNow: syncNow,
     schedule: schedule, loadScript: loadScript, pullRaw: pullRaw, derive: derive, ensure: ensure,
-    payload: payload, applyPayload: applyPayload, suggestPassword: suggestPassword, setDot: setDot,
+    payload: payload, applyPayload: applyPayload, suggestPassword: suggestPassword, setDot: setDot, cancel: cancel,
     defaultUrl: function () { return DEFAULT_URL; }, defaultPw: function () { return DEFAULT_PW; }
   };
 })(window);
