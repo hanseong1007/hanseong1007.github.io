@@ -33,18 +33,17 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -q
 
-      - name: Build exe
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name 폴더탭탐색기 main.py
+      - name: Build onedir
+        run: pyinstaller --noconfirm --clean --onedir --windowed --name 폴더탭탐색기 main.py
 
       - name: Show build output
         run: |
-          dir dist
-          Get-Item dist\*.exe | Select-Object Name, Length
+          dir dist\폴더탭탐색기
         shell: pwsh
 
-      - name: Upload exe
+      - name: Upload portable folder
         uses: actions/upload-artifact@v4
         with:
-          name: folder-tab-explorer-exe
-          path: pc-tools/folder-tab-explorer/dist/*.exe
+          name: folder-tab-explorer-portable
+          path: pc-tools/folder-tab-explorer/dist/폴더탭탐색기/
           if-no-files-found: error
