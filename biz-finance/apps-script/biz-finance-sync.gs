@@ -93,30 +93,24 @@ function readAll_(sh) {
   }
   return map;
 }
-function writeKV_(sh, key, value, map) {
-  if (map && map[key]) {
-    sh.getRange(map[key].row, 2, 1, 2).setValues([[value, String(Date.now())]]);
-    return;
-  }
-  sh.appendRow([key, value, String(Date.now())]);
-}
-function clearPrefix_(sh, prefix, map) {
-  var rows = [];
-  Object.keys(map).forEach(function (k) {
-    if (k.indexOf(prefix) === 0) rows.push(map[k].row);
-  });
-  rows.sort(function (a, b) { return b - a; });   /* 아래에서부터 지워 줄 번호가 밀리지 않게 */
-  rows.forEach(function (r) { sh.deleteRow(r); });
-}
 function writeChunks_(sh, prefix, meta, text, map) {
   var n = Math.ceil(text.length / CHUNK) || 1;
   meta.chunks = n;
   var at = String(Date.now());
-  var rows = [];
-  for (var i = 0; i < n; i++) rows.push([prefix + '#' + i, text.slice(i * CHUNK, (i + 1) * CHUNK), at]);
-  rows.push([prefix + '#meta', JSON.stringify(meta), at]);   /* 조각과 meta 를 한 번에 붙여 줄이 겹치지 않게 */
-  clearPrefix_(sh, prefix, map);
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 3).setValues(rows);
+  var want = {};
+  for (var i = 0; i < n; i++) want[prefix + '#' + i] = text.slice(i * CHUNK, (i + 1) * CHUNK);
+  want[prefix + '#meta'] = JSON.stringify(meta);
+  /* 1) 이번에 쓰지 않는 예전 줄은 비운다 (줄을 지우지 않아 번호가 밀리지 않는다) */
+  Object.keys(map).forEach(function (k) {
+    if (k.indexOf(prefix) === 0 && !(k in want)) sh.getRange(map[k].row, 1, 1, 3).setValues([['', '', '']]);
+  });
+  /* 2) 줄이 있으면 그 줄에 그대로, 없으면 새 줄에 — meta 가 조각을 덮어쓰지 않는다 */
+  var fresh = [];
+  Object.keys(want).forEach(function (k) {
+    if (map[k]) sh.getRange(map[k].row, 2, 1, 2).setValues([[want[k], at]]);
+    else fresh.push([k, want[k], at]);
+  });
+  if (fresh.length) sh.getRange(sh.getLastRow() + 1, 1, fresh.length, 3).setValues(fresh);
 }
 function readChunks_(prefix, map) {
   var metaRaw = map[prefix + '#meta'];
