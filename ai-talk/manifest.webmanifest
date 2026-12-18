@@ -1,0 +1,17 @@
+{
+  "name": "AI 단톡방",
+  "short_name": "AI단톡방",
+  "description": "여러 AI(챗GPT·클로드·제미나이·Groq·OpenRouter)를 한 단톡방에 초대해 @all로 함께 묻고, 팀장 AI가 마지막에 정리하는 채팅 앱",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef3fb",
+  "theme_color": "#fee500",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
