@@ -1246,8 +1246,14 @@
         navigator.canShare({ files: [f.file] }));
     } catch (err) { return false; }
   }
+  function canWebShareAnyFile() {
+    try {
+      return !!(navigator.share && typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }));
+    } catch (err) { return false; }
+  }
   function sendHintHtml() {
-    if (nativeShareImage() || (navigator.share && typeof navigator.canShare === 'function')) {
+    if (nativeShareImage() || canWebShareAnyFile()) {
       return '💬 카톡으로 바로 보내기 = 명세서 <b>이미지</b>를 카톡으로 공유하고 <b>문구는 클립보드에 복사</b>해 둡니다. 카톡 대화방에서 이미지를 보낸 뒤 입력창을 길게 눌러 문구를 붙여넣으세요. PC 에서는 <b>📋 이미지 복사</b> 후 채팅창에 Ctrl+V 하세요.';
     }
     if (window.KdwApp) {
