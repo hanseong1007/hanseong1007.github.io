@@ -169,6 +169,7 @@
     UI.dirty = false;
     go('edit');
     fillEditor();
+    if (global.NL.Lookup) global.NL.Lookup.reset(UI.draft);
   }
 
   function fillEditor() {
@@ -293,6 +294,14 @@
     }, 600);
     updateHints();
     updateMini();
+  }
+
+  /** draft 를 고치고 입력 칸·미리보기·저장을 한 번에 맞춘다 (인터넷 조회 채우기 등) */
+  function applyDraft(fn) {
+    if (!UI.draft || typeof fn !== 'function') return;
+    fn(UI.draft);
+    fillEditor();
+    touch();
   }
 
   function updateMini() {
@@ -944,7 +953,7 @@
   }
 
   UI.go = go; UI.renderList = renderList; UI.renderLabel = renderLabel; UI.onSynced = onSynced;
-  UI.openEditor = openEditor; UI.toast = toast; UI.confirmBox = confirmBox;
+  UI.openEditor = openEditor; UI.toast = toast; UI.confirmBox = confirmBox; UI.applyDraft = applyDraft;
   global.NL.UI = UI;
   global.NL.boot = boot;
 })(window);

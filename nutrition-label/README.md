@@ -20,6 +20,24 @@ PNG·SVG 로 내려받거나 A4 라벨 시트로 여러 장 인쇄할 수 있는
 - **인쇄** — A4 한 장에 들어가는 개수를 자동으로 계산해 다단 배치(2×4·3×6·2×5·3×7·A4 맞춤), 재단선 표시, 브라우저/안드로이드 인쇄.
 - **설정** — 구글 시트 동기화(연결·해제·지금 동기화), JSON 백업·복원, 기준치 안내, 전체 삭제.
 
+## 🔍 인터넷 조회 (제품명 → 영양성분 자동 채움)
+
+편집 화면 맨 위 **🔍 인터넷에서 영양성분 불러오기** — 제품명을 넣고 **조회**(또는 제품명 칸에서 엔터)를 누르면
+인터넷 식품영양성분 DB에서 100 g(ml)당 값을 찾아 목록으로 보여 주고, 한 항목을 누르면 입력 칸이 **자동으로 채워집니다.**
+새 제품을 만들자마자 바로 쓸 수 있고, 이미 값이 있으면 바꿀지 한 번 물어봅니다.
+
+| 항목 | 내용 |
+|---|---|
+| 서버 | `/api/nutrition-search?q=제품명` — Cloudflare Pages Function (`cf/functions/api/nutrition-search.js`) |
+| 1순위 자료 | **식약처 K-FIND 식품영양성분 데이터베이스**(`various.foodsafetykorea.go.kr`) — 가공식품·원재료성식품·음식, 열쇠 필요 없음 |
+| 2순위 자료 | **USDA FoodData Central**(`DEMO_KEY`) — 영문 제품·수입 식품. kJ→kcal, 268→208 순으로 환산 |
+| 채우는 값 | 제품명(국문/영문)·분류·1회 제공량(1회 섭취참고량) + 9대 영양소 + 찾은 선택 영양소(식이섬유·칼슘·철·칼륨·비타민 A/C/D·아연·마그네슘·인) |
+| 단위 | ㎉→kcal, ㎎→mg, ㎍→ug, g↔mg 자동 환산(예: 트랜스지방 13 ㎎ → 0.013 g). 기준이 100 g이 아니면 100 g으로 환산 |
+| 안내 | 찾는 중 표시, 결과 없음/서버 오류 안내 + ‘다시 조회’, 채운 출처와 ‘공식 자료 보기’ 링크, `값은 100 g당 — 실제 표시사항과 대조` 문구 |
+| 캐시 | 같은 검색어 10분(Cloudflare Cache API), 앱은 `cache: no-store` |
+
+GitHub Pages(`hanseong1007.github.io`)에서 열면 같은 API 를 `https://kdw-portal.pages.dev/api/nutrition-search` 로 부릅니다(CORS 열려 있음).
+
 ## 영양성분 입력
 
 | 구분 | 내용 |
@@ -92,6 +110,7 @@ nutrition-label/
 ├── js/label.js                라벨 SVG 생성(국문/영문/병기, 3가지 모양)
 ├── js/sync.js                 구글 시트 동기화(암호문만), 조용한 자동 동기화
 ├── js/ui.js                   화면·입력·미리보기·내려받기·인쇄
+├── js/lookup.js               🔍 인터넷 조회(제품명 → 영양성분 자동 채움)
 ├── js/app.js                  시작
 ├── apps-script/nutrition-label-sync.gs   구글 시트 동기화 서버
 ├── tools/make_icons.py        웹/안드로이드 아이콘 생성
@@ -120,8 +139,13 @@ cd $D && CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" \
 # 동기화 서버
 curl -s -L 'https://script.google.com/macros/s/AKfycbyBB_4aKBC2Hhb1Wip0K8_13hQBZOm95J9vqUUe-I6ZGjXl9dg4z8PnDmvHRbK4PT0G/exec'
 
+# 인터넷 조회 API
+curl -s 'https://kdw-portal.pages.dev/api/nutrition-search?q=%EC%9E%AC%EB%9E%98%EA%B9%80' | head -c 400
+curl -s 'https://kdw-portal.pages.dev/api/nutrition-search?q=%EB%B3%B6%EC%9D%8C%EB%A9%B8%EC%B9%98' | head -c 400
+
 # 검증 스크립트(핸드오프 폴더: work/nutrition-test/)
-#   test_local.py    로컬 59항목(제품 CRUD·환산·라벨·겹침 검사·PNG/SVG·인쇄·JSON·암호 저장)
+#   test_local.py    로컬 60항목(제품 CRUD·환산·라벨·겹침 검사·PNG/SVG·인쇄·JSON·암호 저장)
+#   test_lookup.py   🔍 인터넷 조회 37항목(조회·결과 목록·자동 채움·단위·접기·오류 안내·저장 유지)
 #   test_sync.py     실제 시트 왕복 13항목(자동 연결·두 기기 병합·삭제 전파·다른 암호 차단)
 #   test_live.py     두 주소 라이브 30항목
 #   report/          보고용 스크린샷

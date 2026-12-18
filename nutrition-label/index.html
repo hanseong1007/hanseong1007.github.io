@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230e6b4f'/%3E%3Crect x='13' y='11' width='38' height='42' rx='6' fill='%23ffffff'/%3E%3Crect x='13' y='11' width='38' height='9' rx='6' fill='%230e6b4f'/%3E%3Cg fill='%230e6b4f'%3E%3Crect x='18' y='24' width='20' height='3' rx='1.5'/%3E%3Crect x='18' y='31' width='28' height='3' rx='1.5'/%3E%3Crect x='18' y='38' width='15' height='3' rx='1.5'/%3E%3Crect x='18' y='45' width='24' height='3' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="app.css?v=4">
 </head>
 <body>
 
@@ -53,6 +53,19 @@
       <div class="edit-top">
         <button class="back" id="btnBackList">‹ 제품 목록</button>
         <span class="save-state" id="saveState">저장됨</span>
+      </div>
+
+      <div class="card lookup" id="lookupCard">
+        <div class="card-head">
+          <h3>🔍 인터넷에서 영양성분 불러오기</h3>
+          <span class="tag">식약처 K-FIND</span>
+        </div>
+        <div class="lk-row">
+          <input id="lkQ" class="in" placeholder="제품명 (예: 재래김 · 신라면 · 아몬드)" autocomplete="off" enterkeyhint="search">
+          <button class="btn primary" id="lkGo" type="button">🔍 조회</button>
+        </div>
+        <p class="hint" id="lkHint">제품명을 넣고 조회를 누르면 식약처 식품영양성분 DB(K-FIND)에서 <b>100 g 당 값</b>을 찾아 채웁니다.</p>
+        <div class="lk-results" id="lkResults"></div>
       </div>
 
       <div class="card">
@@ -384,7 +397,8 @@
 <script src="js/label.js?v=2" defer></script>
 <script src="js/export.js?v=1" defer></script>
 <script src="js/sync.js?v=4" defer></script>
-<script src="js/ui.js?v=7" defer></script>
+<script src="js/ui.js?v=8" defer></script>
+<script src="js/lookup.js?v=1" defer></script>
 <script src="js/app.js?v=2" defer></script>
 </body>
 </html>
