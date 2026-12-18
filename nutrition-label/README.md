@@ -84,11 +84,18 @@ BarTender 데이터 원본이나 재고표로 바로 쓸 수 있게 한 행에 �
 | 용지 | 쓰임 |
 |---|---|
 | **📄 A4 시트** | A4 한 장에 여러 개(2×4·3×6·2×5·3×7·A4 맞춤), 간격·재단선 조절. A4(194×281mm)에 들어가는 최대 개수를 자동 계산 |
-| **🏷 라벨 73×90mm** | TSC TTP-244 Pro 같은 감열 라벨 프린터. 한 장에 하나 — 여백(기본 좌우 3.5mm·위아래 3mm) 안쪽(약 66×84mm)에 세로형 라벨을 **꽉 차게 다시 그립니다**(글자도 그만큼 커짐). 가로형·병기형은 비율 그대로 가운데 |
-| **🏷 100×150mm** | 배송 라벨 크기. 같은 방식으로 한 장에 하나 |
+| **🏷 라벨 73×90mm** | TSC TTP-244 Pro 같은 감열 라벨 프린터. 한 장에 하나 — **위 여백 15mm**(택배주소출력과 같은 값, 라벨지 상단에 미리 인쇄된 회사 로고 자리) · 아래 3mm · 좌우 3.5mm 안쪽(66×72mm)에 세로형 라벨을 **꽉 차게 다시 그립니다**(글자도 그만큼 커짐). 위·아래·좌우 여백은 0~35mm 로 조절하고 브라우저(localStorage)에 저장합니다. 미리보기의 빨간 점선은 화면 전용 안내선이라 인쇄되지 않습니다. **외곽선 기본 꺼짐**(라벨지의 빨간 테두리와 겹치지 않게, 원하면 켬). 가로형·병기형은 비율 그대로 가운데 |
+| **🏷 100×150mm** | 배송 라벨 크기. 같은 방식으로 한 장에 하나(위·아래 3mm · 좌우 3.5mm 기본) |
 
 라벨 프린터 용지는 `@page { size: 73mm 90mm; margin: 0 }` 를 인쇄 시점에 넣어 **실제 PDF 크기가 73.0×90.0mm** 로 나옵니다
-(검증: PDF MediaBox 206.88×255.12pt = 73×90mm). 인쇄 장수도 지정할 수 있습니다.
+(검증: PDF MediaBox 206.93×255.12pt = 73×90mm). 인쇄 장수도 지정할 수 있습니다.
+
+### 감열 프린터용 순검정 · 영문(FDA) 라벨 양식
+
+- 라벨의 모든 글자·선·구분선은 **순수 검정 `#000000`** 만 씁니다(회색 `#444`·`#c9c9c9`, 준검정 `#111111` 금지 — TSC TTP-244 Pro(203dpi)는 검정이 아닌 색을 하프톤 도트로 찍어 글자가 깨집니다).
+- 표 구분선은 `0.18mm` 실선 + `shape-rendering="crispEdges"`, 인쇄 CSS에 `print-color-adjust: exact`를 넣었습니다.
+- 글꼴: 영문은 `Arial`·`Helvetica` 계열, 국문은 `Malgun Gothic`·`Noto Sans KR` 계열의 선명한 산세리프.
+- 영문 세로형(FDA) 양식 — `Nutrition Facts` 가운데 → `1 Serving Per Container` / `Serving Size 1 serving 3.527oz (100g)`(g→oz ÷28.3495, 소수 3자리) → 굵은 선 → `Amount Per Serving` · `Calories` → 굵은 선 → `% Daily Value*` → 본문 `Sodium → Total Carbohydrate → Dietary Fiber → Total Sugars → Added Sugars → Total Fat → Trans Fat → Saturated Fat → Cholesterol → Protein` (`1,650mg / 72%` 꼴, 기준치 없으면 `-`, 입력값 없으면 `- / 0%`) → 굵은 선 → `Vitamin D · Calcium · Iron · Potassium` → 굵은 선 → 각주 `* The % Daily Value (DV) tells you how much a nutrient...` (순검정, 1.85mm 이상).
 
 ## 구글 시트 동기화 (무음 · 암호문만)
 

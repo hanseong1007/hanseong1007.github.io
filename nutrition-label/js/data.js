@@ -12,7 +12,7 @@
     sodium:      { ko: '나트륨',      en: 'Sodium',             unit: 'mg',      koDv: 2000, enDv: 2300, core: true },
     carb:        { ko: '탄수화물',    en: 'Total Carbohydrate', unit: 'g',       koDv: 324,  enDv: 275,  core: true },
     sugar:       { ko: '당류',        en: 'Total Sugars',       unit: 'g',       koDv: 100,  enDv: 0,    core: true, indent: 1 },
-    addedSugar:  { ko: '첨가당',      en: 'Includes Added Sugars', unit: 'g',    koDv: 0,    enDv: 50,   core: false, indent: 2 },
+    addedSugar:  { ko: '첨가당',      en: 'Added Sugars',        unit: 'g',    koDv: 0,    enDv: 50,   core: false, indent: 1 },
     fat:         { ko: '지방',        en: 'Total Fat',          unit: 'g',       koDv: 54,   enDv: 78,   core: true },
     transFat:    { ko: '트랜스지방',  en: 'Trans Fat',          unit: 'g',       koDv: 0,    enDv: 0,    core: true, indent: 1 },
     satFat:      { ko: '포화지방',    en: 'Saturated Fat',      unit: 'g',       koDv: 15,   enDv: 20,   core: true, indent: 1 },
@@ -38,8 +38,9 @@
   /* 표 순서 — 국문은 식약처 순서, 영문은 FDA 순서 */
   var KO_ORDER = ['sodium', 'carb', 'sugar', 'fat', 'transFat', 'satFat', 'cholesterol', 'protein', 'fiber',
     'calcium', 'iron', 'potassium', 'vitaminA', 'vitaminC', 'vitaminD', 'zinc', 'magnesium', 'phosphorus'];
-  var EN_ORDER = ['fat', 'satFat', 'transFat', 'cholesterol', 'sodium', 'carb', 'fiber', 'sugar', 'addedSugar', 'protein',
-    'calcium', 'iron', 'potassium', 'vitaminA', 'vitaminC', 'vitaminD', 'zinc', 'magnesium', 'phosphorus'];
+  /* 영문(FDA) 라벨 순서 — 사용자 원본 라벨 양식: 나트륨 → 탄수화물 → 지방 → 콜레스테롤 → 단백질 → 비타민·무기질 */
+  var EN_ORDER = ['sodium', 'carb', 'fiber', 'sugar', 'addedSugar', 'fat', 'transFat', 'satFat', 'cholesterol', 'protein',
+    'vitaminD', 'calcium', 'iron', 'potassium', 'vitaminA', 'vitaminC', 'zinc', 'magnesium', 'phosphorus'];
 
   var LAYOUTS = {
     vertical:   { name: '세로 표준형', desc: '봉투·박스 뒷면', w: 60, h: 90 },
@@ -242,7 +243,7 @@
       if (!d) return;
       var v = nz(p.n[k]);
       var isCore = (lang === 'en'
-        ? ['fat', 'satFat', 'transFat', 'cholesterol', 'sodium', 'carb', 'fiber', 'sugar', 'addedSugar', 'protein'].indexOf(k) >= 0
+        ? ['sodium', 'carb', 'fiber', 'sugar', 'addedSugar', 'fat', 'transFat', 'satFat', 'cholesterol', 'protein'].indexOf(k) >= 0
         : ['sodium', 'carb', 'sugar', 'fat', 'transFat', 'satFat', 'cholesterol', 'protein'].indexOf(k) >= 0);
       if (!isCore && v <= 0) return;   /* 선택 영양소는 값이 있을 때만 */
       rows.push({

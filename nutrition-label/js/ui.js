@@ -16,7 +16,10 @@
     basis: 'serving',
     search: '',
     print: { cols: 2, rows: 4, qty: 8, gap: 3, cut: true, lang: 'ko', id: null, auto: true,
-             paper: 'a4', mx: 3.5, my: 3, lqty: 1 },
+             paper: 'a4', lqty: 1,
+             /* 라벨지별 인쇄 여백(mm) — 택배주소출력처럼 위 여백을 따로 둔다(라벨지 상단에 미리 인쇄된 회사 로고 자리) */
+             lp: { label73: { mx: 3.5, top: 15, bottom: 3, border: false },
+                   label100: { mx: 3.5, top: 3, bottom: 3, border: false } } },
     _saveTimer: null,
     draftBase: 0,     /* 편집을 시작한 시점의 updatedAt */
     dirty: false      /* 사용자가 고친 뒤 아직 저장 전 */
@@ -540,6 +543,31 @@
     label73: { name: '라벨 73×90mm', w: 73, h: 90, multi: false },
     label100: { name: '100×150mm', w: 100, h: 150, multi: false }
   };
+  /* 라벨지별 인쇄 여백 기본값 — 73×90 은 라벨지 위쪽 회사 로고 자리를 비우도록 위 15mm */
+  var LP_DEF = {
+    label73: { mx: 3.5, top: 15, bottom: 3, border: false },
+    label100: { mx: 3.5, top: 3, bottom: 3, border: false }
+  };
+  function lpKey(paper) { return paper === 'label100' ? 'label100' : 'label73'; }
+  function clampMm(v, dv) {
+    var n = Number(v);
+    if (!isFinite(n) || (v === '' && dv === 0)) n = dv;
+    if (!isFinite(n)) n = dv;
+    return Math.round(Math.max(0, Math.min(35, n)) * 10) / 10;
+  }
+  function lpCfg(paper) {
+    var k = lpKey(paper);
+    if (!UI.print.lp[k]) UI.print.lp[k] = Object.assign({}, LP_DEF[k]);
+    return UI.print.lp[k];
+  }
+  function saveUiPrint() {
+    var ui = C.readJSON(C.LS.ui, null) || {};
+    ui.print = {
+      paper: UI.print.paper, lang: UI.print.lang, lqty: UI.print.lqty,
+      lp: UI.print.lp
+    };
+    C.writeJSON(C.LS.ui, ui);
+  }
 
   /** A4 여러 칸 */
   function pagesHtml(p, opt, cols, rows, qty, gap, cut) {
@@ -559,25 +587,39 @@
     return { html: html, box: box, pages: pages, perPage: per };
   }
 
-  /** 라벨 프린터 한 장(73×90 등) — 여백 안쪽에 맞춰 다시 그린다 */
-  function paperPage(p, opt, paper, mx, my, qty) {
+  /** 라벨 프린터 한 장(73×90 등) — 위·아래·좌우 여백 안쪽에 맞춰 다시 그린다 */
+  function paperPage(p, opt, paper, cfg, qty, preview) {
     var pa = PAPERS[paper];
-    var availW = Math.max(10, pa.w - mx * 2), availH = Math.max(10, pa.h - my * 2);
-    var box = L.build(p, opt);
-    var useOpt = opt, w, h, offX, offY;
+    var mx = cfg.mx, top = cfg.top, bottom = cfg.bottom;
+    var availW = Math.max(10, pa.w - mx * 2);
+    var availH = Math.max(10, pa.h - top - bottom);
+    /* 라벨지 외곽선 — 기본 꺼짐(라벨지에 이미 빨간 테두리가 있음). 켜면 라벨 테두리 설정을 쓴다 */
+    var baseBorder = opt.border == null ? 2 : opt.border;
+    var printOpt = Object.assign({}, opt, { border: cfg.border ? (baseBorder > 0 ? baseBorder : 1) : 0 });
+    var box = L.build(p, printOpt);
+    var useOpt = printOpt, w, h, offX, offY;
     if (opt.layout === 'vertical') {
-      /* 세로형은 여백 안쪽에 꽉 차게 다시 그린다(글자도 그만큼 커진다) */
-      useOpt = Object.assign({}, opt, { size: { w: availW, h: availH } });
+      /* 세로형은 여백 안쪽에 꽉 차게 다시 그린다(글자도 그만큼 커진다).
+         국·영문 병기는 두 라벨이 같은 폭 안에 반씩 들어가게 한다 */
+      var bothW = opt.lang === 'both' ? Math.max(18, (availW - 4) / 2) : availW;
+      useOpt = Object.assign({}, printOpt, { size: { w: bothW, h: availH } });
       var b2 = L.build(p, useOpt);
-      w = b2.w; h = b2.h; offX = mx; offY = my;
+      w = b2.w; h = b2.h;
+      offX = mx + (availW - w) / 2; offY = top + (availH - h) / 2;
     } else {
       /* 가로형·콤팩트형은 비율 그대로 가운데 */
       var k = Math.min(availW / box.w, availH / box.h, 3);
       w = box.w * k; h = box.h * k;
-      offX = mx + (availW - w) / 2; offY = my + (availH - h) / 2;
+      offX = mx + (availW - w) / 2; offY = top + (availH - h) / 2;
     }
     var svgStr = L.svg(p, useOpt, 0);
-    var one = '<div class="paper-page" style="width:' + pa.w + 'mm;height:' + pa.h + 'mm">' +
+    /* 화면 미리보기 전용 빨간 점선 — 위 여백 경계(이 위는 회사 로고 자리). 인쇄물에는 넣지 않는다 */
+    var guide = '';
+    if (preview && paper === 'label73' && top > 0) {
+      guide = '<div class="lp-guide ' + (top < 4 ? 'below' : 'above') + '" style="top:' + C.fmt1(top) +
+        'mm"><span>이 위쪽은 회사 로고 자리 · 인쇄 안 됨</span></div>';
+    }
+    var one = '<div class="paper-page" style="width:' + pa.w + 'mm;height:' + pa.h + 'mm">' + guide +
       '<div class="paper-label" style="left:' + C.fmt1(Math.round(offX * 100) / 100) + 'mm;top:' + C.fmt1(Math.round(offY * 100) / 100) +
       'mm;width:' + C.fmt1(Math.round(w * 100) / 100) + 'mm;height:' + C.fmt1(Math.round(h * 100) / 100) + 'mm">' + svgStr + '</div></div>';
     var n = Math.max(1, Math.min(100, qty || 1));
@@ -603,9 +645,14 @@
     var isA4 = UI.print.paper === 'a4';
     $('#a4Opts').hidden = !isA4;
     $('#lpOpts').hidden = isA4;
-    $('#lpMx').value = UI.print.mx;
-    $('#lpMy').value = UI.print.my;
-    $('#lpQty').value = UI.print.lqty;
+    var cfg = lpCfg(UI.print.paper);
+    if (!isA4) {
+      $('#lpMx').value = cfg.mx;
+      $('#lpTop').value = cfg.top;
+      $('#lpBottom').value = cfg.bottom;
+      $('#lpQty').value = UI.print.lqty;
+      $('#lpBorder').checked = !!cfg.border;
+    }
 
     var opt = labelOpt(p, UI.print.lang);
     var r, pageW, pageH, info;
@@ -627,11 +674,12 @@
         (fits ? '' : '<br><span style="color:#b3261e">라벨이 A4보다 커서 잘릴 수 있어요. 개수를 줄이거나 ‘A4 맞춤’을 눌러 주세요.</span>');
       $$('#prPresets button').forEach(function (b) { b.classList.toggle('on', b.dataset.preset === UI.print.cols + ',' + UI.print.rows); });
     } else {
-      r = paperPage(p, opt, UI.print.paper, UI.print.mx, UI.print.my, UI.print.lqty);
+      r = paperPage(p, opt, UI.print.paper, cfg, UI.print.lqty, true);
       pageW = r.paper.w * 96 / 25.4; pageH = r.paper.h * 96 / 25.4;
       var ratio = r.box.w / (L.build(p, opt).w || 1);
       info = r.paper.name + ' · <b>' + r.pages + '장</b> · 라벨 <b>' + C.fmt1(Math.round(r.box.w * 10) / 10) + '×' + C.fmt1(Math.round(r.box.h * 10) / 10) + 'mm</b>' +
-        ' (여백 ' + C.fmt1(UI.print.mx) + '/' + C.fmt1(UI.print.my) + 'mm)' +
+        ' (여백 좌우 ' + C.fmt1(cfg.mx) + ' · 위 ' + C.fmt1(cfg.top) + ' · 아래 ' + C.fmt1(cfg.bottom) + 'mm' +
+        (cfg.border ? ' · 테두리 켬' : '') + ')' +
         (opt.layout !== 'vertical' && ratio < 0.85
           ? '<br><span style="color:#b9761a">가로형·병기 라벨은 이 용지에 맞추느라 ' + Math.round(ratio * 100) + '%로 줄어요. 세로형을 쓰면 꽉 차게 나옵니다.</span>'
           : '');
@@ -657,7 +705,7 @@
       }
       r = pagesHtml(p, opt, UI.print.cols, UI.print.rows, UI.print.qty, UI.print.gap, UI.print.cut);
     } else {
-      r = paperPage(p, opt, UI.print.paper, UI.print.mx, UI.print.my, UI.print.lqty);
+      r = paperPage(p, opt, UI.print.paper, lpCfg(UI.print.paper), UI.print.lqty, false);
       var pa = r.paper;
       style = '<style>@media print{@page{size:' + pa.w + 'mm ' + pa.h + 'mm;margin:0}}</style>';
     }
@@ -694,9 +742,14 @@
   function readPrintCfg() {
     UI.print.auto = false;
     UI.print.paper = UI.print.paper || 'a4';
-    UI.print.mx = Math.max(0, Math.min(20, C.num($('#lpMx').value)));
-    UI.print.my = Math.max(0, Math.min(20, C.num($('#lpMy').value)));
-    UI.print.lqty = Math.min(100, Math.max(1, Math.round(C.num($('#lpQty').value) || 1)));
+    if (UI.print.paper !== 'a4') {
+      var k = lpKey(UI.print.paper), df = LP_DEF[k], cfg = lpCfg(UI.print.paper);
+      cfg.mx = clampMm($('#lpMx').value, df.mx);
+      cfg.top = clampMm($('#lpTop').value, df.top);
+      cfg.bottom = clampMm($('#lpBottom').value, df.bottom);
+      cfg.border = !!$('#lpBorder').checked;
+      UI.print.lqty = Math.min(100, Math.max(1, Math.round(C.num($('#lpQty').value) || 1)));
+    }
     if (UI.print.paper === 'a4') {
       UI.print.cols = Math.min(6, Math.max(1, Math.round(C.num($('#prCols').value) || 1)));
       UI.print.rows = Math.min(12, Math.max(1, Math.round(C.num($('#prRows').value) || 1)));
@@ -704,6 +757,7 @@
       UI.print.gap = Math.max(0, Math.min(20, C.num($('#prGap').value)));
       UI.print.cut = $('#prCut').checked;
     }
+    saveUiPrint();
     renderPrint();
   }
 
@@ -873,15 +927,16 @@
     $('#prLang').addEventListener('click', function (e) {
       var b = e.target.closest('[data-lang]');
       if (!b) return;
-      UI.print.lang = b.dataset.lang; renderPrint();
+      UI.print.lang = b.dataset.lang; saveUiPrint(); renderPrint();
     });
-    ['prCols', 'prRows', 'prQty', 'prGap', 'prCut', 'lpMx', 'lpMy', 'lpQty'].forEach(function (id) {
+    ['prCols', 'prRows', 'prQty', 'prGap', 'prCut', 'lpMx', 'lpTop', 'lpBottom', 'lpQty', 'lpBorder'].forEach(function (id) {
       $('#' + id).addEventListener('change', function () { readPrintCfg(); });
     });
     $('#paperSeg').addEventListener('click', function (e) {
       var b = e.target.closest('[data-paper]');
       if (!b) return;
       UI.print.paper = b.dataset.paper;
+      saveUiPrint();
       renderPrint();
     });
     $('#prPresets').addEventListener('click', function (e) {
@@ -930,6 +985,23 @@
     UI.lang = ui.lang === 'en' || ui.lang === 'both' ? ui.lang : 'ko';
     UI.basis = ['serving', 'total', '100g'].indexOf(ui.basis) >= 0 ? ui.basis : 'serving';
     UI.selId = ui.selId || null;
+    /* 인쇄 설정(용지·여백) 복원 — 없으면 위 15mm 기본값 */
+    var sp = ui.print;
+    if (sp && typeof sp === 'object') {
+      if (sp.lp && typeof sp.lp === 'object') {
+        ['label73', 'label100'].forEach(function (k) {
+          var s = sp.lp[k], d = LP_DEF[k];
+          if (!s) return;
+          UI.print.lp[k] = {
+            mx: clampMm(s.mx, d.mx), top: clampMm(s.top, d.top), bottom: clampMm(s.bottom, d.bottom),
+            border: !!s.border
+          };
+        });
+      }
+      if (sp.paper && PAPERS[sp.paper]) UI.print.paper = sp.paper;
+      if (sp.lang === 'ko' || sp.lang === 'en' || sp.lang === 'both') UI.print.lang = sp.lang;
+      if (sp.lqty >= 1) UI.print.lqty = Math.min(100, Math.round(sp.lqty));
+    }
     $('#app').hidden = false;
     bind();
     go(ui.view && ['list', 'label', 'print', 'set'].indexOf(ui.view) >= 0 ? ui.view : 'list');

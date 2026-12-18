@@ -158,9 +158,10 @@ textarea.in{resize:vertical;line-height:1.45}
 .print-root{display:none}
 @media print{
   @page{size:A4;margin:8mm}
-  html,body{background:#fff !important}
-  .app,.no-print,#toast,#modalRoot{display:none !important}
-  .print-root{display:block !important}
+  html,body{background:#fff !important;-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}
+  .app,.no-print,#toast,#modalRoot,.lp-guide{display:none !important}
+  .print-root{display:block !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .print-root *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .sheet-page{page-break-after:always;break-after:page;min-height:0;width:194mm;height:281mm}
   .sheet-page:last-child{page-break-after:auto;break-after:auto}
   .cell.cut{outline:.2mm dashed #bbb}
@@ -191,11 +192,17 @@ textarea.in{resize:vertical;line-height:1.45}
 .paper-page:last-child{page-break-after:auto;break-after:auto}
 .paper-label{position:absolute;overflow:hidden}
 .paper-label svg{display:block;width:100%;height:100%}
+/* 위 여백 경계 안내선 — 화면 미리보기 전용(인쇄 안 나감) */
+.lp-guide{display:block;position:absolute;left:1mm;right:1mm;border-top:1px dashed rgba(220,38,38,.85);pointer-events:none;z-index:4}
+.lp-guide span{position:absolute;right:0;padding:0 1mm;background:#fff;color:#dc2626;font-weight:700;font-size:2.2mm;line-height:1.15;white-space:nowrap}
+.lp-guide.above span{top:-3.2mm}
+.lp-guide.below span{top:.5mm}
 @media print{
-  html,body{margin:0;padding:0}
+  html,body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .paper-page{page-break-after:always;break-after:page}
   .paper-page:last-child{page-break-after:auto;break-after:auto}
   .paper-label{outline:0}
+  .lp-guide{display:none !important}
 }
 
 /* ── 🔍 인터넷 조회 ── */

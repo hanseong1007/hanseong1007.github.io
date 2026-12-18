@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%230e6b4f'/%3E%3Crect x='13' y='11' width='38' height='42' rx='6' fill='%23ffffff'/%3E%3Crect x='13' y='11' width='38' height='9' rx='6' fill='%230e6b4f'/%3E%3Cg fill='%230e6b4f'%3E%3Crect x='18' y='24' width='20' height='3' rx='1.5'/%3E%3Crect x='18' y='31' width='28' height='3' rx='1.5'/%3E%3Crect x='18' y='38' width='15' height='3' rx='1.5'/%3E%3Crect x='18' y='45' width='24' height='3' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body>
 
@@ -315,15 +315,24 @@
               <input id="lpMx" class="in num" inputmode="decimal" value="3.5">
             </div>
             <div>
-              <label for="lpMy">위아래 여백</label>
-              <input id="lpMy" class="in num" inputmode="decimal" value="3">
+              <label for="lpTop">위 여백</label>
+              <input id="lpTop" class="in num" inputmode="decimal" value="15">
             </div>
+            <div>
+              <label for="lpBottom">아래 여백</label>
+              <input id="lpBottom" class="in num" inputmode="decimal" value="3">
+            </div>
+          </div>
+          <div class="grid2">
             <div>
               <label for="lpQty">장수</label>
               <input id="lpQty" class="in num" inputmode="numeric" value="1">
             </div>
+            <div>
+              <label class="switch small" style="margin-top:14px"><input type="checkbox" id="lpBorder"><span></span>라벨 테두리(외곽선)</label>
+            </div>
           </div>
-          <p class="hint">TSC TTP-244 Pro 같은 감열 라벨 프린터(73×90mm)에 한 장씩 인쇄해요. 세로형은 여백 안쪽(약 66×84mm)에 꽉 차게, 가로형·콤팩트형은 비율 그대로 가운데 놓습니다.</p>
+          <p class="hint">TSC TTP-244 Pro 같은 감열 라벨 프린터(73×90mm)에 한 장씩 인쇄해요. 라벨지 위쪽에 미리 인쇄된 <b>회사 로고 자리</b>를 비워 두려고 위 여백을 기본 <b>15mm</b>(택배주소출력과 같은 값)로 잡았어요. 미리보기의 빨간 점선은 화면 안내선이라 인쇄되지 않습니다. 감열 프린터는 순수 검정(#000000)만 도트로 깨지지 않고 깨끗하게 찍혀요.</p>
         </div>
 
         <button class="btn primary wide" id="btnDoPrint">🖨 인쇄 / PDF 저장</button>
@@ -393,11 +402,11 @@
 <div id="printRoot" class="print-root"></div>
 
 <script src="js/core.js?v=2" defer></script>
-<script src="js/data.js?v=4" defer></script>
-<script src="js/label.js?v=2" defer></script>
+<script src="js/data.js?v=5" defer></script>
+<script src="js/label.js?v=3" defer></script>
 <script src="js/export.js?v=1" defer></script>
 <script src="js/sync.js?v=4" defer></script>
-<script src="js/ui.js?v=8" defer></script>
+<script src="js/ui.js?v=9" defer></script>
 <script src="js/lookup.js?v=2" defer></script>
 <script src="js/app.js?v=2" defer></script>
 </body>
