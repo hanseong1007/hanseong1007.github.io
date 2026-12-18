@@ -106,6 +106,7 @@
       var sub = [];
       if (it.brand) sub.push(it.brand);
       if (it.category) sub.push(it.category);
+      if (Number(it.serving) > 0) sub.push('1회 참고 ' + C.fmt1(it.serving) + (it.servingUnit || 'g'));
       var db = it.db ? '<em class="lk-db">' + esc(it.db) + '</em>' : '';
       return '<button class="lk-item" data-lk="' + i + '">' +
         '<span class="lk-top"><b>' + esc(it.name || '(이름 없음)') + '</b>' + db + '</span>' +
@@ -167,13 +168,12 @@
         }
       });
 
-      /* 1회 제공량은 총 내용량보다 작을 때만 (DB의 1회 섭취참고량) */
-      if (it.serving > 0 && it.serving <= dr.total) dr.serving = it.serving;
+      /* 1회 제공량은 건드리지 않는다 — 남의 제품 기준량이라 우리 제품과 다르다(카드에 참고로만 보여 줌) */
     });
 
     global.NL.UI.toast('‘' + (it.name || LK.q) + '’ 값을 채웠어요');
     hint('채웠어요 · 출처 ' + esc(it.source || '식약처 K-FIND') +
-      ' · 100 ' + esc(it.basisUnit || 'g') + '당 값입니다. 실제 제품 표시사항과 꼭 대조해 주세요.' +
+      ' · 100 ' + esc(it.basisUnit || 'g') + '당 값입니다. <b>총 내용량·1회 제공량</b>은 우리 제품 기준으로 넣어 주세요.' +
       (it.url ? '<br><a href="' + esc(it.url) + '" target="_blank" rel="noopener">공식 자료 보기 ↗</a>' : ''),
       'ok');
 
