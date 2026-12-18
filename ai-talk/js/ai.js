@@ -1,6 +1,6 @@
 /* ============================================================
    💬 AI 단톡방 — ai.js
-   · 무료 키 우선 AI 5종 연결 (Gemini · Groq · OpenAI · Claude · OpenRouter)
+   · 무료 키 우선 AI 5종 연결 (Gemini · Groq · OpenAI · Claude · OpenRouter) + 앱 안의 내 피클 비서
    · 방 역할 프리셋 · @all / @이름 호출 · 팀장 요약
    · 키 없이 쓰는 📋 질문 복사 / 📥 답 붙여넣기 (붙여넣기 브리지)
    · 대화 → 텍스트/마크다운 내보내기
@@ -19,7 +19,9 @@
     anthropic: { label: 'Anthropic (Claude)', short: 'Anthropic', keyUrl: 'https://console.anthropic.com/settings/keys', free: false,
       models: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-3-7-sonnet-latest'], keyHint: 'sk-ant-…' },
     openrouter: { label: 'OpenRouter', short: 'OpenRouter', keyUrl: 'https://openrouter.ai/keys', free: true,
-      models: ['meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-3-27b-it:free', 'deepseek/deepseek-chat-v3-0324:free'], keyHint: 'sk-or-…' }
+      models: ['meta-llama/llama-3.3-70b-instruct:free', 'google/gemma-3-27b-it:free', 'deepseek/deepseek-chat-v3-0324:free'], keyHint: 'sk-or-…' },
+    /* 🥒 피클 — 외부 API 키 없이 앱 안의 내 피클 비서와 복사·붙여넣기 / 시트 동기화로 이어진다 */
+    pickle: { label: '앱 안의 내 피클 비서', short: '피클', keyUrl: '', free: true, models: [], keyHint: '' }
   };
 
   var ALIASES = {
@@ -27,8 +29,16 @@
     chatgpt: ['chatgpt', '챗gpt', '챗지피티', 'gpt', 'openai'],
     claude: ['claude', '클로드'],
     groq: ['groq', '그록'],
-    openrouter: ['openrouter', '오픈라우터', '라우터']
+    openrouter: ['openrouter', '오픈라우터', '라우터'],
+    pickle: ['pickle', '피클']
   };
+
+  /* 🥒 피클 전용 문구 */
+  var PICKLE_INVITE = '🥒 피클을 불렀어요\n피클은 앱 안의 내 피클 비서와 이어져 있어요.\n[📋 피클에게 질문 복사]로 질문을 복사해 피클 앱에 붙여넣고, 받은 답을 [📥 피클 답 붙여넣기]로 올려 주세요.';
+  var PICKLE_SUMMARY_INVITE = '🥒 팀장 피클에게 정리를 맡겼어요\n[📋 피클에게 질문 복사]로 지금까지의 논의를 복사해 피클에게 보내고, 받은 정리를 [📥 피클 답 붙여넣기]로 올려 주세요.';
+
+  /* Gemini 모델을 찾지 못했을 때(404) 자동으로 다시 시도할 모델들 */
+  var GEMINI_FALLBACK_MODELS = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-flash-lite'];
 
   /* ---------- 역할 프리셋 (1탭 생성) ---------- */
   var PRESETS = {
@@ -80,13 +90,14 @@
 
   var SUMMARY_PROMPT = '지금까지의 논의를 팀장으로서 정리해 주세요. 아래 형식으로 짧고 읽기 쉽게:\n1) 한 줄 결론\n2) 핵심 논의 3~4가지 (불릿, 누가 어떤 의견을 냈는지)\n3) 이견이나 더 생각해 볼 점 1가지\n4) 다음에 할 일 1~3가지';
 
-  var INTRO_TEXT = '여러 AI를 한 방에 불러 보세요!\n· @all → 이 방의 AI들이 순서대로 답하고, 팀장이 마지막에 정리해요\n· @이름 (예: @제미나이) → 그 AI만 불러요 (입력창에 @를 치면 목록이 떠요)\n· 키가 없으면 방 아래 [📋 질문 복사] → 챗GPT·클로드 같은 앱에 붙여넣고, 답을 [📥 답 붙여넣기]로 올리면 돼요';
+  var INTRO_TEXT = '여러 AI를 한 방에 불러 보세요!\n· @all → 이 방의 AI들이 순서대로 답하고, 팀장이 마지막에 정리해요\n· @이름 (예: @제미나이, @피클) → 그 AI만 불러요 (입력창에 @를 치면 목록이 떠요)\n· 🥒 피클은 앱 안의 내 피클 비서와 이어져 있어요 — 부르면 [📋 피클에게 질문 복사]·[📥 피클 답 붙여넣기] 버튼이 떠요\n· 키가 없으면 방 아래 [📋 질문 복사] → 챗GPT·클로드 같은 앱에 붙여넣고, 답을 [📥 답 붙여넣기]로 올리면 돼요';
 
   /* ---------- 작은 도구 ---------- */
   function escRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function byId(state, id) { return state.ais.filter(function (a) { return a.id === id; })[0] || null; }
   function aiName(state, id, fallback) { var a = byId(state, id); return a ? a.name : (fallback || id || 'AI'); }
   function providerOf(ai) { return PROVIDERS[ai.provider] || PROVIDERS[ai.id] || PROVIDERS.gemini; }
+  function isPickle(ai) { return !!(ai && (ai.id === 'pickle' || ai.provider === 'pickle')); }
 
   /* ---------- @멘션 알아보기 ---------- */
   function parseMentions(text, room, state) {
@@ -131,7 +142,17 @@
       out.push({ key: id, label: '@' + ai.name, name: ai.name, desc: (room.titles && room.titles[id]) || providerOf(ai).short, color: ai.color, emoji: ai.emoji });
     });
     if (!q) return out;
-    return out.filter(function (c, i) { return i === 0 || (c.label.toLowerCase().indexOf(q) >= 0 || c.desc.toLowerCase().indexOf(q) >= 0); });
+    var head = out[0];
+    var rest = out.slice(1).filter(function (c) {
+      return c.label.toLowerCase().indexOf(q) >= 0 || c.desc.toLowerCase().indexOf(q) >= 0;
+    });
+    /* 입력한 글자로 시작하는 이름을 앞에 (예: @클 → @클로드가 @피클보다 먼저) */
+    rest.sort(function (a, b) {
+      var pa = a.label.toLowerCase().indexOf('@' + q) === 0 ? 0 : 1;
+      var pb = b.label.toLowerCase().indexOf('@' + q) === 0 ? 0 : 1;
+      return pa - pb;
+    });
+    return [head].concat(rest);
   }
 
   /* ---------- 요청 본문 만들기 ---------- */
@@ -150,7 +171,7 @@
   function historyMessages(room, state) {
     var out = [];
     room.messages.forEach(function (m) {
-      if (m.who === 'intro' || m.kind === 'needkey' || m.kind === 'error') return;
+      if (m.who === 'intro' || m.kind === 'needkey' || m.kind === 'error' || m.kind === 'pickle') return;
       if (m.who === 'user') {
         out.push({ from: 'user', text: m.text });
       } else if (m.who === 'summary') {
@@ -287,9 +308,7 @@
     return (msg ? msg.slice(0, 180) : ('요청이 거절됐어요 (HTTP ' + status + ')'));
   }
 
-  async function callProvider(ai, system, hist, signal) {
-    if (!ai.key) throw new Error('API 키가 없어요');
-    var req = buildFetch(ai, system, hist);
+  async function sendFetch(req, signal) {
     var res;
     try {
       res = await fetch(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: signal });
@@ -298,12 +317,82 @@
       throw new Error('AI에 연결하지 못했어요(인터넷 연결을 확인해 주세요).');
     }
     var raw = await res.text();
-    if (!res.ok) throw new Error(friendlyError(res.status, raw));
+    return { res: res, raw: raw };
+  }
+
+  /* 모델 이름을 찾지 못한 오류인가 (HTTP 404 · NOT_FOUND) */
+  function isModelNotFound(status, text) {
+    if (status === 404) return true;
+    var low = String(text || '').toLowerCase();
+    return /status"\s*:\s*"?not_found|models\/[a-z0-9._-]+ is not found|model name is not found/.test(low);
+  }
+
+  function parseReply(ai, raw) {
     var j;
     try { j = JSON.parse(raw); } catch (e) { throw new Error('AI 응답을 읽지 못했어요.'); }
     var text = readText(ai, j);
     if (!text) throw new Error('AI가 빈 답을 보냈어요. 다시 시도해 주세요.');
     return { text: text, tokens: readTokens(ai, j) };
+  }
+
+  /* Gemini 모델 목록에서 generateContent 를 지원하는 flash 모델 찾기 (이 키가 쓸 수 있는 모델) */
+  async function listGeminiModels(key, signal) {
+    try {
+      var res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key), { method: 'GET', signal: signal });
+      if (!res.ok) return [];
+      var j = await res.json();
+      return (j.models || []).filter(function (m) {
+        var name = String((m && m.name) || '');
+        var methods = (m && (m.supportedGenerationMethods || m.supportedActions)) || [];
+        if (methods.join(',').indexOf('generateContent') < 0) return false;
+        if (!/flash/i.test(name)) return false;
+        return !/embedding|tts|image|audio|live|thinking|native-audio/i.test(name);
+      }).map(function (m) { return String(m.name).replace(/^models\//, ''); });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      return [];
+    }
+  }
+
+  /* Gemini — 설정된 모델이 404(모델 이름을 찾지 못함)면 다른 flash 모델로 자동 재시도하고,
+     동작한 모델을 ai.model 에 기억한다(다음 호출부터는 바로 그 모델로). */
+  async function callGemini(ai, system, hist, signal) {
+    var tried = [];
+    var plan = [ai.model || PROVIDERS.gemini.models[0]];
+    GEMINI_FALLBACK_MODELS.forEach(function (m) { if (plan.indexOf(m) < 0) plan.push(m); });
+    var lastErr = null;
+    async function tryModel(model) {
+      tried.push(model);
+      var probe = Object.assign({}, ai, { model: model });
+      var out = await sendFetch(buildFetch(probe, system, hist), signal);
+      if (out.res.ok) {
+        var r = parseReply(probe, out.raw);
+        if (model !== ai.model) ai.model = model;   /* 동작한 모델을 기억 → 다음부터 바로 */
+        return r;
+      }
+      if (isModelNotFound(out.res.status, out.raw)) { lastErr = new Error(friendlyError(out.res.status, out.raw)); return null; }
+      throw new Error(friendlyError(out.res.status, out.raw));
+    }
+    for (var i = 0; i < plan.length; i++) {
+      var got = await tryModel(plan[i]);
+      if (got) return got;
+    }
+    /* 그래도 없으면 모델 목록에서 generateContent 가 되는 flash 모델을 찾아 한 번 더 */
+    var found = await listGeminiModels(ai.key, signal);
+    for (var k = 0; k < found.length; k++) {
+      if (tried.indexOf(found[k]) >= 0) continue;
+      var got2 = await tryModel(found[k]);
+      if (got2) return got2;
+    }
+    throw lastErr || new Error('모델 이름을 찾지 못했어요. 설정에서 모델을 확인해 주세요.');
+  }
+
+  async function callProvider(ai, system, hist, signal) {
+    if (!ai.key) throw new Error('API 키가 없어요');
+    if (ai.provider === 'gemini') return await callGemini(ai, system, hist, signal);
+    var out = await sendFetch(buildFetch(ai, system, hist), signal);
+    if (!out.res.ok) throw new Error(friendlyError(out.res.status, out.raw));
+    return parseReply(ai, out.raw);
   }
 
   /* 한 AI에게 방 이야기를 들려주고 답을 받는다 */
@@ -353,7 +442,7 @@
     room.messages.forEach(function (m) {
       if (m.who === 'intro') return;
       if (onlySummary && m.who !== 'summary') return;
-      if (m.kind === 'needkey') return;
+      if (m.kind === 'needkey' || m.kind === 'pickle') return;
       lines.push('[' + A.stamp(m.at) + '] ' + whoLabel(m, state) + ':');
       lines.push(m.text);
       lines.push('');
@@ -372,7 +461,7 @@
     room.messages.forEach(function (m) {
       if (m.who === 'intro') return;
       if (onlySummary && m.who !== 'summary') return;
-      if (m.kind === 'needkey') return;
+      if (m.kind === 'needkey' || m.kind === 'pickle') return;
       if (m.who === 'more') return;
       var head = m.who === 'summary' ? '👑 ' + whoLabel(m, state) : (m.who === 'user' ? '**나**' : '**' + whoLabel(m, state) + '**');
       out.push('---');
@@ -397,7 +486,7 @@
     lines.push('');
     lines.push('--- 지금까지의 대화 ---');
     room.messages.forEach(function (m) {
-      if (m.who === 'intro' || m.kind === 'needkey' || m.kind === 'error') return;
+      if (m.who === 'intro' || m.kind === 'needkey' || m.kind === 'error' || m.kind === 'pickle') return;
       lines.push(whoLabel(m, state) + ': ' + m.text);
     });
     lines.push('');
@@ -435,6 +524,8 @@
 
   global.AT.AI = {
     PROVIDERS: PROVIDERS, ALIASES: ALIASES, PRESETS: PRESETS, SUMMARY_PROMPT: SUMMARY_PROMPT, INTRO_TEXT: INTRO_TEXT,
+    PICKLE_INVITE: PICKLE_INVITE, PICKLE_SUMMARY_INVITE: PICKLE_SUMMARY_INVITE, isPickle: isPickle,
+    GEMINI_FALLBACK_MODELS: GEMINI_FALLBACK_MODELS,
     byId: byId, aiName: aiName, providerOf: providerOf,
     parseMentions: parseMentions, mentionQuery: mentionQuery, mentionCandidates: mentionCandidates,
     buildSystem: buildSystem, historyMessages: historyMessages, buildFetch: buildFetch, readText: readText,

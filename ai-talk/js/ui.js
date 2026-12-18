@@ -109,6 +109,32 @@
     el.innerHTML = html;
   }
 
+  /* 🥒 피클 전용 말풍선 — 누르면 질문 복사 / 답 붙여넣기 버튼 */
+  function pickleMsgHtml(m, room, ai) {
+    var pk = ai || { name: m.aiName || '피클', color: '#7c3aed', emoji: '피' };
+    var lines = String(m.text || '').split('\n');
+    var head = lines[0] || '🥒 피클을 불렀어요';
+    var rest = lines.slice(1).join('\n');
+    var acts = '<div class="pk-acts">' +
+      '<button type="button" class="btn sm" data-act="pickleCopy" data-id="' + esc(m.id) + '">📋 피클에게 질문 복사</button>' +
+      '<button type="button" class="btn sm" data-act="picklePaste" data-id="' + esc(m.id) + '">📥 피클 답 붙여넣기</button></div>';
+    if (m.who === 'summary') {
+      return '<div class="msg summary" data-id="' + esc(m.id) + '">' +
+        '<div class="summary-card picklecard"><div class="sum-head">' + AI.rich(head) + ' <span class="sum-ai">' + esc(pk.name) + '</span></div>' +
+        '<div class="sum-body">' + AI.rich(rest) + '</div>' + acts + '</div></div>';
+    }
+    var ptitle = (room.titles && room.titles[m.aiId]) || (ai ? AI.providerOf(ai).short : '피클');
+    var pbadges = '';
+    if (room.leader === m.aiId) pbadges += '<span class="badge leader">👑 팀장</span>';
+    if (ptitle) pbadges += '<span class="badge">' + esc(ptitle) + '</span>';
+    return '<div class="msg ai pickle" data-id="' + esc(m.id) + '">' +
+      '<div class="avatar" style="background:' + pk.color + '">' + esc(pk.emoji || '피') + '</div>' +
+      '<div class="msg-body"><div class="who"><b style="color:' + pk.color + '">' + esc(pk.name) + '</b>' + pbadges + '</div>' +
+      '<div class="bubble-row"><div class="pickle-card" data-act="pickleCopy" data-id="' + esc(m.id) + '">' +
+      '<div class="pk-title">' + AI.rich(head) + '</div><div class="pk-body">' + AI.rich(rest) + '</div>' + acts + '</div>' +
+      '<span class="msg-time">' + A.hm(m.at) + '</span></div></div></div>';
+  }
+
   /* ───────── 대화 화면 ───────── */
   function msgHtml(m, room, st) {
     if (m.who === 'intro') {
@@ -123,6 +149,7 @@
     var name = ai ? ai.name : (m.aiName || 'AI');
     var color = ai ? ai.color : '#64748b';
     var emoji = ai ? ai.emoji : '🤖';
+    if (m.kind === 'pickle') return pickleMsgHtml(m, room, ai);
     if (m.who === 'summary') {
       if (m.kind) {
         var hc = m.kind === 'error' ? 'errcard' : 'hintcard';
@@ -282,6 +309,13 @@
       var ai = AI.byId(S(), seq[i]);
       var roomNow = roomById(roomId);
       if (!ai || !roomNow) continue;
+      /* 🥒 피클 — API 대신 전용 말풍선(질문 복사·답 붙여넣기 버튼)으로 흐름을 잇는다 */
+      if (AI.isPickle(ai)) {
+        pushMsg(roomNow, { who: 'ai', aiId: ai.id, kind: 'pickle', text: AI.PICKLE_INVITE });
+        await persistNow();
+        renderAll(); scrollBottom();
+        continue;
+      }
       if (!ai.key) {
         pushMsg(roomNow, { who: 'ai', aiId: ai.id, kind: 'needkey', text: needKeyText(ai) });
         await persistNow();
@@ -311,7 +345,11 @@
         run.stage = 'summary'; run.aiId = leader.id; run.idx = seq.length;
         renderRunState(); renderChat(); scrollBottom();
         if (!leader.key) {
-          pushMsg(roomS, { who: 'summary', aiId: leader.id, kind: 'needkey', text: '🔑 팀장 ' + leader.name + '의 API 키가 없어 정리를 못 했어요. 설정에서 키를 넣거나, [📋 질문 복사]로 외부 AI에게 물어본 답을 [📥 답 붙여넣기]로 올려 주세요.' });
+          if (AI.isPickle(leader)) {
+            pushMsg(roomS, { who: 'summary', aiId: leader.id, kind: 'pickle', text: AI.PICKLE_SUMMARY_INVITE });
+          } else {
+            pushMsg(roomS, { who: 'summary', aiId: leader.id, kind: 'needkey', text: '🔑 팀장 ' + leader.name + '의 API 키가 없어 정리를 못 했어요. 설정에서 키를 넣거나, [📋 질문 복사]로 외부 AI에게 물어본 답을 [📥 답 붙여넣기]로 올려 주세요.' });
+          }
         } else {
           try {
             var sr = await AI.ask(leader, roomById(roomId), S(), { summary: true, signal: ctrl ? ctrl.signal : undefined, timeoutMs: 90000 });
@@ -465,6 +503,25 @@
     var text = AI.bridgePrompt(room, S(), targetId, question);
     var ok = await copyText(text);
     toast(ok ? '📋 질문을 복사했어요 — 챗GPT·클로드 앱이나 피클에 붙여넣어 보세요' : '복사하지 못했어요', !ok);
+  }
+
+  /* 🥒 피클에게 보낼 말 복사 — 그 말풍선 앞의 사용자 질문을 피클용 프롬프트로 싸서 복사 */
+  async function copyPickleQuestion(msgId) {
+    var room = current();
+    if (!room) { toast('먼저 단톡방을 열어 주세요', true); return; }
+    var msgs = room.messages;
+    var anchor = msgId ? msgs.filter(function (m) { return m.id === msgId; })[0] : null;
+    var upto = anchor ? msgs.indexOf(anchor) : msgs.length;
+    var question = '';
+    for (var i = upto - 1; i >= 0; i--) {
+      if (msgs[i].who === 'user') { question = msgs[i].text; break; }
+    }
+    var ta = $('#msgInput'); var draft = ta ? ta.value.trim() : '';
+    if (!question && draft) question = draft;
+    if (!question) { toast('먼저 질문을 입력하거나 방에 질문을 올려 주세요'); if (ta) ta.focus(); return; }
+    var text = AI.bridgePrompt(room, S(), 'pickle', question);
+    var ok = await copyText(text);
+    toast(ok ? '📋 피클에게 보낼 말을 복사했어요 — 피클 앱에 붙여넣어 보세요' : '복사하지 못했어요', !ok);
   }
 
   /* ───────── 모달 공통 ───────── */
@@ -754,9 +811,11 @@
   }
 
   /* ───────── 외부 AI 답 붙여넣기 ───────── */
-  function openPasteModal() {
+  function openPasteModal(preselect) {
     var room = current(); if (!room) return;
-    UI.pasteDraft = { target: room.members[0] || '__ext', name: '', text: '' };
+    var hasPickle = room.members.indexOf('pickle') >= 0;
+    var target = (typeof preselect === 'string' && preselect) ? preselect : (room.members[0] || '__ext');
+    UI.pasteDraft = { target: target, name: (target === 'pickle' && !hasPickle) ? '피클' : '', text: '' };
     renderPasteModal();
   }
   function renderPasteModal() {
@@ -767,6 +826,11 @@
       return '<button type="button" class="leader-opt' + (d.target === id ? ' on' : '') + '" data-act="pickPasteTarget" data-ai="' + id + '">' +
         '<span class="c-av" style="background:' + ai.color + '">' + esc(ai.emoji) + '</span>' + esc(ai.name) + '</button>';
     }).join('');
+    if (room.members.indexOf('pickle') < 0) {
+      var pk = AI.byId(st, 'pickle');
+      if (pk) opts += '<button type="button" class="leader-opt' + (d.target === 'pickle' ? ' on' : '') + '" data-act="pickPasteTarget" data-ai="pickle">' +
+        '<span class="c-av" style="background:' + pk.color + '">' + esc(pk.emoji) + '</span>' + esc(pk.name) + '</button>';
+    }
     opts += '<button type="button" class="leader-opt' + (d.target === '__ext' ? ' on' : '') + '" data-act="pickPasteTarget" data-ai="__ext">' +
       '<span class="c-av" style="background:#64748b">🤖</span>외부 AI (이름 직접 입력)</button>';
     openModal('paste',
@@ -821,7 +885,29 @@
     var todayCalls = u.day === A.ymd() ? (u.dayCalls || 0) : 0;
     return '오늘 ' + todayCalls + '회 · 누적 ' + (u.calls || 0) + '회 · ' + (u.tokens || 0).toLocaleString() + '토큰';
   }
+  function pickleCardHtml(ai) {
+    return '<div class="ai-card pickle connected" data-aicard="' + ai.id + '">' +
+      '<div class="ai-card-head"><span class="c-av" style="background:' + ai.color + '">' + esc(ai.emoji) + '</span>' +
+        '<div class="ac-name"><b>' + esc(ai.name) + '</b><span>앱 안의 내 피클 비서 · API 키가 필요 없어요</span></div>' +
+        '<span class="chip pk">내 피클</span></div>' +
+      '<label class="field"><span class="flabel">이름 (부르는 말)</span><input class="inp" id="aiName_pickle" maxlength="20" value="' + esc(ai.name) + '"></label>' +
+      '<div class="pickle-link">' +
+        '<div class="pl-title">🥒 앱 안의 내 피클 비서와 연결</div>' +
+        '<ol class="pl-steps">' +
+          '<li><b>질문 복사 → 답 붙여넣기</b> — 방에서 <b>[📋 피클에게 질문 복사]</b>를 눌러 피클 앱에 붙여넣고, 받은 답을 <b>[📥 피클 답 붙여넣기]</b>로 올리면 이 방에 피클 답으로 남아요.</li>' +
+          '<li><b>시트로 직접 연결</b> — 구글 시트 <b>동기화 암호</b>를 피클에게 알려주면, 피클이 시트를 읽고 답장을 직접 등록할 수 있어요.</li>' +
+        '</ol>' +
+        '<div class="pl-acts">' +
+          '<button type="button" class="btn sm" data-act="pickleCopy">📋 피클에게 보낼 말 복사</button>' +
+          '<button type="button" class="btn sm" data-act="picklePaste">📥 피클 답 붙여넣기</button>' +
+        '</div>' +
+      '</div>' +
+      '<label class="field"><span class="flabel">역할 프롬프트 (시스템 지시)</span><textarea class="inp" id="aiRole_pickle" rows="2">' + esc(ai.role) + '</textarea></label>' +
+      '<div class="ai-card-foot"><span class="ai-usage">앱 안의 피클과 직접 연결 · 사용량 제한 없음</span></div>' +
+    '</div>';
+  }
   function aiCardHtml(ai) {
+    if (AI.isPickle(ai)) return pickleCardHtml(ai);
     var p = AI.providerOf(ai);
     var connected = !!ai.key;
     var dl = 'dl_models_' + ai.id;
@@ -871,11 +957,11 @@
       '<div class="modal-head"><h3 id="mTitle">⚙️ AI 연결 · 설정</h3><button class="icon-btn" data-act="closeModal" aria-label="닫기">✕</button></div>' +
       '<div class="modal-body">' +
         '<p class="hint-text" style="margin:0 0 8px">무료로 쓸 수 있는 <b>Gemini·Groq</b> 키부터 넣어 보세요. 키·대화는 이 기기와 구글 시트에 <b>AES-256 암호화</b>로만 저장되고, 시트에는 암호문만 올라가요.</p>' +
-        '<div class="sec-title" style="margin-top:10px">🤖 AI 5종 연결 <button type="button" class="btn sm primary" data-act="saveAis" style="margin-left:auto">💾 저장</button></div>' +
+        '<div class="sec-title" style="margin-top:10px">🤖 AI 6종 연결 (API 5종 + 🥒 피클) <button type="button" class="btn sm primary" data-act="saveAis" style="margin-left:auto">💾 저장</button></div>' +
         '<div id="aiCards">' + S().ais.map(aiCardHtml).join('') + '</div>' +
         '<div class="sec-title" style="margin-top:18px">☁️ 구글 시트 동기화</div>' +
         '<div class="set-block" id="syncBlock">' + syncBlockHtml() + '</div>' +
-        '<p class="hint-text">💡 키가 하나도 없어도 괜찮아요 — 방 아래 [📋 질문 복사]로 질문을 복사해 챗GPT·클로드 앱에 붙여넣고, 답을 [📥 답 붙여넣기]로 올리면 돼요.</p>' +
+        '<p class="hint-text">💡 키가 하나도 없어도 괜찮아요 — 방 아래 [📋 질문 복사]로 질문을 복사해 챗GPT·클로드 앱에 붙여넣고, 답을 [📥 답 붙여넣기]로 올리면 돼요. 🥒 피클은 API 키 없이 앱 안의 내 피클 비서와 바로 이어져요.</p>' +
       '</div>' +
       '<div class="modal-foot"><button type="button" class="btn ghost" data-act="closeModal">닫기</button></div></div></div>');
   }
@@ -884,6 +970,15 @@
   }
   function saveAiField(id) {
     var ai = AI.byId(S(), id); if (!ai) return;
+    if (AI.isPickle(ai)) {
+      /* 피클은 API 키·모델이 없다 — 이름·역할만 저장 */
+      var pkName = $('#aiName_' + id), pkRole = $('#aiRole_' + id);
+      if (pkName && pkName.value.trim()) ai.name = pkName.value.trim().slice(0, 20);
+      if (pkRole && pkRole.value.trim()) ai.role = pkRole.value.trim().slice(0, 1200);
+      ai.upd = Date.now();
+      persist(); renderRooms(); renderChat();
+      return;
+    }
     var nm = $('#aiName_' + id), ky = $('#aiKey_' + id), md = $('#aiModel_' + id), rl = $('#aiRole_' + id);
     if (nm && nm.value.trim()) ai.name = nm.value.trim().slice(0, 20);
     if (ky) ai.key = ky.value.trim().slice(0, 400);
@@ -1024,6 +1119,8 @@
       case 'exportFile': closeModal(); saveTranscript(mode); break;
       case 'copyMsg': { var room = current(); var m = room && room.messages.filter(function (x) { return x.id === id; })[0]; if (m) { var ok = await copyText(m.text); toast(ok ? '복사했어요' : '복사하지 못했어요', !ok); } break; }
       case 'copyQuestion': copyQuestion(); break;
+      case 'pickleCopy': copyPickleQuestion(id); break;
+      case 'picklePaste': openPasteModal('pickle'); break;
       case 'openPasteAnswer': openPasteModal(); break;
       case 'pickPasteTarget': pickPasteTarget(aiId); break;
       case 'submitPaste': submitPaste(); break;
@@ -1119,8 +1216,8 @@
       var now = Date.now();
       st.rooms.unshift({
         id: A.uid('r'), name: '우리끼리 단톡방', emoji: '💬', topic: '여러 AI와 수다 떠는 연습방', preset: 'free',
-        members: ['gemini', 'chatgpt', 'claude'], leader: 'claude',
-        roles: Object.assign({}, AI.PRESETS.free.roles), titles: Object.assign({}, AI.PRESETS.free.titles),
+        members: ['gemini', 'chatgpt', 'claude', 'pickle'], leader: 'claude',
+        roles: Object.assign({}, AI.PRESETS.free.roles), titles: Object.assign({ pickle: '피클 비서' }, AI.PRESETS.free.titles),
         archived: false, seed: true, createdAt: now, updatedAt: now,
         messages: [{ id: A.uid('m'), who: 'intro', text: AI.INTRO_TEXT, at: now }]
       });

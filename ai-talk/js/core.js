@@ -99,7 +99,10 @@
         emoji: '그', color: '#F55036', upd: 0 },
       { id: 'openrouter', name: '오픈라우터', provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free', key: '',
         role: '너는 여러 AI 모델을 잇는 조수다. 다른 각도에서 보태는 한마디를 답한다.',
-        emoji: '오', color: '#6D5AE6', upd: 0 }
+        emoji: '오', color: '#6D5AE6', upd: 0 },
+      { id: 'pickle', name: '피클', provider: 'pickle', model: '', key: '',
+        role: '너는 이 단톡방에 함께 초대된 피클(Pickle) 비서다. 일정·조사·실행을 맡아 실용적으로 돕는다. 한국어로 짧고 명확하게 답한다.',
+        emoji: '피', color: '#7c3aed', upd: 0 }
     ];
   }
 
@@ -168,7 +171,8 @@
     if (!s || typeof s !== 'object') return base;
     var out = { v: 1 };
 
-    /* AI 목록 — 기본 5종을 항상 유지하고, 저장된 값으로 덮어쓴다 */
+    /* AI 목록 — 기본 6종(API 5종 + 🥒 피클)을 항상 유지하고, 저장된 값으로 덮어쓴다
+       → 기존 사용자도 새로고침·업데이트하면 피클이 자동으로 병합된다 */
     var defs = defaultAIs();
     var savedAis = Array.isArray(s.ais) ? s.ais : [];
     var byId = {};
@@ -191,6 +195,14 @@
     var aiIds = out.ais.map(function (a) { return a.id; });
 
     out.rooms = (Array.isArray(s.rooms) ? s.rooms : []).map(function (r) { return normalizeRoom(r, aiIds); }).filter(Boolean);
+
+    /* 🥒 피클 멤버 마이그레이션 — 첫 실행 예시 방(우리끼리 단톡방)에는 피클이 함께 있어
+       기존에 저장해 둔 방 중 건드리지 않은 예시 방에도 피클을 넣어 준다(사용자가 만든 방은 그대로). */
+    out.rooms.forEach(function (r) {
+      if (r.members.indexOf('pickle') >= 0) return;
+      var isExampleSeed = r.seed || (r.preset === 'free' && r.name === '우리끼리 단톡방' && r.members.join(',') === 'gemini,chatgpt,claude');
+      if (isExampleSeed) r.members.push('pickle');
+    });
 
     out.usage = emptyUsage();
     if (s.usage && typeof s.usage === 'object') {

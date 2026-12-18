@@ -1,7 +1,7 @@
 /* 💬 AI 단톡방 — service worker
    · 앱 껍데기는 새로 받고(네트워크 우선), 인터넷이 없을 때만 저장본을 쓴다
    · 구글 시트 동기화(script.google.com)와 AI API(생성 요청)는 저장하지 않는다(늘 새로) */
-var CACHE = 'ai-talk-v1';
+var CACHE = 'ai-talk-v2';
 var SHELL = ['./', './index.html', './app.css', './js/core.js', './js/ai.js', './js/sync.js', './js/ui.js', './js/app.js'];
 
 self.addEventListener('install', function (e) {
