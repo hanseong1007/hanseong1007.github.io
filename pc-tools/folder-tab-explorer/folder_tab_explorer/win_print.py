@@ -21,6 +21,9 @@
    - **창 모드**(``print_label_via_window``)로 라벨을 BarTender 창에 열고
      ``Ctrl+P`` → 인쇄 창의 프린터·매수 입력 칸을 채워 → 인쇄 버튼까지 누른다.
      (외부 패키지 없이 ``ctypes`` 의 user32 · kernel32 · winspool 만 쓴다.)
+     라벨은 탐색기 더블클릭과 같은 ``os.startfile`` 로 먼저 열고, 안 되면
+     ``bartend.exe /F="파일"`` 로 연다. BarTender 는 MDI 라 이미 켜져 있는 창 안에
+     라벨이 자식 창으로 열리기도 하므로, 자식 창 제목까지 살펴 라벨 창을 찾는다.
 
 윈도우가 아닌 곳(리눅스 테스트 등)에서도 import 는 안전하고, 실제 인쇄만
 ``reason="no_gui"`` 로 실패한다. 인쇄 명령·프린터 목록·창 조작은 테스트에서 바꿔 끼울 수
@@ -56,7 +59,10 @@ ENV_BARTENDER = "FOLDER_TAB_EXPLORER_BARTENDER"
 PRINT_TIMEOUT_SECONDS = 60.0
 
 #: UltraLite/TSC Special Edition 창 모드의 대기 시간(초).
-LABEL_WINDOW_TIMEOUT_SECONDS = 10.0
+#: (BarTender 첫 구동이 느리고 N: 네트워크 드라이브의 .btw 는 더디 열려 넉넉히 둔다.)
+LABEL_WINDOW_TIMEOUT_SECONDS = 15.0
+#: 라벨 창을 못 찾았을 때 한 번 더 기다려 보는 시간(초) — MDI 자식 창 제목이 늦게 바뀐다.
+LABEL_WINDOW_SETTLE_SECONDS = 1.5
 PRINT_DIALOG_TIMEOUT_SECONDS = 5.0
 PRINT_CLOSE_TIMEOUT_SECONDS = 5.0
 #: 창 모드에서 상태를 다시 읽는 간격(초).
@@ -838,13 +844,46 @@ def is_bartender_main_window(window: "WindowInfo") -> bool:
     return proc == "bartend.exe" or "bartender" in title
 
 
+def _child_control_texts(ui, hwnd: int) -> list[str]:
+    """창 안 자식 창들의 제목 — 읽지 못하면 빈 목록.
+
+    ``child_window_titles``(GetWindowTextW)가 있으면 그것을 먼저 쓴다. 윈도우는
+    다른 프로세스의 창이라도 캡션(창 제목)은 GetWindowTextW 로 읽히지만, 콤보박스·
+    편집칸 같은 표준 컨트롤의 내용은 읽히지 않는다. BarTender 의 MDI 자식 창
+    (라벨 문서 창) 제목은 캡션이므로 이 쪽이 확실하다.
+    """
+    if ui is None:
+        return []
+    reader = getattr(ui, "child_window_titles", None)
+    if callable(reader):
+        try:
+            titles = reader(int(hwnd))
+        except Exception:  # 창이 그 사이 닫히는 등
+            titles = None
+        if titles:
+            return [str(title or "") for title in titles]
+    try:
+        controls = ui.child_controls(int(hwnd))
+    except Exception:  # pragma: no cover - 창이 그 사이 닫히는 등
+        return []
+    return [str(getattr(control, "text", "") or "") for control in controls or []]
+
+
 def find_label_window(
     windows: Sequence[WindowInfo],
     filename: str,
     *,
     exclude_pid: int | None = None,
+    ui=None,
 ) -> WindowInfo | None:
-    """열려 있는 BarTender 라벨 창을 찾는다."""
+    """열려 있는 BarTender 라벨 창을 찾는다.
+
+    먼저 최상위 창 제목에서 파일 이름을 찾고, 없으면(``ui`` 를 준 경우) BarTender
+    창 안의 자식 창 제목까지 본다. BarTender 는 MDI 라 이미 켜져 있는 창에 라벨을
+    열면 새 최상위 창이 생기지 않고, 자식 창이 최대화되지 않았으면 최상위 창 제목도
+    ``TSC Special Edition BarTender`` 그대로일 수 있다.
+    """
+    candidates: list[WindowInfo] = []
     for window in windows or []:
         if not getattr(window, "visible", True):
             continue
@@ -852,14 +891,21 @@ def find_label_window(
         if exclude_pid is not None and pid == int(exclude_pid):
             continue
         title = str(getattr(window, "title", "") or "")
-        if not window_title_has_filename(title, filename):
-            continue
         cls = str(getattr(window, "class_name", "") or "").strip().casefold()
         if cls == "#32770":  # 대화상자는 라벨 창이 아니다
             continue
         proc = str(getattr(window, "process_name", "") or "").casefold()
-        if proc == "bartend.exe" or "bartender" in title.casefold() or cls.startswith("bartender"):
+        if not (proc == "bartend.exe" or "bartender" in title.casefold() or cls.startswith("bartender")):
+            continue
+        if window_title_has_filename(title, filename):
             return window
+        candidates.append(window)
+    for window in candidates:
+        if not is_bartender_main_window(window):
+            continue
+        for text in _child_control_texts(ui, int(window.hwnd)):
+            if window_title_has_filename(text, filename):
+                return window
     return None
 
 
@@ -1071,6 +1117,37 @@ def _apply_printer_choice(
     return _PrinterChoice(True, new_hwnd, list(controls_again), "default", original)
 
 
+def _fallback_label_window(
+    ui,
+    filename: str,
+    exclude_pid: int | None,
+    existing_mains: Iterable[int],
+) -> tuple[WindowInfo | None, str]:
+    """창 제목에 파일 이름이 없어도 라벨이 열렸다고 볼 만한 BarTender 창을 고른다.
+
+    한 번 더 기다려(``LABEL_WINDOW_SETTLE_SECONDS``) 제목이 바뀌는지 본 뒤,
+    ① 제목·자식 창 제목에 파일 이름이 보이면 그 창,
+    ② 열기 전에는 없던 라벨 창이 딱 하나면 그 창(새로 켜진 BarTender),
+    ③ 실행 중인 라벨 창이 딱 하나뿐이면 그 창(이미 켜져 있던 BarTender 안에 열림)
+    순으로 고른다. 어느 쪽도 아니면 ``(None, "")``.
+    """
+    known = {int(hwnd) for hwnd in existing_mains or ()}
+    ui.sleep(LABEL_WINDOW_SETTLE_SECONDS)
+    windows = ui.list_windows()
+    found = find_label_window(windows, filename, exclude_pid=exclude_pid, ui=ui)
+    if found is not None:
+        return found, "title_after_settle"
+    mains = [window for window in windows if is_bartender_main_window(window)]
+    if exclude_pid is not None:
+        mains = [w for w in mains if int(getattr(w, "pid", 0) or 0) != int(exclude_pid)]
+    new_mains = [window for window in mains if int(window.hwnd) not in known]
+    if len(new_mains) == 1:
+        return new_mains[0], "new_main_window"
+    if len(mains) == 1:
+        return mains[0], "single_main_window"
+    return None, ""
+
+
 def print_label_via_window(
     path: str | Path,
     printer: str,
@@ -1141,7 +1218,8 @@ def _print_via_window_impl(
     filename = target.name
     exclude_pid = os.getpid()
     initial_windows = ui.list_windows()
-    label_window = find_label_window(initial_windows, filename, exclude_pid=exclude_pid)
+    label_window = find_label_window(initial_windows, filename, exclude_pid=exclude_pid, ui=ui)
+    found_via = "already_open" if label_window is not None else ""
     if label_window is None:
         existing_mains = {int(w.hwnd) for w in initial_windows if is_bartender_main_window(w)}
         if not ui.open_file(exe, target):
@@ -1149,25 +1227,21 @@ def _print_via_window_impl(
             return result
         label_window = _poll_until(
             ui,
-            lambda: find_label_window(ui.list_windows(), filename, exclude_pid=exclude_pid),
+            lambda: find_label_window(ui.list_windows(), filename, exclude_pid=exclude_pid, ui=ui),
             window_timeout,
         )
-        if label_window is None:
-            # 창 제목에 파일 이름을 안 보여 주는 BarTender 판을 위해 —
-            # 열기 전에는 없던 라벨 창이 딱 하나 새로 나타났으면 그것으로 본다.
-            new_mains = [
-                window
-                for window in ui.list_windows()
-                if is_bartender_main_window(window) and int(window.hwnd) not in existing_mains
-            ]
-            if len(new_mains) == 1:
-                label_window = new_mains[0]
+        if label_window is not None:
+            found_via = "title"
+        else:
+            label_window, found_via = _fallback_label_window(ui, filename, exclude_pid, existing_mains)
     if label_window is None:
         result.reason = "window_not_found"
         return result
     main_hwnd = int(label_window.hwnd)
     main_pid = int(getattr(label_window, "pid", 0) or 0)
     result.extra["label_window"] = main_hwnd
+    if found_via:
+        result.extra["label_window_via"] = found_via
 
     known_before = {int(w.hwnd) for w in ui.list_windows()}
     # 『프린터·수량만 채우고 인쇄 창 띄우기』로 열어 둔 인쇄 창이 이미 있으면 그 창을 그대로 쓴다.
@@ -1316,6 +1390,10 @@ class BartenderUi:
         raise NotImplementedError
 
     def child_controls(self, hwnd: int) -> list[ControlInfo]:
+        raise NotImplementedError
+
+    def child_window_titles(self, hwnd: int) -> list[str]:
+        """창 안 자식 창들의 제목(캡션) — BarTender MDI 문서 창을 알아볼 때 쓴다."""
         raise NotImplementedError
 
     def open_file(self, exe: str, path: Path) -> bool:
@@ -1655,6 +1733,23 @@ class Win32Ui(BartenderUi):
         api.user32.EnumChildWindows(int(hwnd), api.WNDENUMPROC(_callback), 0)
         return controls
 
+    def child_window_titles(self, hwnd: int) -> list[str]:
+        """창 안 자식 창들의 제목(캡션)을 GetWindowTextW 로 읽는다.
+
+        다른 프로세스의 창 캡션도 읽히고, 창이 멈춰 있어도 멈추지 않는다.
+        (WM_GETTEXT 는 다른 프로세스의 콤보박스·편집칸 같은 표준 컨트롤에만 통하고
+        BarTender 의 문서 창 같은 사용자 정의 창에는 통하지 않는다.)
+        """
+        api = _win32()
+        titles: list[str] = []
+
+        def _callback(child, _lparam):
+            titles.append(self._window_title(api, int(child)))
+            return True
+
+        api.user32.EnumChildWindows(int(hwnd), api.WNDENUMPROC(_callback), 0)
+        return titles
+
     def _control_info(self, api, hwnd: int) -> ControlInfo:
         ctypes, wintypes = api.ctypes, api.wintypes
         cls = self._class_name(api, hwnd)
@@ -1686,21 +1781,8 @@ class Win32Ui(BartenderUi):
 
     # --- 동작 -------------------------------------------------------------
     def open_file(self, exe: str, path: Path) -> bool:
-        """이미 켜져 있는 BarTender 에 라벨 파일을 열게 한다."""
-        target = Path(str(path))
-        try:
-            subprocess.Popen(
-                [str(exe), str(target)],
-                cwd=str(target.parent),
-            )
-            return True
-        except OSError:
-            pass
-        try:
-            os.startfile(str(target))  # type: ignore[attr-defined]
-            return True
-        except OSError:
-            return False
+        """라벨 파일을 연다 — 탐색기 더블클릭처럼, 안 되면 ``bartend.exe /F=`` 로."""
+        return open_label_file(path, exe)
 
     def bring_to_front(self, hwnd: int) -> bool:
         """창을 앞으로 올리고 포커스를 준다(AttachThreadInput 우회 포함)."""
@@ -1918,22 +2000,47 @@ def print_path(
     return print_generic(path, printer, copies, shell_runner=shell_runner)
 
 
-def open_in_bartender(path: str | Path, exe: str | None = None) -> bool:
-    """BarTender 프로그램으로 파일을 연다(인쇄 명령이 막혔을 때 대신)."""
-    target = Path(str(path))
-    if not target.is_file():
-        return False
-    if not is_windows():
-        return False
-    program = exe or find_bartender()
+def _startfile_open(target: Path) -> bool:
+    """윈도우 탐색기에서 더블클릭한 것처럼 기본 프로그램(BarTender)으로 연다."""
     try:
-        if program:
-            subprocess.Popen([program, f"/F={target}"])
-        else:
-            os.startfile(str(target))  # type: ignore[attr-defined]
+        os.startfile(str(target))  # type: ignore[attr-defined]
+        return True
+    except (OSError, AttributeError):
+        return False
+
+
+def _popen_open(exe: str, target: Path) -> bool:
+    """``bartend.exe /F="파일"`` 로 연다(탐색기 연결이 없는 설치본 대비).
+
+    BarTender 는 bare 경로만 주면(``bartend.exe 파일.btw``) 열지 않는 판이 있다.
+    """
+    try:
+        subprocess.Popen([str(exe), f"/F={target}"], cwd=str(target.parent))
+        return True
     except OSError:
         return False
-    return True
+
+
+def open_label_file(path: str | Path, exe: str | None = None) -> bool:
+    """라벨(.btw) 파일을 BarTender 로 연다.
+
+    이미 켜져 있는 BarTender 에도 새 라벨이 열리도록 윈도우 탐색기 더블클릭과 같은
+    ``os.startfile`` 을 먼저 쓰고, 그것이 실패할 때만 ``bartend.exe /F="파일"`` 로 실행한다.
+    """
+    target = Path(str(path))
+    if not target.is_file() or not is_windows():
+        return False
+    if _startfile_open(target):
+        return True
+    program = exe or find_bartender()
+    if program and _popen_open(str(program), target):
+        return True
+    return False
+
+
+def open_in_bartender(path: str | Path, exe: str | None = None) -> bool:
+    """BarTender 프로그램으로 파일을 연다(인쇄 명령이 막혔을 때 대신)."""
+    return open_label_file(path, exe)
 
 
 def open_in_default_app(path: str | Path) -> bool:

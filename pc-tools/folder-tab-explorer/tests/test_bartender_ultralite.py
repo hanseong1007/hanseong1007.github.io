@@ -90,6 +90,10 @@ class FakeUi(win_print.BartenderUi):
         self.raise_on_list = False
         self._dialog_count = 0
         self.label_title_without_filename = False
+        #: BarTender 창 안 자식 창(MDI 문서 창)의 제목 — 있으면 그 글자로 파일을 알아본다.
+        self.label_doc_text: str | None = None
+        #: 열기를 하면 라벨이 창 안 자식 창으로 열리는 것으로 흔내 낸다.
+        self.open_sets_doc_text = False
 
     # --- BartenderUi -------------------------------------------------------
     def is_windows(self) -> bool:
@@ -186,13 +190,28 @@ class FakeUi(win_print.BartenderUi):
         return list(self.windows)
 
     def child_controls(self, hwnd: int) -> list[ControlInfo]:
+        if int(hwnd) == self.LABEL_HWND and self.label_doc_text:
+            return [
+                ControlInfo(hwnd=self.LABEL_HWND + 40, class_name="MDIClient", text=""),
+                ControlInfo(
+                    hwnd=self.LABEL_HWND + 41, class_name="BarTenderDoc", text=self.label_doc_text
+                ),
+            ]
         return list(self.controls.get(int(hwnd), []))
+
+    def child_window_titles(self, hwnd: int) -> list[str]:
+        """실제 Win32Ui 처럼 GetWindowTextW 로 읽은 자식 창 제목(캡션)을 돌려준다."""
+        if int(hwnd) == self.LABEL_HWND and self.label_doc_text:
+            return ["", self.label_doc_text]
+        return []
 
     def open_file(self, exe: str, path: Path) -> bool:
         self.calls.append(("open_file", exe, str(path)))
         self.open_files.append((str(exe), str(path)))
         if not self.open_result:
             return False
+        if self.open_sets_doc_text:
+            self.label_doc_text = f"{Path(str(path)).name} - 라벨"
         self._pending_label = int(self.polls_until_label)
         return True
 
@@ -433,6 +452,92 @@ def test_find_label_window_requires_bartender_title_or_process():
     assert win_print.find_label_window(windows, "라벨.btw") is None
     windows = [WindowInfo(hwnd=6, title="라벨.btw", class_name="Other", pid=50, visible=True, process_name="bartend.exe")]
     assert win_print.find_label_window(windows, "라벨.btw").hwnd == 6
+
+
+class _ChildTextUi:
+    """자식 컨트롤 제목만 돌려주는 가짜 창 조작기."""
+
+    def __init__(self, texts: list[str], error: Exception | None = None) -> None:
+        self.texts = texts
+        self.error = error
+        self.seen: list[int] = []
+
+    def child_controls(self, hwnd: int):
+        self.seen.append(int(hwnd))
+        if self.error is not None:
+            raise self.error
+        return (
+            [ControlInfo(hwnd=hwnd * 10 + i, class_name="BarTenderDoc", text=text) for i, text in enumerate(self.texts)]
+            + [ControlInfo(hwnd=hwnd * 10 + 90, class_name="MDIClient", text="")]
+        )
+
+
+def test_find_label_window_matches_mdi_child_title():
+    """최상위 창 제목이 그대로여도 자식 창(MDI 문서) 제목에 파일 이름이 있으면 그 창을 찾는다."""
+    filename = "황태채_300g_명성.btw"
+    windows = [
+        WindowInfo(
+            hwnd=100,
+            title="TSC Special Edition BarTender",
+            class_name="BarTenderMain",
+            pid=5000,
+            visible=True,
+            process_name="bartend.exe",
+        )
+    ]
+    # ui 가 없으면 제목만 본다
+    assert win_print.find_label_window(windows, filename) is None
+    ui = _ChildTextUi(["", f"{filename} - 라벨"])
+    found = win_print.find_label_window(windows, filename, ui=ui)
+    assert found is not None and found.hwnd == 100
+    assert ui.seen == [100]
+
+
+def test_find_label_window_ignores_other_child_titles_and_errors():
+    filename = "황태채_300g_명성.btw"
+    windows = [
+        WindowInfo(
+            hwnd=100,
+            title="TSC Special Edition BarTender",
+            class_name="BarTenderMain",
+            pid=5000,
+            visible=True,
+            process_name="bartend.exe",
+        )
+    ]
+    assert win_print.find_label_window(windows, filename, ui=_ChildTextUi(["다른라벨.btw"])) is None
+    broken = _ChildTextUi([], error=RuntimeError("창이 그 사이 닫힘"))
+    assert win_print.find_label_window(windows, filename, ui=broken) is None
+
+
+class _ChildTitleUi:
+    """``child_window_titles``(GetWindowTextW)만 가진 가짜 창 조작기."""
+
+    def __init__(self, titles: list[str]) -> None:
+        self.titles = titles
+
+    def child_window_titles(self, hwnd: int) -> list[str]:
+        return list(self.titles)
+
+    def child_controls(self, hwnd: int):
+        raise AssertionError("child_window_titles 가 있으면 컨트롤 내용까지 읽지 않는다")
+
+
+def test_find_label_window_prefers_child_window_captions():
+    """다른 프로세스 창도 읽히는 GetWindowTextW 쪽으로 자식 창 제목을 본다."""
+    filename = "황태채_300g_명성.btw"
+    windows = [
+        WindowInfo(
+            hwnd=100,
+            title="TSC Special Edition BarTender",
+            class_name="BarTenderMain",
+            pid=5000,
+            visible=True,
+            process_name="bartend.exe",
+        )
+    ]
+    assert win_print.find_label_window(windows, filename, ui=_ChildTitleUi(["", filename])).hwnd == 100
+    assert win_print.find_label_window(windows, filename, ui=_ChildTitleUi(["다른라벨.btw"])) is None
 
 
 def test_find_print_dialog_picks_new_dialog_of_same_process():
@@ -722,12 +827,71 @@ def test_window_print_falls_back_to_newly_opened_main_window_without_filename(tm
     assert result.extra["label_window"] == FakeUi.LABEL_HWND
 
 
-def test_window_print_does_not_fall_back_to_preexisting_untitled_window(tmp_path):
+def test_window_print_accepts_single_existing_bartender_window_without_filename(tmp_path):
+    """이미 켜져 있던 BarTender(MDI) 창 안에 라벨이 열린 경우 — 창이 하나뿐이면 그 창에서 인쇄한다."""
+    label = make_label(tmp_path, "구운채_양태_1kg.btw")
+    ui = FakeUi(filename=label.name)
+    ui.label_title_without_filename = True
+    ui.label_on_open = False  # 새 최상위 창은 안 생긴다(기존 창 안 자식 창으로 열림)
+    ui.windows = [ui.label_window()]  # 열기 전부터 있던 제목 없는 BarTender 창
+    result = win_print.print_label_via_window(
+        label, "P", 1, bartend_path="bartend.exe", ui=ui, window_timeout=1.0
+    )
+    assert result.ok is True
+    assert result.extra["label_window"] == FakeUi.LABEL_HWND
+    assert result.extra["label_window_via"] == "single_main_window"
+    assert ("send_ctrl_p", FakeUi.LABEL_HWND) in ui.calls
+    # 제목이 늦게 바뀌는지 한 번 더 기다렸다
+    assert ui.clock.now >= win_print.LABEL_WINDOW_SETTLE_SECONDS
+
+
+def test_window_print_finds_mdi_child_label_title_in_existing_window(tmp_path):
+    """최상위 제목은 그대로여도 자식 창(MDI 문서) 제목에 파일 이름이 있으면 그 창으로 인쇄한다."""
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    ui = FakeUi(filename=label.name)
+    ui.label_title_without_filename = True
+    ui.label_on_open = False
+    ui.windows = [ui.label_window()]
+    ui.label_doc_text = f"[{label.name}] - 라벨"
+    result = win_print.print_label_via_window(
+        label, "TSC TTP-244 Pro_대", 1, bartend_path="bartend.exe", ui=ui, window_timeout=1.0
+    )
+    assert result.ok is True
+    assert result.extra["label_window"] == FakeUi.LABEL_HWND
+    assert result.extra["label_window_via"] == "already_open"
+    assert ui.open_files == []  # 이미 그 라벨이 열려 있다 — 다시 열지 않는다
+
+
+def test_window_print_detects_child_title_after_opening(tmp_path):
+    """열기 뒤에 자식 창 제목으로 라벨을 알아보는 길 — 기다리지 않고 바로 찾는다."""
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    ui = FakeUi(filename=label.name)
+    ui.label_title_without_filename = True
+    ui.open_sets_doc_text = True
+    result = win_print.print_label_via_window(
+        label, "TSC TTP-244 Pro_대", 1, bartend_path="bartend.exe", ui=ui, window_timeout=1.0
+    )
+    assert result.ok is True
+    assert result.extra["label_window_via"] == "title"
+    assert ui.open_files == [(r"bartend.exe", str(label))]
+
+
+def test_window_print_does_not_guess_between_two_untitled_windows(tmp_path):
     label = make_label(tmp_path, "구운채_양태_1kg.btw")
     ui = FakeUi(filename=label.name)
     ui.label_title_without_filename = True
     ui.label_on_open = False
-    ui.windows = [ui.label_window()]  # 열기 전부터 있던 제목 없는 BarTender 창
+    ui.windows = [
+        ui.label_window(),  # 열기 전부터 있던 제목 없는 BarTender 창
+        WindowInfo(
+            hwnd=101,
+            title="TSC Special Edition BarTender",
+            class_name="BarTenderMain",
+            pid=6000,
+            visible=True,
+            process_name="bartend.exe",
+        ),
+    ]
     result = win_print.print_label_via_window(
         label, "P", 1, bartend_path="bartend.exe", ui=ui, window_timeout=1.0
     )
@@ -933,6 +1097,100 @@ def test_window_print_ui_exception_becomes_ui_error(tmp_path):
     assert result.ok is False
     assert result.reason == "ui_error"
     assert "창 목록" in result.detail
+
+
+# ---------------------------------------------------------------------------
+# 5. 라벨 열기 — 탐색기 더블클릭(os.startfile) 먼저, /F= 는 그다음
+# ---------------------------------------------------------------------------
+def test_label_window_timeout_is_generous():
+    """BarTender 첫 구동·네트워크 드라이브(N:) 라벨을 기다릴 수 있게 15초 이상 둔다."""
+    assert win_print.LABEL_WINDOW_TIMEOUT_SECONDS >= 15.0
+
+
+def test_open_label_file_uses_startfile_before_popen(tmp_path, monkeypatch):
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    monkeypatch.setattr(win_print, "is_windows", lambda: True)
+    opened: list[str] = []
+    monkeypatch.setattr(win_print.os, "startfile", lambda path: opened.append(str(path)), raising=False)
+
+    def popen_should_not_run(*args, **kwargs):
+        raise AssertionError("startfile 이 되면 /F= 로 또 띄우지 않는다")
+
+    monkeypatch.setattr(win_print.subprocess, "Popen", popen_should_not_run)
+    assert win_print.open_label_file(label, r"C:\BT\bartend.exe") is True
+    assert opened == [str(label)]
+
+
+def test_open_label_file_falls_back_to_slash_f(tmp_path, monkeypatch):
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    monkeypatch.setattr(win_print, "is_windows", lambda: True)
+
+    def no_association(path):
+        raise OSError("연결 프로그램 없음")
+
+    monkeypatch.setattr(win_print.os, "startfile", no_association, raising=False)
+    started: dict = {}
+
+    def fake_popen(args, **kwargs):
+        started["args"] = list(args)
+        started["cwd"] = kwargs.get("cwd")
+        return object()
+
+    monkeypatch.setattr(win_print.subprocess, "Popen", fake_popen)
+    assert win_print.open_label_file(label, r"C:\BT\bartend.exe") is True
+    assert started["args"] == [r"C:\BT\bartend.exe", f"/F={label}"]
+    assert started["cwd"] == str(label.parent)
+
+
+def test_open_label_file_falls_back_to_found_bartender(tmp_path, monkeypatch):
+    """실행 파일 경로를 안 줘도 — 탐색기 열기가 실패하면 찾아 둔 bartend.exe 로 연다."""
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    monkeypatch.setattr(win_print, "is_windows", lambda: True)
+    monkeypatch.setattr(win_print, "find_bartender", lambda refresh=False: r"D:\Seagull\bartend.exe")
+
+    def no_association(path):
+        raise OSError("연결 프로그램 없음")
+
+    monkeypatch.setattr(win_print.os, "startfile", no_association, raising=False)
+    started: dict = {}
+    monkeypatch.setattr(
+        win_print.subprocess, "Popen", lambda args, **kwargs: started.setdefault("args", list(args))
+    )
+    assert win_print.open_label_file(label) is True
+    assert started["args"][0] == r"D:\Seagull\bartend.exe"
+
+
+def test_open_label_file_returns_false_when_nothing_opens(tmp_path, monkeypatch):
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    monkeypatch.setattr(win_print, "is_windows", lambda: True)
+    monkeypatch.setattr(win_print, "find_bartender", lambda refresh=False: None)
+
+    def no_association(path):
+        raise OSError("연결 프로그램 없음")
+
+    monkeypatch.setattr(win_print.os, "startfile", no_association, raising=False)
+    assert win_print.open_label_file(label, r"C:\BT\bartend.exe") is False
+    assert win_print.open_label_file(tmp_path / "없는파일.btw", r"C:\BT\bartend.exe") is False
+
+
+def test_win32ui_open_file_uses_shared_opener(tmp_path, monkeypatch):
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    seen: list[tuple[str, str | None]] = []
+    monkeypatch.setattr(
+        win_print, "open_label_file", lambda path, exe=None: seen.append((str(path), exe)) or True
+    )
+    assert win_print.Win32Ui().open_file(r"C:\BT\bartend.exe", label) is True
+    assert seen == [(str(label), r"C:\BT\bartend.exe")]
+
+
+def test_open_in_bartender_uses_startfile_without_exe(tmp_path, monkeypatch):
+    label = make_label(tmp_path, "황태채_300g_명성.btw")
+    monkeypatch.setattr(win_print, "is_windows", lambda: True)
+    opened: list[str] = []
+    monkeypatch.setattr(win_print.os, "startfile", lambda path: opened.append(str(path)), raising=False)
+    assert win_print.open_in_bartender(label) is True
+    assert opened == [str(label)]
+
 
 
 @pytest.mark.skipif(not win_print.is_windows(), reason="윈도우 전용 — 실제 ctypes 구조체·함수 모양 확인")
