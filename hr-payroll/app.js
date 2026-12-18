@@ -1172,17 +1172,89 @@
     el.textContent = t || '';
     el.className = 'note msg' + (isErr ? ' err' : '');
   }
-  function copyPlain(txt) {
+  function copyPlain(txt, quiet) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(txt).then(function () { toast('문구를 복사했습니다'); return true; },
-        function () { fallbackCopy(txt); return false; });
+      return navigator.clipboard.writeText(txt).then(function () { if (!quiet) toast('문구를 복사했습니다'); return true; },
+        function () { fallbackCopy(txt, quiet); return false; });
     }
-    fallbackCopy(txt); return Promise.resolve(false);
+    fallbackCopy(txt, quiet); return Promise.resolve(true);
   }
   /* 명세서 PNG — 내려받기·공유에 쓸 Blob 과 File 을 함께 만든다.
      카톡 공유는 '누른 순간'에 불러야 하는 브라우저가 있어(아이폰·일부 크롬),
      발송 창을 열 때 미리 만들어 두고 누를 때는 그것을 바로 쓴다. */
   var sendBlobCache = {};
+  /* ── 명세서 이미지 '한 달 한 장' 저장 기록 ──
+     전송 버튼을 누를 때마다 PNG를 내려받으면 다운로드 폴더에 같은 파일이 계속 쌓인다.
+     직원·귀속월마다 마지막으로 저장한 이미지의 지문(급여 내용)을 적어 두고, 같은 내용이면
+     다시 내려받지 않는다. 급여 내역이 바뀌면 새 내용이므로 한 장 더 저장한다. */
+  var IMG_SAVED_LS = 'hr.payslip.imgSaved.v1';
+  function imgSavedMap() {
+    try { var m = JSON.parse(localStorage.getItem(IMG_SAVED_LS) || '{}'); return (m && typeof m === 'object') ? m : {}; }
+    catch (err) { return {}; }
+  }
+  function imgSavedKey(empId, ym) { return String(empId) + '|' + String(ym); }
+  function slipSigOf(e, ym) {
+    try {
+      var c = calcPay(e, ym), adj = adjOf(e.id, ym) || {};
+      var s = [ym, e.id, e.name, e.no || '', c.gross, c.taxable, c.ded, c.net,
+               payDateOf(ym, adj), JSON.stringify(adj)].join('|');
+      var h = 5381;
+      for (var i = 0; i < s.length; i++) h = (((h << 5) + h) ^ s.charCodeAt(i)) >>> 0;
+      return h.toString(36);
+    } catch (err) { return '?'; }
+  }
+  function imgSavedRec(e, ym) {
+    var r = imgSavedMap()[imgSavedKey(e.id, ym)];
+    return (r && typeof r === 'object') ? r : null;
+  }
+  function imgSavedFresh(e, ym) {
+    var r = imgSavedRec(e, ym);
+    return !!(r && r.sig === slipSigOf(e, ym));
+  }
+  function markImgSaved(e, ym) {
+    try {
+      var m = imgSavedMap();
+      m[imgSavedKey(e.id, ym)] = { sig: slipSigOf(e, ym), at: stampNow() };
+      localStorage.setItem(IMG_SAVED_LS, JSON.stringify(m));
+    } catch (err) { /* 저장 공간이 막혀 있으면 다음에 다시 시도한다 */ }
+  }
+  /* 자동 저장(공유 폴백·메일 첨부) — 같은 내용이면 이 달에 다시 내려받지 않는다 */
+  function autoSaveSlipPng(e, ym, blob) {
+    if (imgSavedFresh(e, ym)) return { skipped: true };
+    downloadBlob(blob, pngNameOf(e, ym));
+    markImgSaved(e, ym);
+    return { skipped: false };
+  }
+  function blobToBase64(blob) {
+    return new Promise(function (res, rej) {
+      try {
+        var fr = new FileReader();
+        fr.onload = function () { var s = String(fr.result || ''); var k = s.indexOf(','); res(k >= 0 ? s.slice(k + 1) : s); };
+        fr.onerror = function () { rej(fr.error || new Error('이미지를 읽지 못했습니다')); };
+        fr.readAsDataURL(blob);
+      } catch (err) { rej(err); }
+    });
+  }
+  /* 경덕 앱(WebView)의 파일 공유 다리 — 새 버전 앱에만 있다 */
+  function nativeShareImage() {
+    var a = window.KdwApp;
+    return (a && typeof a.shareImage === 'function') ? a : null;
+  }
+  function canWebShareFile(f) {
+    try {
+      return !!(f && f.file && navigator.share && typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [f.file] }));
+    } catch (err) { return false; }
+  }
+  function sendHintHtml() {
+    if (nativeShareImage() || (navigator.share && typeof navigator.canShare === 'function')) {
+      return '💬 카톡으로 바로 보내기 = 명세서 <b>이미지</b>를 카톡으로 공유하고 <b>문구는 클립보드에 복사</b>해 둡니다. 카톡 대화방에서 이미지를 보낸 뒤 입력창을 길게 눌러 문구를 붙여넣으세요. PC 에서는 <b>📋 이미지 복사</b> 후 채팅창에 Ctrl+V 하세요.';
+    }
+    if (window.KdwApp) {
+      return '💬 카톡으로 바로 보내기 = 설치된 앱 버전에서는 이미지를 직접 공유하지 못해, 명세서 <b>이미지를 한 달에 한 장</b>만 저장(다운로드 폴더)하고 <b>문구는 클립보드에 복사</b>해 둡니다. 카톡에서 사진을 골라 보내고 문구는 붙여넣기 하세요. 앱을 새 버전으로 업데이트하면 이미지가 카톡으로 바로 공유됩니다.';
+    }
+    return '💬 카톡으로 바로 보내기 = 이 화면은 이미지 파일을 직접 공유하지 못해, 명세서 <b>이미지를 한 달에 한 장</b>만 저장하고 <b>문구를 복사</b>해 둡니다. PC 에서는 <b>📋 이미지 복사</b> 후 카톡 대화창에 Ctrl+V 하세요.';
+  }
   function slipBlobFile(e, ym) {
     var key = e.id + '|' + ym;
     if (sendBlobCache[key]) return Promise.resolve(sendBlobCache[key]);
@@ -1245,7 +1317,7 @@
       '<dt>이메일</dt><dd>' + (e.email ? esc(e.email) : '<span class="mini">없음 · 메일로 보내려면 직원 정보에 넣어 주세요</span>') + '</dd></div>';
     $('#so-text').value = sendTextOf(e, sendMonth, true);
     soMsg('');
-    $('#so-hint').innerHTML = '💬 카톡으로 바로 보내기 = 명세서 <b>이미지+문구</b>를 폰에서 카톡으로 공유합니다. PC 에서는 <b>📋 이미지 복사</b> 후 카톡 대화창에 Ctrl+V 하세요.';
+    $('#so-hint').innerHTML = sendHintHtml();
     paintSendOneStatus();
     paintSendQueue();
     $('#modal-sendone').hidden = false;
@@ -1270,28 +1342,43 @@
     if (b) b.onclick = function () { clearSent(sendEmpId, sendMonth); soMsg('발송 기록을 지웠습니다'); };
   }
 
-  /* ① 휴대폰·앱 — 카톡으로 바로(Web Share, 이미지+문구) */
+  /* ① 휴대폰·앱 — 카톡으로 바로(이미지 파일만 공유 · 문구는 클립보드에 복사)
+     카톡은 이미지 파일과 글을 함께 넘기면 글만 받고 이미지를 빠뜨릴 때가 있어,
+     문구는 클립보드에 복사해 두고 이미지 파일만 공유한다. 파일 공유가 안 되는 화면에서는
+     문구만 카톡으로 보내지 않고, 명세서 이미지를 한 달에 한 장만 저장 + 문구 복사로 준비한다. */
   function sendShare() {
     var e = empById(sendEmpId); if (!e) return;
     var txt = ($('#so-text').value || '').trim();
     if (!window.KDWPDF || !window.KDWPDF.render) { soMsg('그림 도구를 불러오지 못했습니다', true); return; }
     soMsg('명세서 이미지를 만드는 중…');
+    /* 누른 순간 바로 복사해 둔다(만드는 데 시간이 걸려도 복사 권한이 유지되도록) */
+    var copied = copyPlain(txt, true);
     slipBlobFile(e, sendMonth).then(function (f) {
-      var data = { title: String((setting.company || {}).name || '경덕농수산') + ' ' + fmtMonth(sendMonth) + ' 급여명세서', text: txt };
-      if (f.file) data.files = [f.file];
-      if (data.files && navigator.share && navigator.canShare && navigator.canShare(data)) {
-        return navigator.share(data).then(function () {
+      var app = nativeShareImage();
+      if (app) {
+        /* 새 경덕 앱: 앱이 이미지를 임시 파일로 만들어 공유 시트를 띄우고 문구는 클립보드에 넣는다 */
+        return blobToBase64(f.blob).then(function (b64) {
+          app.shareImage(pngNameOf(e, sendMonth), 'image/png', b64, txt);
           markSent(sendEmpId, sendMonth, 'kakao');
-          soMsg('✅ 공유했습니다 · 보낸 기록을 남겼습니다');
+          soMsg('✅ 명세서 이미지를 카톡 등으로 공유합니다 · 문구는 클립보드에 복사해 두었습니다 (카톡 입력창에 붙여넣기)');
         });
       }
-      /* 파일 공유가 막힌 브라우저·앱: PNG 저장 + 문구 공유/복사 */
-      downloadBlob(f.blob, pngNameOf(e, sendMonth));
-      var p = Promise.resolve(null);
-      if (navigator.share) p = navigator.share({ text: txt }).catch(function () { return null; });
-      else p = copyPlain(txt);
-      return p.then(function () {
-        soMsg('명세서 PNG를 저장했고 문구도 준비했습니다 · 카톡에서 사진을 골라 보낸 뒤 [✅ 발송완료 표시]를 눌러 주세요');
+      if (canWebShareFile(f)) {
+        /* 휴대폰 브라우저: 이미지 파일만 넘긴다(text 를 함께 넘기면 카톡이 이미지를 빠뜨림) */
+        return copied.then(function () {
+          return navigator.share({ files: [f.file] }).then(function () {
+            markSent(sendEmpId, sendMonth, 'kakao');
+            soMsg('✅ 명세서 이미지를 공유했습니다 · 문구는 클립보드에 복사해 두었습니다 (카톡 입력창에 붙여넣기)');
+          });
+        });
+      }
+      /* 이 화면(예전 앱 버전 포함)은 이미지 파일을 직접 공유하지 못한다 — 문구만 보내지 않는다 */
+      return copied.then(function () {
+        var saved = autoSaveSlipPng(e, sendMonth, f.blob);
+        soMsg((saved.skipped
+          ? '이 달 명세서 이미지는 이미 저장해 두었습니다 · 문구는 클립보드에 복사했습니다'
+          : '명세서 이미지를 저장하고 문구를 복사했습니다 · 카톡에서 사진을 골라 보내고 문구는 붙여넣기 하세요') +
+          (window.KdwApp ? ' (앱을 새 버전으로 업데이트하면 카톡으로 이미지가 바로 공유됩니다)' : ''));
       });
     }).catch(function (err) {
       var s = String((err && err.name) || err || '');
@@ -1304,7 +1391,7 @@
     });
   }
 
-  /* ② PC — PNG 클립보드 복사(카톡 Ctrl+V) + PNG 파일도 저장 */
+  /* ② PC — PNG 클립보드 복사(카톡 Ctrl+V). 복사가 되면 파일은 따로 저장하지 않는다 */
   function sendClip() {
     var e = empById(sendEmpId); if (!e) return;
     if (!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) {
@@ -1315,25 +1402,27 @@
     slipBlobFile(e, sendMonth).then(function (f) {
       return navigator.clipboard.write([new ClipboardItem({ 'image/png': f.blob })]).then(function () {
         markSent(sendEmpId, sendMonth, 'clip');
-        downloadBlob(f.blob, pngNameOf(e, sendMonth));
-        soMsg('✅ 이미지를 복사했습니다 · 카톡 대화창에서 Ctrl+V 로 붙여넣으세요 (PNG 파일도 저장했습니다)');
+        soMsg('✅ 이미지를 복사했습니다 · 카톡 대화창에서 Ctrl+V 로 붙여넣으세요');
       });
     }).catch(function (err) {
       soMsg('이미지를 복사하지 못했습니다 · [🖼️ 이미지 저장]으로 저장해 카톡에 올려 주세요 (' + K.errText(err) + ')', true);
     });
   }
 
-  /* ③ PNG 파일로 저장 */
+  /* ③ PNG 파일로 저장 — 사용자가 직접 누른 저장은 항상 저장한다 */
   function sendPng() {
     var e = empById(sendEmpId); if (!e) return;
     soMsg('명세서 이미지를 만드는 중…');
-    renderSlipPng(e, sendMonth).then(function (blob) {
-      downloadBlob(blob, pngNameOf(e, sendMonth));
-      soMsg('🖼️ ' + pngNameOf(e, sendMonth) + ' 를 저장했습니다 · 카톡에 올려 보낸 뒤 [✅ 발송완료 표시]를 눌러 주세요');
+    slipBlobFile(e, sendMonth).then(function (f) {
+      var again = imgSavedFresh(e, sendMonth);
+      downloadBlob(f.blob, pngNameOf(e, sendMonth));
+      markImgSaved(e, sendMonth);
+      soMsg('🖼️ ' + pngNameOf(e, sendMonth) + (again ? ' 를 다시 저장했습니다' : ' 를 저장했습니다') +
+        ' · 카톡에 올려 보낸 뒤 [✅ 발송완료 표시]를 눌러 주세요');
     }).catch(function (err) { soMsg('이미지를 저장하지 못했습니다 · ' + K.errText(err), true); });
   }
 
-  /* ④ 이메일 — mailto 로 열고 PNG 를 함께 저장(첨부용) */
+  /* ④ 이메일 — mailto 로 열고 PNG 를 함께 저장(첨부용 · 한 달에 한 장) */
   function sendMail() {
     var e = empById(sendEmpId); if (!e) return;
     if (!String(e.email || '').trim()) {
@@ -1342,14 +1431,21 @@
     }
     var txt = ($('#so-text').value || '').trim();
     soMsg('메일 창을 여는 중…');
-    renderSlipPng(e, sendMonth).then(function (blob) { downloadBlob(blob, pngNameOf(e, sendMonth)); }).catch(function () {});
     var a = document.createElement('a');
     a.href = mailtoOf(e, sendMonth, txt); a.rel = 'noopener';
     document.body.appendChild(a);
     try { a.click(); } catch (err) { /* 메일 앱이 없으면 조용히 */ }
     setTimeout(function () { a.remove(); }, 800);
     markSent(sendEmpId, sendMonth, 'mail');
-    soMsg('✅ 메일 창을 열었고 명세서 PNG를 저장했습니다 · 메일 창에서 📎로 PNG를 첨부해 보내 주세요');
+    slipBlobFile(e, sendMonth).then(function (f) {
+      var saved = autoSaveSlipPng(e, sendMonth, f.blob);
+      soMsg('✅ 메일 창을 열었습니다 · ' + (saved.skipped
+        ? '명세서 이미지는 이 달에 이미 저장해 두었습니다'
+        : '명세서 이미지를 저장했습니다(한 달에 한 장)') +
+        ' · 메일 창에서 📎로 PNG를 첨부해 보내 주세요');
+    }).catch(function () {
+      soMsg('✅ 메일 창을 열었습니다 · 메일 창에서 📎로 명세서 이미지를 첨부해 보내 주세요 ([🖼️ 이미지 저장]으로 받을 수 있습니다)');
+    });
   }
 
   /* ── 급여 탭 안내 줄 ── */
@@ -1906,11 +2002,12 @@
       navigator.clipboard.writeText(txt).then(function () { toast('복사했습니다'); }, function () { fallbackCopy(txt); });
     } else fallbackCopy(txt);
   }
-  function fallbackCopy(txt) {
+  function fallbackCopy(txt, quiet) {
     var ta = document.createElement('textarea');
     ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); toast('복사했습니다'); } catch (e) { toast('복사하지 못했습니다', true); }
+    try { document.execCommand('copy'); if (!quiet) toast('복사했습니다'); }
+    catch (e) { if (!quiet) toast('복사하지 못했습니다', true); }
     ta.remove();
   }
 
@@ -3048,6 +3145,7 @@
       };
     },
     savePayImages: savePayImages, pngName: pngNameOf, zipStore: zipStore,
+    imgSaved: function (empId, ym) { var m = imgSavedMap(); return m[imgSavedKey(empId, ym)] || null; },
     sendRec: sendRec, markSent: markSent, clearSent: clearSent, sendTextOf: sendTextOf, mailtoOf: mailtoOf,
     openSendOne: openSendOne, openSendBox: openSendBox,
     sendBox: function () {
