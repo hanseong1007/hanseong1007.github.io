@@ -17,6 +17,7 @@
     search: '',
     print: { cols: 2, rows: 4, qty: 8, gap: 3, cut: true, lang: 'ko', id: null, auto: true,
              paper: 'a4', lqty: 1,
+             font: 'gothic', fontPct: 100, even: true,
              /* 라벨지별 인쇄 여백(mm) — 택배주소출력처럼 위 여백을 따로 둔다(라벨지 상단에 미리 인쇄된 회사 로고 자리) */
              lp: { label73: { mx: 3.5, top: 15, bottom: 3, border: false },
                    label100: { mx: 3.5, top: 3, bottom: 3, border: false } } },
@@ -551,9 +552,29 @@
   function lpKey(paper) { return paper === 'label100' ? 'label100' : 'label73'; }
   function clampMm(v, dv) {
     var n = Number(v);
-    if (!isFinite(n) || (v === '' && dv === 0)) n = dv;
-    if (!isFinite(n)) n = dv;
+    if (v === '' || v == null || !isFinite(n)) n = dv;
     return Math.round(Math.max(0, Math.min(35, n)) * 10) / 10;
+  }
+  /* 글자 크기 배율(%) — 70~140%, 5% 단위 */
+  function clampPct(v) {
+    var n = Number(v);
+    if (!isFinite(n)) n = 100;
+    return Math.max(70, Math.min(140, Math.round(n / 5) * 5));
+  }
+  function fontKeys() {
+    return (L.FONT_OPTIONS || []).map(function (f) { return f.id; });
+  }
+  function fontName(key) {
+    var a = L.FONT_OPTIONS || [];
+    for (var i = 0; i < a.length; i++) if (a[i].id === key) return a[i].name;
+    return a[0] ? a[0].name : '고딕 (기본)';
+  }
+  /* 인쇄용 라벨 옵션 — 제품 디자인에 인쇄 글꼴·글자 크기 배율(%)을 얹는다 */
+  function printLabelOpt(p, lang) {
+    var o = labelOpt(p, lang);
+    o.font = UI.print.font || 'gothic';
+    o.scale = (o.scale || 1) * (clampPct(UI.print.fontPct) / 100);
+    return o;
   }
   function lpCfg(paper) {
     var k = lpKey(paper);
@@ -564,6 +585,7 @@
     var ui = C.readJSON(C.LS.ui, null) || {};
     ui.print = {
       paper: UI.print.paper, lang: UI.print.lang, lqty: UI.print.lqty,
+      font: UI.print.font, fontPct: UI.print.fontPct, even: UI.print.even !== false,
       lp: UI.print.lp
     };
     C.writeJSON(C.LS.ui, ui);
@@ -597,14 +619,15 @@
     var baseBorder = opt.border == null ? 2 : opt.border;
     var printOpt = Object.assign({}, opt, { border: cfg.border ? (baseBorder > 0 ? baseBorder : 1) : 0 });
     var box = L.build(p, printOpt);
-    var useOpt = printOpt, w, h, offX, offY;
+    var useOpt = printOpt, w, h, offX, offY, eff = box.eff;
     if (opt.layout === 'vertical') {
       /* 세로형은 여백 안쪽에 꽉 차게 다시 그린다(글자도 그만큼 커진다).
-         국·영문 병기는 두 라벨이 같은 폭 안에 반씩 들어가게 한다 */
+         국·영문 병기는 두 라벨이 같은 폭 안에 반씩 들어가게 한다.
+         상하 균등 자동 정렬(기본 켜짐)이면 위·아래 여백 사이에 내용을 고르게 채운다 */
       var bothW = opt.lang === 'both' ? Math.max(18, (availW - 4) / 2) : availW;
-      useOpt = Object.assign({}, printOpt, { size: { w: bothW, h: availH } });
+      useOpt = Object.assign({}, printOpt, { size: { w: bothW, h: availH }, stretch: UI.print.even !== false });
       var b2 = L.build(p, useOpt);
-      w = b2.w; h = b2.h;
+      w = b2.w; h = b2.h; eff = b2.eff;
       offX = mx + (availW - w) / 2; offY = top + (availH - h) / 2;
     } else {
       /* 가로형·콤팩트형은 비율 그대로 가운데 */
@@ -613,17 +636,48 @@
       offX = mx + (availW - w) / 2; offY = top + (availH - h) / 2;
     }
     var svgStr = L.svg(p, useOpt, 0);
-    /* 화면 미리보기 전용 빨간 점선 — 위 여백 경계(이 위는 회사 로고 자리). 인쇄물에는 넣지 않는다 */
+    /* 화면 미리보기 전용 빨간 점선 — 위·아래 여백 경계. 인쇄물에는 넣지 않는다 */
     var guide = '';
-    if (preview && paper === 'label73' && top > 0) {
-      guide = '<div class="lp-guide ' + (top < 4 ? 'below' : 'above') + '" style="top:' + C.fmt1(top) +
-        'mm"><span>이 위쪽은 회사 로고 자리 · 인쇄 안 됨</span></div>';
+    if (preview) {
+      if (paper === 'label73' && top > 0) {
+        guide += '<div class="lp-guide ' + (top < 4 ? 'below' : 'above') + '" style="top:' + C.fmt1(top) +
+          'mm"><span>이 위쪽은 회사 로고 자리 · 인쇄 안 됨</span></div>';
+      } else if (paper !== 'label73' && top > 0) {
+        guide += '<div class="lp-guide-top ' + (top < 4 ? 'below' : 'above') + '" style="top:' + C.fmt1(top) +
+          'mm"><span>위 여백 ' + C.fmt1(top) + 'mm · 인쇄 안 됨</span></div>';
+      }
+      if (bottom > 0) {
+        guide += '<div class="lp-guide-bot ' + (bottom < 3 ? 'above' : 'below') + '" style="top:' + C.fmt1(pa.h - bottom) +
+          'mm"><span>아래 여백 ' + C.fmt1(bottom) + 'mm · 인쇄 안 됨</span></div>';
+      }
     }
     var one = '<div class="paper-page" style="width:' + pa.w + 'mm;height:' + pa.h + 'mm">' + guide +
       '<div class="paper-label" style="left:' + C.fmt1(Math.round(offX * 100) / 100) + 'mm;top:' + C.fmt1(Math.round(offY * 100) / 100) +
       'mm;width:' + C.fmt1(Math.round(w * 100) / 100) + 'mm;height:' + C.fmt1(Math.round(h * 100) / 100) + 'mm">' + svgStr + '</div></div>';
     var n = Math.max(1, Math.min(100, qty || 1));
-    return { html: new Array(n + 1).join(one), pages: n, perPage: 1, box: { w: w, h: h }, paper: pa, offX: offX, offY: offY };
+    return { html: new Array(n + 1).join(one), pages: n, perPage: 1, box: { w: w, h: h }, paper: pa, offX: offX, offY: offY, eff: eff };
+  }
+
+  function setInputVal(id, v) {
+    var el = $('#' + id);
+    if (el && document.activeElement !== el) el.value = v;
+  }
+  /* 여백 −/+ 버튼 — 위·아래 1mm, 좌우 0.5mm 씩 */
+  function stepLp(id, dir) {
+    if (UI.print.paper === 'a4') return;
+    var el = $('#' + id);
+    if (!el) return;
+    var cfg = lpCfg(UI.print.paper);
+    var key = id === 'lpMx' ? 'mx' : (id === 'lpTop' ? 'top' : 'bottom');
+    var cur = (el.value === '' ? cfg[key] : clampMm(el.value, cfg[key]));
+    var step = id === 'lpMx' ? 0.5 : 1;
+    el.value = clampMm(cur + dir * step, 0);
+    readPrintCfg();
+  }
+  function stepFontPct(dir) {
+    UI.print.fontPct = clampPct(clampPct(UI.print.fontPct) + dir * 5);
+    saveUiPrint();
+    renderPrint();
   }
 
   function renderPrint() {
@@ -647,14 +701,23 @@
     $('#lpOpts').hidden = isA4;
     var cfg = lpCfg(UI.print.paper);
     if (!isA4) {
-      $('#lpMx').value = cfg.mx;
-      $('#lpTop').value = cfg.top;
-      $('#lpBottom').value = cfg.bottom;
-      $('#lpQty').value = UI.print.lqty;
+      setInputVal('lpMx', cfg.mx);
+      setInputVal('lpTop', cfg.top);
+      setInputVal('lpBottom', cfg.bottom);
+      setInputVal('lpQty', UI.print.lqty);
       $('#lpBorder').checked = !!cfg.border;
+      $('#lpEven').checked = UI.print.even !== false;
     }
+    /* 글꼴 · 글자 크기 */
+    var fsel = $('#prFont');
+    if (fsel) fsel.value = UI.print.font || 'gothic';
+    var pct = clampPct(UI.print.fontPct);
+    UI.print.fontPct = pct;
+    $('#prFontPct').textContent = pct + '%';
+    $('#prFontMinus').disabled = pct <= 70;
+    $('#prFontPlus').disabled = pct >= 140;
 
-    var opt = labelOpt(p, UI.print.lang);
+    var opt = printLabelOpt(p, UI.print.lang);
     var r, pageW, pageH, info;
 
     if (isA4) {
@@ -684,6 +747,16 @@
           ? '<br><span style="color:#b9761a">가로형·병기 라벨은 이 용지에 맞추느라 ' + Math.round(ratio * 100) + '%로 줄어요. 세로형을 쓰면 꽉 차게 나옵니다.</span>'
           : '');
     }
+    info += ' · 글꼴 <b>' + C.esc(fontName(UI.print.font)) + '</b> · 글자 <b>' + pct + '%</b>' +
+      (!isA4 && opt.layout === 'vertical' ? (UI.print.even !== false ? ' · 상하 균등' : ' · 상하 균등 꺼짐') : '');
+    /* 라벨 높이가 모자라 글자를 요청한 크기까지 못 키웠으면 얼마까지 들어갔는지 알려 준다 */
+    if (!isA4 && r.eff != null) {
+      var baseScale = labelOpt(p, UI.print.lang).scale || 1;
+      var effPct = Math.round((r.eff / baseScale) * 100);
+      if (effPct < pct - 1) {
+        info += ' <span style="color:#b9761a">· 이 라벨 높이에 들어가는 최대 <b>' + effPct + '%</b>로 맞췄어요</span>';
+      }
+    }
 
     var contW = $('#printPreview').clientWidth || 340;
     var k = Math.min(1, (contW - 4) / pageW);
@@ -696,7 +769,7 @@
     var p = byId(UI.print.id);
     if (!p) { toast('제품을 먼저 골라 주세요'); return; }
     readPrintCfg();
-    var opt = labelOpt(p, UI.print.lang);
+    var opt = printLabelOpt(p, UI.print.lang);
     var r, style = '';
     if (UI.print.paper === 'a4') {
       if (UI.print.auto) {
@@ -724,7 +797,7 @@
   function applyPreset(preset) {
     var p = byId(UI.print.id) || currentForLabel();
     if (!p) return;
-    var opt = labelOpt(p, UI.print.lang);
+    var opt = printLabelOpt(p, UI.print.lang);
     UI.print.paper = 'a4';
     if (preset === 'fit') {
       var f = fitCount(p, opt);
@@ -748,8 +821,11 @@
       cfg.top = clampMm($('#lpTop').value, df.top);
       cfg.bottom = clampMm($('#lpBottom').value, df.bottom);
       cfg.border = !!$('#lpBorder').checked;
+      UI.print.even = $('#lpEven').checked;
       UI.print.lqty = Math.min(100, Math.max(1, Math.round(C.num($('#lpQty').value) || 1)));
     }
+    var fsel0 = $('#prFont');
+    if (fsel0 && fsel0.value) UI.print.font = fsel0.value;
     if (UI.print.paper === 'a4') {
       UI.print.cols = Math.min(6, Math.max(1, Math.round(C.num($('#prCols').value) || 1)));
       UI.print.rows = Math.min(12, Math.max(1, Math.round(C.num($('#prRows').value) || 1)));
@@ -929,9 +1005,29 @@
       if (!b) return;
       UI.print.lang = b.dataset.lang; saveUiPrint(); renderPrint();
     });
-    ['prCols', 'prRows', 'prQty', 'prGap', 'prCut', 'lpMx', 'lpTop', 'lpBottom', 'lpQty', 'lpBorder'].forEach(function (id) {
+    ['prCols', 'prRows', 'prQty', 'prGap', 'prCut', 'lpMx', 'lpTop', 'lpBottom', 'lpQty', 'lpBorder', 'lpEven'].forEach(function (id) {
       $('#' + id).addEventListener('change', function () { readPrintCfg(); });
     });
+    /* 여백 숫자칸 — 입력하는 즉시 미리보기 반영 */
+    ['lpMx', 'lpTop', 'lpBottom', 'lpQty'].forEach(function (id) {
+      $('#' + id).addEventListener('input', function () { readPrintCfg(); });
+    });
+    /* 여백 − / + 버튼 */
+    $('#lpOpts').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-lp]');
+      if (!b) return;
+      e.preventDefault();
+      stepLp(b.dataset.lp, Number(b.dataset.dir));
+    });
+    /* 글꼴 · 글자 크기 */
+    $('#prFont').addEventListener('change', function () {
+      UI.print.font = this.value;
+      saveUiPrint();
+      renderPrint();
+      refreshPreviewWhenFontsLoad();
+    });
+    $('#prFontMinus').addEventListener('click', function () { stepFontPct(-1); });
+    $('#prFontPlus').addEventListener('click', function () { stepFontPct(1); });
     $('#paperSeg').addEventListener('click', function (e) {
       var b = e.target.closest('[data-paper]');
       if (!b) return;
@@ -971,6 +1067,20 @@
     }, 250));
   }
 
+  /* 글꼴을 새로 고르면 웹폰트가 내려받아진 뒤 미리보기를 한 번 더 그려 준다 */
+  function refreshPreviewWhenFontsLoad() {
+    try {
+      if (!global.document || !document.fonts || !document.fonts.load) return;
+      var st = L.fontStack(UI.print.font || 'gothic', 'ko');
+      var fam = st.split(',')[0].replace(/['"]/g, '').trim();
+      if (!fam) return;
+      var jobs = [document.fonts.load('400 16px "' + fam + '"'), document.fonts.load('700 16px "' + fam + '"')];
+      Promise.all(jobs).then(function () {
+        if (UI.view === 'print') renderPrint();
+      }).catch(function () {});
+    } catch (e) { /* 글꼴 로딩 실패해도 기본 글꼴로 그대로 그린다 */ }
+  }
+
   /* ─────────── 시작 ─────────── */
   async function boot() {
     await Store.init();
@@ -1001,6 +1111,9 @@
       if (sp.paper && PAPERS[sp.paper]) UI.print.paper = sp.paper;
       if (sp.lang === 'ko' || sp.lang === 'en' || sp.lang === 'both') UI.print.lang = sp.lang;
       if (sp.lqty >= 1) UI.print.lqty = Math.min(100, Math.round(sp.lqty));
+      if (sp.font && fontKeys().indexOf(sp.font) >= 0) UI.print.font = sp.font;
+      if (sp.fontPct != null) UI.print.fontPct = clampPct(sp.fontPct);
+      if (sp.even != null) UI.print.even = sp.even !== false;
     }
     $('#app').hidden = false;
     bind();
