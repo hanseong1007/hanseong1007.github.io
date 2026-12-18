@@ -174,6 +174,7 @@
     go('edit');
     fillEditor();
     if (global.NL.Lookup) global.NL.Lookup.reset(UI.draft);
+    if (global.NL.ParseAI) global.NL.ParseAI.reset();
   }
 
   function fillEditor() {

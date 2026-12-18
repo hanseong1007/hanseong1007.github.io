@@ -1,9 +1,9 @@
 /* 제품영양성분 — 오프라인 캐시 (앱 화면만, 자료는 기기 저장소에 암호로) */
-var VERSION = 'nl-v9';
+var VERSION = 'nl-v10';
 var CORE = [
-  './', './index.html', './app.css?v=6',
+  './', './index.html', './app.css?v=7',
   './js/core.js?v=2', './js/data.js?v=5', './js/label.js?v=4', './js/export.js?v=1',
-  './js/sync.js?v=4', './js/ui.js?v=10', './js/lookup.js?v=2', './js/app.js?v=2',
+  './js/sync.js?v=4', './js/ui.js?v=11', './js/lookup.js?v=2', './js/parse-ai.js?v=1', './js/app.js?v=2',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'
 ];
 self.addEventListener('install', function (e) {
