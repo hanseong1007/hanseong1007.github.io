@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2846c9">
+<meta name="format-detection" content="telephone=no">
+<title>교육원 출결OK — 요양보호사 교육원 전자출결·이수시간·수료 서식</title>
+<meta name="description" content="교육원 출결OK — 요양보호사 교육원 전자출결(교시별 출석부·현장 키패드/QR), 이론·실기·실습 이수시간 자동 집계와 수료 판정, 대면 보수교육 이수 관리, 강사 근태, 출석부·수료자 명부·수료증명서·보수교육 이수증 A4 인쇄와 엑셀 내보내기, 암호화 구글 시트 동기화">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+
+<div class="app" id="app">
+  <header class="top" id="appTop">
+    <div class="top-row">
+      <div class="logo" aria-hidden="true">🎓</div>
+      <div class="brand">
+        <h1 id="brandTitle">교육원 출결OK</h1>
+        <p id="brandSub">전자출결 · 이수시간 · 수료 서식</p>
+      </div>
+      <div class="top-actions">
+        <button class="sync-dot" id="btnSyncChip" type="button" title="구글 시트 동기화" aria-label="구글 시트 동기화 상태"><i class="dot" aria-hidden="true"></i></button>
+        <button class="icon-btn" id="btnCheckinTop" type="button" title="현장 체크" aria-label="현장 체크">📱</button>
+        <button class="icon-btn" id="btnLock" type="button" title="잠금" aria-label="화면 잠금">🔒</button>
+        <button class="icon-btn" id="btnSettings" type="button" title="설정" aria-label="설정">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="main" tabindex="-1"></main>
+
+  <nav class="tabbar" id="tabbar" aria-label="주 메뉴">
+    <a href="#/home" data-nav="home"><span class="ico">🏠</span><span>홈</span></a>
+    <a href="#/attend" data-nav="attend"><span class="ico">📋</span><span>출결</span></a>
+    <a href="#/students" data-nav="students"><span class="ico">🎓</span><span>교육생</span></a>
+    <a href="#/teachers" data-nav="teachers"><span class="ico">🧑‍🏫</span><span>강사</span></a>
+    <a href="#/docs" data-nav="docs"><span class="ico">📄</span><span>서식</span></a>
+  </nav>
+</div>
+
+<!-- 처음 설정 · 로그인 화면 -->
+<div id="authScreen" class="auth-screen" hidden></div>
+
+<!-- 교육생 현장 체크(키패드·QR) 전용 화면 — 관리자 화면과 분리 -->
+<div id="checkScreen" class="check-screen" hidden></div>
+
+<!-- A4 인쇄용 문서가 채워지는 자리 (화면에서는 보이지 않음) -->
+<div id="printRoot" class="print-root" aria-hidden="true"></div>
+
+<div id="modalHost" class="modal-host" hidden></div>
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="js/qr.js?v=1"></script>
+<script src="js/core.js?v=1"></script>
+<script src="js/home.js?v=1"></script>
+<script src="js/attend.js?v=1"></script>
+<script src="js/students.js?v=1"></script>
+<script src="js/teachers.js?v=1"></script>
+<script src="js/docs.js?v=1"></script>
+<script src="js/checkin.js?v=1"></script>
+<script src="js/settings.js?v=1"></script>
+<script src="js/seed.js?v=1"></script>
+<script src="sync.js?v=1"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>

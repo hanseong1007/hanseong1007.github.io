@@ -1,0 +1,18 @@
+{
+  "name": "교육원 출결OK — 요양보호사 교육원 전자출결·이수관리",
+  "short_name": "교육원 출결OK",
+  "description": "요양보호사 교육원 전자출결(교시별 출석부·현장 키패드/QR), 이론·실기·실습 이수시간 자동 집계와 수료 판정, 대면 보수교육 이수 관리, 강사 근태, 출석부·수료자 명부·수료증명서·보수교육 이수증 A4 인쇄와 엑셀 내보내기",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f5fb",
+  "theme_color": "#2846c9",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
