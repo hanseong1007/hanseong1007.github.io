@@ -10,7 +10,7 @@
   var A = global.AVC;
 
   /* 처음부터 채워 두는 동기화 주소 — 사용자는 암호만 정하면 된다 */
-  var DEFAULT_URL = '%%DEFAULT_URL%%';
+  var DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbxLjOa9gB2QdY12n-iXHE4jIeigHuQp3cO9CcXu85zdoicBl0dzGiMYyuVly0-_d-uPag/exec';
   var DOC = 'aivideocut';
 
   function info() {
