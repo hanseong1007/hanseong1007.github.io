@@ -24,7 +24,7 @@ var CHUNK = 45000;          /* 시트 한 칸 50,000자 제한 → 잘라서 여
 var LOCK_MS = 30000;
 var MAX_LOG = 100;
 /* 시트에 붙은(컨테이너 바인딩) 스크립트가 아니어도 이 시트를 쓴다 */
-var SPREADSHEET_ID = '%%SPREADSHEET_ID%%';
+var SPREADSHEET_ID = '1MfEQekyobC5dz8MFmjEyzVXC-RDqho9iv0EmFMyjMXQ';
 
 function getSS_() {
   var ss = null;
