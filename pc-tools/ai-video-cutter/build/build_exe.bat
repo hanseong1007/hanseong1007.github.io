@@ -13,6 +13,8 @@ if errorlevel 1 goto :fail
 pyinstaller --noconfirm --clean --onedir --windowed ^
   --name AI영상자동편집기 ^
   --collect-all imageio_ffmpeg ^
+  --hidden-import PySide6.QtMultimedia ^
+  --hidden-import PySide6.QtMultimediaWidgets ^
   main.py
 if errorlevel 1 goto :fail
 

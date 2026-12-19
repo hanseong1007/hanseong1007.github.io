@@ -34,7 +34,13 @@ jobs:
         run: python -m pytest -q
 
       - name: Build onedir (with bundled FFmpeg)
-        run: pyinstaller --noconfirm --clean --onedir --windowed --name AI영상자동편집기 --collect-all imageio_ffmpeg main.py
+        run: >
+          pyinstaller --noconfirm --clean --onedir --windowed
+          --name AI영상자동편집기
+          --collect-all imageio_ffmpeg
+          --hidden-import PySide6.QtMultimedia
+          --hidden-import PySide6.QtMultimediaWidgets
+          main.py
 
       - name: Show build output
         shell: pwsh
