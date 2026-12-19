@@ -302,7 +302,8 @@
       if (st.expired) counts.exp++;
     });
     var h = '<div class="searchbar"><input class="inp" id="q" type="search" autocomplete="off" placeholder="품목명·규격·바코드·초성 검색" value="' + esc(ui.q) + '">' +
-      '<button class="btn gray" type="button" data-act="scan-item" aria-label="바코드 스캔" style="min-width:52px">📷</button>' +
+      '<button class="btn gray" type="button" data-act="scan-item" aria-label="바코드 스캔" title="바코드 스캔" style="min-width:52px">📷</button>' +
+      '<button class="btn lbtn" type="button" data-act="label-item" aria-label="라벨 촬영 (품명·용량)" title="라벨 촬영 — 흰색 스티커 라벨을 찍으면 품명·규격·소비기한을 채웁니다" style="min-width:52px">🏷️</button>' +
       '<button class="btn" type="button" data-act="new-item" style="min-width:52px">＋</button></div>';
     h += '<div class="filters"><div class="frow">' +
       chip('all', '전체', counts.all) + chip('low', '부족', counts.low) + chip('soon', '임박', counts.soon) + chip('exp', '만료', counts.exp) +
@@ -361,6 +362,8 @@
       '<dt>품목명</dt><dd><b>' + esc(it.name) + '</b></dd>' +
       '<dt>규격</dt><dd>' + esc(it.spec || '-') + '</dd>' +
       '<dt>바코드</dt><dd>' + esc(it.barcode || '-') + '</dd>' +
+      (it.origin ? '<dt>원산지</dt><dd>' + esc(it.origin) + '</dd>' : '') +
+      (it.expiry ? '<dt>기본 소비기한</dt><dd>' + esc(it.expiry) + '</dd>' : '') +
       '<dt>분류·단위</dt><dd>' + esc(it.category || '-') + ' · ' + esc(it.unit || '개') + '</dd>' +
       '<dt>안전재고</dt><dd>' + (num(it.safety) ? fmt(num(it.safety)) + ' ' + esc(it.unit || '개') : '없음') + '</dd>' +
       '<dt>기본 구역</dt><dd>' + esc(it.locDefault || '-') + '</dd>' +
@@ -388,6 +391,7 @@
   function editItem(id) {
     var it = id ? itemById(id) : null;
     var h = '<input type="hidden" id="ei-id" value="' + esc(it ? it.id : '') + '">' +
+      '<button class="btn lbtn" type="button" data-act="label-edit" style="width:100%;height:44px;margin-bottom:10px">🏷️ 라벨 촬영 — 품명·규격·용량·소비기한·원산지 채우기</button>' +
       '<div class="field"><label class="lbl" for="ei-name">품목명 <span class="req">*</span></label>' +
       '<input class="inp" id="ei-name" type="text" value="' + esc(it ? it.name : '') + '" placeholder="예: 조미쥐치포"></div>' +
       '<div class="grid2"><div class="field"><label class="lbl" for="ei-spec">규격</label>' +
@@ -396,6 +400,10 @@
       '<input class="inp" id="ei-unit" type="text" value="' + esc(it ? (it.unit || '개') : '개') + '" placeholder="개·박스·kg"></div></div>' +
       '<div class="field"><label class="lbl" for="ei-barcode">바코드</label>' +
       '<input class="inp" id="ei-barcode" type="text" inputmode="numeric" value="' + esc(it ? (it.barcode || '') : '') + '" placeholder="숫자 (스캔하면 자동 입력)"></div>' +
+      '<div class="grid2"><div class="field"><label class="lbl" for="ei-origin">원산지</label>' +
+      '<input class="inp" id="ei-origin" type="text" value="' + esc(it ? (it.origin || '') : '') + '" placeholder="예: 러시아"></div>' +
+      '<div class="field"><label class="lbl" for="ei-exp">기본 소비기한</label>' +
+      '<input class="inp" id="ei-exp" type="date" value="' + esc(it ? (it.expiry || '') : '') + '"></div></div>' +
       '<div class="grid2"><div class="field"><label class="lbl" for="ei-cat">분류</label>' +
       '<input class="inp" id="ei-cat" type="text" value="' + esc(it ? (it.category || '') : '') + '" placeholder="건어물·수산물·공산품"></div>' +
       '<div class="field"><label class="lbl" for="ei-safety">안전재고</label>' +
@@ -428,6 +436,8 @@
     o.spec = ($('#ei-spec').value || '').trim();
     o.unit = ($('#ei-unit').value || '개').trim() || '개';
     o.barcode = ($('#ei-barcode').value || '').replace(/\s+/g, '');
+    o.origin = ($('#ei-origin') ? $('#ei-origin').value || '' : '').trim();
+    o.expiry = $('#ei-exp') ? ($('#ei-exp').value || '') : '';
     o.category = ($('#ei-cat').value || '').trim();
     o.safety = num($('#ei-safety').value);
     o.locDefault = $('#ei-zone').value || '';
@@ -461,7 +471,8 @@
     var it = flow.itemId ? itemById(flow.itemId) : null;
     if (!it) {
       h += '<div class="searchbar"><input class="inp" id="io-q" type="search" autocomplete="off" placeholder="품목 검색 (이름·바코드)">' +
-        '<button class="btn gray" type="button" data-act="scan" style="min-width:52px">📷</button></div>';
+        '<button class="btn gray" type="button" data-act="scan" aria-label="바코드 스캔" title="바코드 스캔" style="min-width:52px">📷</button>' +
+        '<button class="btn lbtn" type="button" data-act="label" aria-label="라벨 촬영 (품명·용량)" title="라벨 촬영 — 라벨을 찍으면 품목을 고르거나 소비기한을 채웁니다" style="min-width:52px">🏷️</button></div>';
       var list = items().slice(0, 8).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); });
       h += '<p class="mini" style="margin:0 2px 8px">품목을 고르거나 바코드를 찍으세요.</p>';
       if (!list.length) {
@@ -485,7 +496,7 @@
         '<div class="grid2"><div class="field"><label class="lbl" for="io-lot">로트 번호</label>' +
         '<input class="inp" id="io-lot" type="text" value="' + esc(defLot) + '" placeholder="예: 261208-1"></div>' +
         '<div class="field"><label class="lbl" for="io-exp">소비기한</label>' +
-        '<input class="inp" id="io-exp" type="date"></div></div>' +
+        '<input class="inp" id="io-exp" type="date" value="' + esc(flow.prefillExp || it.expiry || '') + '"></div></div>' +
         '<div class="grid2"><div class="field"><label class="lbl" for="io-zone">보관 구역</label>' +
         '<select class="inp" id="io-zone">' + locOptions(it.locDefault || (locs()[0] || ''), '구역 선택') + '</select></div>' +
         '<div class="field"><label class="lbl" for="io-qty">수량 (' + esc(it.unit || '개') + ')</label>' +
@@ -1275,6 +1286,70 @@
     });
   }
 
+  /* ══════════ 🏷️ 라벨 촬영 (ML Kit · 무료 OCR) ══════════
+     기존 📷 바코드 스캔과 별도 — 흰색 스티커 라벨을 찍어 품명·규격(용량)·소비기한·원산지·바코드를 읽는다. */
+  function labelNormName(s) { return String(s || '').replace(/\s+/g, '').replace(/[()\[\]{}·,.\-_\/]/g, '').toLowerCase(); }
+  function labelFindExisting(o) {
+    if (!o) return null;
+    var code = String(o.barcode || '').replace(/\s+/g, '');
+    if (code.length >= 8) { var byBc = findItemByCode(code); if (byBc) return byBc; }
+    var nm = labelNormName(o.name || '');
+    if (nm.length >= 2) {
+      var list = items();
+      for (var i = 0; i < list.length; i++) { if (labelNormName(list[i].name) === nm) return list[i]; }
+      for (var j = 0; j < list.length; j++) {
+        var a = labelNormName(list[j].name);
+        if (a.length >= 3 && (a.indexOf(nm) >= 0 || nm.indexOf(a) >= 0)) return list[j];
+      }
+    }
+    return null;
+  }
+  function labelMatchOpt(o) {
+    var it = labelFindExisting(o);
+    if (!it) return null;
+    return { name: it.name, label: '기존 품목과 일치: ' + it.name + (it.spec ? ' (' + it.spec + ')' : '') };
+  }
+  function labelApplyToEditForm(o) {
+    if (!o) return;
+    var f = function (id, v) { var el = $('#' + id); if (el && v != null && v !== '') el.value = v; };
+    f('ei-name', o.name); f('ei-spec', o.capacity); f('ei-barcode', o.barcode);
+    f('ei-origin', o.origin); f('ei-exp', o.expiry);
+    var al = $('#ei-alias');
+    if (al && !al.value && o.productName && o.productName !== o.name) al.value = o.productName;
+    toast('라벨에서 읽은 값으로 채웠습니다 · 확인하고 저장하세요');
+  }
+  function labelScanEdit() {
+    KdwLabelScan.scan({ match: labelMatchOpt }, function (o) {
+      if (!o) return;
+      labelApplyToEditForm(o);
+    });
+  }
+  function labelScanItem() {
+    KdwLabelScan.scan({ match: labelMatchOpt }, function (o) {
+      if (!o) return;
+      var it = labelFindExisting(o);
+      if (it) { openItem(it.id); toast('🏷️ 기존 품목과 일치합니다 · ' + it.name); return; }
+      editItem(null);
+      labelApplyToEditForm(o);
+    });
+  }
+  function labelScanFlow() {
+    KdwLabelScan.scan({ match: labelMatchOpt }, function (o) {
+      if (!o) return;
+      var it = labelFindExisting(o);
+      if (it) {
+        flow.itemId = it.id; flow.lotId = ''; flow.auto = true;
+        flow.prefillExp = o.expiry || it.expiry || '';
+        tab = 'io'; render();
+        toast('🏷️ ' + it.name + ' 선택' + (o.expiry ? ' · 소비기한 ' + o.expiry : ''));
+        return;
+      }
+      toast('라벨과 맞는 품목이 없습니다 · 새 품목으로 등록해 주세요', true);
+      editItem(null);
+      labelApplyToEditForm(o);
+    });
+  }
+
   /* ══════════ 시트(모달) ══════════ */
   function sheetOpen(title, body, foot) {
     $('#sheet-title').textContent = title || '';
@@ -1296,7 +1371,7 @@
     if (act === 'go') { go(id); return; }
     if (act === 'quick') {
       if (id === 'count') { ui.countItem = ''; go('count'); return; }
-      flow.type = id; flow.itemId = ''; flow.lotId = ''; flow.auto = true; go('io'); return;
+      flow.type = id; flow.itemId = ''; flow.lotId = ''; flow.auto = true; flow.prefillExp = ''; go('io'); return;
     }
     if (act === 'st') { ui.st = id; render(); return; }
     if (act === 'hist-range') { ui.hist = id; render(); return; }
@@ -1306,13 +1381,13 @@
     if (act === 'edit-item') { sheetClose(); editItem(id); return; }
     if (act === 'save-item') { saveItem(); return; }
     if (act === 'del-item') { delItem(id); return; }
-    if (act === 'flow') { flow.type = id; flow.itemId = el.getAttribute('data-item') || ''; flow.lotId = ''; flow.auto = true; sheetClose(); go('io'); return; }
+    if (act === 'flow') { flow.type = id; flow.itemId = el.getAttribute('data-item') || ''; flow.lotId = ''; flow.auto = true; flow.prefillExp = ''; sheetClose(); go('io'); return; }
     if (act === 'flow-type') {
       flow.type = id; flow.lotId = ''; flow.auto = true;
       render(); return;
     }
-    if (act === 'flow-clear') { flow.itemId = ''; flow.lotId = ''; flow.auto = true; render(); return; }
-    if (act === 'pick-item') { flow.itemId = id; flow.lotId = ''; flow.auto = true; render(); return; }
+    if (act === 'flow-clear') { flow.itemId = ''; flow.lotId = ''; flow.auto = true; flow.prefillExp = ''; render(); return; }
+    if (act === 'pick-item') { flow.itemId = id; flow.lotId = ''; flow.auto = true; flow.prefillExp = ''; render(); return; }
     if (act === 'pick-lot') {
       flow.lotId = id; flow.auto = false;
       if (flow.type === 'move') { var l = store.get(id); var q = $('#io-qty'); if (l && q) q.value = num(l.qty); }
@@ -1329,6 +1404,9 @@
     if (act === 'save-flow') { saveFlow(); return; }
     if (act === 'scan') { scanForFlow(); return; }
     if (act === 'scan-item') { scanForItem(); return; }
+    if (act === 'label') { labelScanFlow(); return; }
+    if (act === 'label-item') { labelScanItem(); return; }
+    if (act === 'label-edit') { labelScanEdit(); return; }
     if (act === 'count-clear') { $$('input[data-lot]').forEach(function (i) { i.value = ''; }); updateCountDiff(); return; }
     if (act === 'count-apply') { applyCount(); return; }
     if (act === 'count-item-clear') { ui.countItem = ''; render(); return; }

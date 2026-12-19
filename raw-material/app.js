@@ -215,6 +215,7 @@
   }
   $('#q').addEventListener('input', render);
   $('#btn-new-item').onclick = function () { openEdit(null); };
+  $('#btn-label-new').onclick = function () { labelScanNew(); };
   $('#list').addEventListener('click', function (e) {
     var b = e.target.closest('[data-open]');
     if (b) openView(b.getAttribute('data-open'));
@@ -622,6 +623,71 @@
       toast('라벨에서 정보를 채웠습니다 · 확인해 주세요');
     }).catch(function (e) { toast('라벨을 읽지 못했습니다 · ' + (e && e.message ? e.message : '오류'), true); });
   };
+
+  /* ───────── 🏷️ 라벨 촬영 (ML Kit · 무료 OCR) ─────────
+     흰색 스티커 라벨을 찍어 품명·용량(중량)·소비기한·원산지·바코드·제조원 등을 읽는다.
+     APK 안에서는 Google ML Kit, 일반 브라우저에서는 Tesseract.js + ZXing. */
+  function labelNormName(s) { return String(s || '').replace(/\s+/g, '').replace(/[()\[\]{}·,.\-_\/]/g, '').toLowerCase(); }
+  function labelFindExisting(o) {
+    if (!o) return null;
+    var bc = String(o.barcode || '').replace(/\D/g, '');
+    var all = items();
+    if (bc.length >= 8) {
+      for (var i = 0; i < all.length; i++) {
+        var b = String(all[i].barcode || '').replace(/\D/g, '');
+        if (b === bc || (b.length === 12 && '0' + b === bc)) return all[i];
+      }
+    }
+    var nm = labelNormName(o.name || '');
+    if (nm.length >= 2) {
+      for (var j = 0; j < all.length; j++) { if (labelNormName(all[j].name) === nm) return all[j]; }
+      for (var k = 0; k < all.length; k++) {
+        var a = labelNormName(all[k].name);
+        if (a.length >= 3 && (a.indexOf(nm) >= 0 || nm.indexOf(a) >= 0)) return all[k];
+      }
+    }
+    return null;
+  }
+  function labelMatchOpt(o) {
+    var it = labelFindExisting(o);
+    if (!it) return null;
+    return { name: it.name, label: '기존 원물과 일치: ' + it.name + (it.weight ? ' (' + it.weight + ')' : '') };
+  }
+  function labelApplyToForm(o) {
+    if (!o) return;
+    var f = function (id, v) { if (v != null && v !== '') $('#' + id).value = v; };
+    f('f-name', o.name);
+    var al = $('#f-aliases');
+    if (al && !al.value.trim() && o.productName && o.productName !== o.name) al.value = o.productName;
+    f('f-barcode', o.barcode);
+    f('f-weight', o.capacity);
+    f('f-origin', o.origin);
+    f('f-type', o.foodType);
+    f('f-ingredients', o.ingredients);
+    f('f-maker', o.maker);
+    f('f-storage', o.storage);
+    f('f-return', o.returnInfo);
+    f('f-addr', o.addr);
+    if (o.tel) f('f-tel', String(o.tel).replace(/^TEL\s*\.?\s*/i, ''));
+    if (o.expiry) { setExpMode('date'); $('#f-expdate').value = o.expiry; updateExpCalc(); }
+    toast('라벨에서 읽은 값으로 채웠습니다 · 확인하고 저장하세요');
+  }
+  function labelScanNew() {
+    KdwLabelScan.scan({ match: labelMatchOpt }, function (o) {
+      if (!o) return;
+      var it = labelFindExisting(o);
+      if (it) { openView(it.id); toast('🏷️ 기존 원물과 일치합니다 · ' + it.name); return; }
+      openEdit(null);
+      labelApplyToForm(o);
+    });
+  }
+  function labelScanEdit() {
+    KdwLabelScan.scan({ match: labelMatchOpt }, function (o) {
+      if (!o) return;
+      labelApplyToForm(o);
+    });
+  }
+  $('#btn-label-ai').onclick = labelScanEdit;
 
   function readLabel(dataUrl, key) {
     var base = dataUrl.split(',')[1] || '';

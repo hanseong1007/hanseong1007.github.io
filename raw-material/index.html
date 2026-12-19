@@ -94,6 +94,7 @@
 <main id="app" hidden>
   <div class="searchbar">
     <input class="inp" id="q" type="search" placeholder="품목명·별칭·바코드·초성 검색 (예: ㅈㅊㅍ)" autocomplete="off">
+    <button class="btn lbtn" id="btn-label-new" type="button" aria-label="라벨 촬영 (품명·용량)" title="라벨 촬영 — 흰색 스티커 라벨을 찍으면 품명·용량·소비기한·원산지를 읽어 채웁니다">🏷️<span class="lb-t"> 라벨 촬영</span></button>
     <button class="btn" id="btn-new-item" type="button" style="min-width:96px">＋ 새 원물</button>
   </div>
   <div class="filters" id="filters"></div>
@@ -233,6 +234,7 @@
         <input id="photo-file" type="file" accept="image/*" multiple hidden>
         <p class="note">라벨·원물 사진을 여러 장 담을 수 있습니다. 사진은 이 기기에서 줄여 암호화해 저장합니다.</p>
         <button class="btn soft sm" id="btn-ai" type="button" style="margin-top:8px">🤖 라벨 사진으로 자동 채우기 (AI)</button>
+        <button class="btn lbtn sm" id="btn-label-ai" type="button" style="margin-top:8px" aria-label="라벨 촬영 (품명·용량)" title="라벨 촬영 — 흰색 스티커 라벨을 찍으면 품명·용량·소비기한·원산지를 읽어 채웁니다">🏷️ 라벨 촬영 — 품명·용량·소비기한 채우기 (무료 OCR · ML Kit)</button>
       </div>
 
       <div class="card" style="margin:0">
@@ -310,6 +312,7 @@
 
 <script src="/sec.js"></script>
 <script src="kdrm.js"></script>
+<script src="label-scan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
