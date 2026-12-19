@@ -83,9 +83,17 @@ ai-video-cut/
   .srt 4블록(잘린 자막 제외)·미리보기 자막 오버레이 스타일·4.55초에서 10.5초 이후로 컷 건너뛰기·
   **내보내기 MP4(H.264 540×960 · 11.72초 · 2.9MB) + 자막 번인 픽셀 비교**·AES 저장 평문 없음·새로고침 복원·
   같은 영상 재연결·모의 시트 왕복(기기 A→B, B 수정→A 반영)·SRT/줄글 대본 파싱.
-- **라이브**: Cloudflare Pages · GitHub Pages 두 주소 HTTP/기능 스모크, 실제 Apps Script `/exec` 동기화 왕복(기기 A→시트→기기 B, 검증 뒤 rev 0 정리).
-- **APK**: `documents/ai-video-cut-apk/` — `tools/verify_apk.py`(서명 v2·v3·zipalign·권한·허용 도메인·세로 고정·JS 다리 `AIVIDEOApp`) 및
-  `test_apk_hooks.py`(라이브 페이지에 JS_HOOKS 주입 — blob 내보내기 → 청크 저장 다리, .srt → `AIVIDEOApp.saveBase64`).
+- **라이브 스모크** `work/ai-video-cut-test/live_smoke.py`: **36/36 통과** — Cloudflare Pages·GitHub Pages 두 주소 모두
+  HTTP 200·제목·탭 5·스크립트 로드·가로 넘침 없음·영상 → 무음 6곳 자동 컷·MP4 우선순위·키 없음 안내·`/exec` 주소 기본 내장·
+  Apps Script 코드 안내 로드·콘솔 오류 0 + 정적 파일 12개 MD5 로컬=라이브 일치.
+- **라이브 동기화** `test_sync_live.py`: **13/13 통과** — Cloudflare Pages 라이브 + 실제 Apps Script `/exec` 로
+  기기 A(SRT 자막·스타일·키 → rev 1, 시트에 암호문만·평문 없음 확인) → 기기 B(빈 저장소) 복원 → B 수정 → A 반영,
+  검증 후 시트를 비우고 **rev 0** 확인(사용자는 깨끗한 시트에서 시작).
+- **실제 Groq Whisper** `test_groq_live.py`: **10/10 통과** — 금고 `GROQ_API_KEY` 를 새 브라우저 저장소에만 입력해
+  라이브 페이지에서 [키 확인] → [받아쓰기] → 25.41초 테스트 영상이 0.9초 만에 9줄 한 줄 자막(≤16자)으로: “안녕하세요. / 오늘은 영상 편집 앱을 / 테스트합니다. …”
+- **APK**: `documents/ai-video-cut-apk/` — `downloads/AI영상편집기.apk` (176,401 B · sha256 `b80c9168…d2ba` · v2·v3 서명 · zipalign 통과 · lint 0 errors/2 warnings),
+  `tools/verify_apk.py` 전 항목 통과, `test_apk_hooks.py` **12/12 통과**(라이브 페이지에 JS_HOOKS 주입 — `.srt` → `saveBase64`, 큰 blob 2.4MB → `beginSave/writeChunk`×5/`finishSave` 바이트 일치, 복사 → `copy`).
+  실기기 설치·첫 실행은 확인하지 못했습니다.
 
 ## APK
 
