@@ -1,0 +1,17 @@
+{
+  "name": "AI 영상편집기",
+  "short_name": "AI영상편집기",
+  "description": "무음 구간 자동 컷 · Groq Whisper 받아쓰기 · 한 줄 자막 · 자막·컷이 반영된 영상과 .srt 내보내기. 영상은 기기에서만 처리합니다.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
